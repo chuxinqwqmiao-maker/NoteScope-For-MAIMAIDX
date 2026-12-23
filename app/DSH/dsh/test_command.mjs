@@ -256,7 +256,12 @@ try {
   const guardian=hooks.get('agent/pre-step')
   const onTool=hooks.get('tools/pre-execute')
   let halts=0
-  const desktop={session:{},status:'running',cancel(cause,{keepInbox}){
+  let mask
+  const desktop={session:{},ctx:{tools:{restrict(filter){
+    assert.equal(mask,undefined)
+    mask=filter
+    return ()=>{mask=undefined}
+  }}},status:'running',cancel(cause,{keepInbox}){
     assert.equal(cause.kind,'user');assert.equal(keepInbox,true);halts++
   }}
   const user=text=>({id:'c8b13cb8-d801-482e-8d28-9ce93c9f47dc',role:'user',source:{kind:'user'},content:[{type:'text',text}]})
@@ -286,6 +291,10 @@ try {
   local('user/message',admitted.messages[0])
   assistant(5,1,680,[ready])
   assert.equal(read(actual.id).total_tokens,680)
+  assert.ok(mask.deny.includes('read_image')&&mask.deny.includes('pwsh'))
+  assert.ok(!mask.deny.includes('mcp__notescope__notescope_chart'))
+  assert.match((await tool('read_image')).reason,/replay=overview/)
+  assert.match(admitted.messages[0].content.at(-1).text,/省略 chart.*缓存/)
   assert.equal(read(actual.id).mode,'test')
   assert.equal(read(actual.id).stage,'prepare')
   assert.equal((await tool(ready.name)).kind,'allow')
@@ -301,6 +310,7 @@ try {
   assert.equal((await enter(desktop,5,3)).kind,'reject')
   assert.equal((await tool('pwsh')).kind,'cancel')
   local('turn/end',{turn:5,reason:{kind:'aborted'}},8500)
+  assert.equal(mask,undefined)
   assert.equal(read(actual.id).stop_reason,'budget')
   assert.equal(read(actual.id).status,'cancelled')
   assert.equal(read(actual.id).total_tokens,1030)
@@ -325,20 +335,32 @@ try {
   assert.equal((await enter(missed,7,2)).kind,'enter')
   emit('turn/end',{turn:7,reason:{kind:'blocked'}},9100,missed.session)
   assert.equal((await enter(missed,8,1)).kind,'enter')
-  // Stop a preparation loop even if the host never reports a token count.
+  // No suffix -> no preparation cut-off, even without host token data.
   local('turn/start',{turn:8},9200)
-  await enter(desktop,8,1)
-  for(let k=1;k<=9;k++)local('assistant/message',{turn:8,step:k,message:{content:[ready]}},9210+k)
-  assert.equal((await enter(desktop,8,10)).kind,'reject')
-  assert.equal(halts,2)
-  local('turn/end',{turn:8,reason:{kind:'blocked'}},9300)
-  assert.match(run('usage',desktop).text,/准备步骤/)
+  const uncapped={...user('@D:/records/song.mp4 /ns test'),id:'4177faff-4a9a-4efa-9324-96c63b7fe7ec'}
+  local('user/message',(await enter(desktop,8,1,[uncapped])).messages[0])
+  for(let k=1;k<=15;k++) {
+    const name=k===1?ready.name:'mcp__notescope__notescope_chart'
+    local('assistant/message',{turn:8,step:k,message:{content:[{...ready,name}]}},9210+k)
+    for(const toolName of [name,'web_search','search_web','web_fetch','notescope_music_search','notescope_music_verify'])
+      assert.equal((await tool(toolName)).kind,'allow')
+    assert.equal((await enter(desktop,8,k+1)).kind,'enter')
+  }
+  assert.equal(halts,1)
+  assert.equal((await tool('notescope_test')).kind,'allow')
+  assert.equal((await tool('notescope_test')).kind,'deny')
+  local('turn/end',{turn:8,reason:{kind:'completed'}},9300)
+  assert.equal(mask,undefined)
+  assert.equal(read(uncapped.id).calls,15)
+  assert.equal(read(uncapped.id).token_budget,null)
+  assert.equal(read(uncapped.id).stop_reason,undefined)
+  assert.equal(read(uncapped.id).status,'unavailable') // No host token counters.
   // Totals alone enforce the budget without fabricating a split.
   local('turn/start',{turn:9},9400)
   const aggregate={...user('/ns test "D:/records/song.mp4" BUDGET： 1000'),id:'33634956-77d4-44dd-9024-80a944d5fe90'}
   local('user/message',(await enter(desktop,9,1,[aggregate])).messages[0])
   local('assistant/message',{turn:9,step:1,message:{content:[ready]},usage:{totalTokens:1000}},9420)
-  assert.equal(halts,3)
+  assert.equal(halts,2)
   assert.equal(read(aggregate.id).total_tokens,1000)
   assert.equal(read(aggregate.id).input_tokens,null)
   assert.equal(read(aggregate.id).output_tokens,null)
@@ -427,13 +449,13 @@ try {
   assert.match(lastPrompt(),/token_budget=100000000/)
   assert.doesNotMatch(lastPrompt(),/budget:100000000/)
   console.log('PASS disabled budget, direct practice, attached test, normal command, accounting and explicit opt-in')
-  console.log('PASS attachment-first command, direct quota, pre-step veto, bounded preparation and session isolation')
-  rmSync(join(directory,'refs'),{recursive:true,force:true})
+  console.log('PASS attachment-first command, direct quota, pre-step veto, uncapped preparation and session isolation')
 } finally {
   if(priorRoot!==undefined)process.env.NOTESCOPE_TASK_HOME=priorRoot
   if (home===undefined) delete process.env.DSH_HOME
   else process.env.DSH_HOME=home
   if (existsSync(directory)) {
+    rmSync(join(directory,'refs'),{recursive:true,force:true})
     for (const name of readdirSync(directory)) unlinkSync(join(directory,name))
     rmdirSync(directory)
   }

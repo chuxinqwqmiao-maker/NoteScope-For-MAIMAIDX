@@ -231,13 +231,16 @@ def exercise(folder):
     print('PASS no score, one sampling page across restart, only fresh box written, automatic MP4, idempotent finish')
 
     j=begin()
-    j['pages_sent']=focused.MAX_PAGES
-    out,pic=finish(j)
+    j.update(pages_sent=12,splits=32)
+    page,pic=finish(j)
+    assert pic and page['state']=='verify' and j['pages_sent']==13
+    votes=[dict(noteId=item['noteId'],grade='NORMAL') for item in page['items']]
+    out,pic=call('verify',review_id=j['id'],code=j['verify_code'],decisions=votes)
     assert not pic and out['collection']['status']=='empty'
-    assert out['collection']['skip_reasons']=={'unreviewed':9} and out['collection']['sampling']=='limit'
+    assert out['collection']['sampling']=='sent'
     wait(out,'partial')
     assert practice_db.stats()['samples']==1
-    print('PASS zero labels at page limit, no further images, real MP4 and empty receipt')
+    print('PASS sampling beyond old page and split caps, no repeated sampling, real MP4 and empty receipt')
 
     j=begin()
     with patch.object(review,'frames',side_effect=subprocess.TimeoutExpired('ffmpeg',12)):

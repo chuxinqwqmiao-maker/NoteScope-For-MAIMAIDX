@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix='仅合成信号-') as tmp:
  wav(raw,np.r_[np.zeros(4000),tone[:-4000]]+.12*np.sin(2*np.pi*910*t))
  sp.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=400x400:duration=6:rate=30','-i',raw,'-c:a','aac','-c:v','libx264',vid],check=True)
  info=call('info')[0]
- assert info['version']=='1.0.0'
+ assert info['version']=='1.0.1'
  assert call('ready')[0]['ready']
  m=core.probe(vid)
  mix=music_source.confirm(m,{},ref,audio_mix.pcm(vid))

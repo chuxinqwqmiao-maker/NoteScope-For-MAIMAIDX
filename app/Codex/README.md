@@ -1,8 +1,8 @@
-# NoteScope v1.0.0 · Codex Windows 版
+# NoteScope v1.0.1 · Codex Windows 版
 
 ## 使用范围与隐私
 
-将手元交给能读图的宿主会话，由它核对曲目、检索公开谱面与音乐。本地脚本负责时间校正、推理、混音和导出。帮助信息与安装校验均应显示 v1.0.0。
+将手元交给能读图的宿主会话，由它核对曲目、谱种和难度。本地脚本负责自动获取并缓存公开谱面、核实音源、校时、推理、混音和导出。帮助信息与安装校验均应显示 v1.0.1。
 
 - 单端安装器和纯源码包不附模型。没有模型时可使用会话视觉分析。独立测试可使用同版完整开放包中的判定权重，或自己准备可信权重。真实训练库、原片与第三方主题素材不随包分发。
 - 画面检查会把选取的图像交给当前宿主。网络检索可能暴露曲名、谱种和难度。提交前请确认有权处理素材，并遮挡私人信息。
@@ -11,7 +11,7 @@
 
 ## 获取同版公开权重
 
-要在本机运行独立判定，可另取 `NoteScope-v1.0.0-Open-Windows.zip`。在该包根目录执行 `python manage_models.py verify` 检查 16 个文件。安装依赖后，`python manage_models.py check` 用合成音画和两个客户端验证推理。需要时才执行 `python manage_models.py enable`，确认后复制到默认位置。目标目录已有其他权重时会保留原状。也可让 `NOTESCOPE_JUDGE_MODEL` 和 `NOTESCOPE_DX_MODEL` 分别指向包内 `models/judge.onnx` 与 `models/dx-simple.npz`。请保持同目录清单与辅助网络完整。
+要在本机运行独立判定，可另取 `NoteScope-v1.0.1-Open-Windows.zip`。在该包根目录执行 `python manage_models.py verify` 检查 16 个文件。安装依赖后，`python manage_models.py check` 用合成音画和两个客户端验证推理。需要时才执行 `python manage_models.py enable`，确认后复制到默认位置。目标目录已有其他权重时会保留原状。也可让 `NOTESCOPE_JUDGE_MODEL` 和 `NOTESCOPE_DX_MODEL` 分别指向包内 `models/judge.onnx` 与 `models/dx-simple.npz`。请保持同目录清单与辅助网络完整。
 
 完整开放包的根目录 README 有复盘和训练流程图、计分示例、14 个网络的历史训练规模、评测与限制。`training/README.md` 说明如何从数值权重重建网络，`data/README.md` 记录数据口径。完整开放包采用 GNU AGPL v3，应用自身的 MIT 与字体许可保留。真实图片与逐局标注保留在私有环境中。
 
@@ -63,7 +63,7 @@
 ## 按指令限制用量
 
 - 省略预算时仅统计用量，恢复任务不继承上一轮限额。详见[任务与用量](#任务与用量)。
-- 独立测试的本地候选无匹配时，由会话检索公开谱面并核对版本、完整难度与分项物量。只有确认谱面和首中尾校时后才运行 ONNX。
+- 独立测试通过插件自动查谱，优先复用核验通过的下载缓存。只有确认谱面和首中尾校时后才运行 ONNX。
 
 ## 采集与训练
 
@@ -71,8 +71,10 @@
 - 增加[本地视频训练工具](TRAINING.md)，支持增量清点、来源隔离、逐图审核、五类训练与独立留出测试。只有明确要求训练时才运行训练命令。模型和素材保留在本机的私有工作目录。
 - 复核恢复保留八键判定中心。安装自检会检查 Codex 的版本、入口、读谱、视觉输出和训练采集工具参数。
 
-- 独立测试的 `notescope_ready` 传 video，一次查看取景图和本地谱面候选。可把本机 Simai 文件放在 `~/.notescope/charts`，或将同名谱面放在视频旁。候选最多八份，需要核对曲名、谱种和难度。
-- 核实后给 `notescope_chart` 传同一视频、test_id、chart、level 和 scene。本地音频及按键变化只生成首音候选。核查首中尾校时图后，向 `notescope_test` 明确传已确认的 offset 或完整的 `timing_hint.anchors`。有锚点时优先传锚点，有 `timing_hint.mirror` 时原样传 mirror。无法确认时停止。工具报告 local_elapsed_seconds 及待核总数，编号最多展示 16 个，导出工程保留完整明细。
+- 独立测试先用 `notescope_ready` 传 video，直接查看返回的内嵌样帧。重看时用同一 video 和 test_id 调用 `notescope_chart`，传 `replay=overview` 或 `replay=sync`。只返回本轮已有样帧或最近的校时图，不用 `read_image`，不另行截帧。
+- 给 `notescope_chart` 传 `video`、`title`、`chart_type`（dx 或 standard）和 `difficulty`（BASIC、ADVANCED、EXPERT、MASTER 或 Re:MASTER）。独立测试另传 `test_id`、`scene`。省略 `chart` 时插件自动核对落雪曲库和公开 Simai 目录，验证曲名、谱种、难度、五类音符数量和总数后保存。用返回的 `chart`、`level` 继续校时和分析。先调用 `notescope_music_search` 也可取得同一谱面。仅原声模式无需查音源。
+- 缓存位于 `~/.notescope/charts/online-v1`，可用 `NOTESCOPE_CHARTS` 更改父目录。七天内复用有效缓存，`refresh_chart=true` 主动刷新。断网时可使用通过完整性和物量检查的缓存。未收录或数据冲突时核对本机候选，可把 Simai 文件放在 `~/.notescope/charts` 或视频旁。用户指定本机文件时传 `chart` 和 `level`，跳过自动下载。
+- 默认只计量，不按准备轮数、检索、校时、复核页数或二分次数停止。仅通过指令末尾的 `budget:N` 设置本轮 token 软上限。本地音频及按键变化只生成首音候选。核查首中尾校时图后，向 `notescope_test` 明确传已确认的 offset 或完整的 `timing_hint.anchors`。有锚点时优先传锚点，有 `timing_hint.mirror` 时原样传 mirror。无法确认时停止。工具报告 local_elapsed_seconds 及待核总数，编号最多展示 16 个，导出工程保留完整明细。
 - Simai 读取器使用显式 CommonJS 扩展名，在 Node.js 已安装时检查最终目录的实际读谱结果。
 
 ## 判定与复核规则
@@ -82,7 +84,7 @@
 
 - /ns practice 采集与带 scan_id 的混合分析优先启用已部署的本地五类权重。缺少 judge.onnx 时仍有本地 DX 特效扫描和按需视觉复核。/ns analyzeByAI 继续支持单独视觉直读。/ns test 只运行 ONNX。
 - 滑尾灰色 TOO LATE 表示 MISS。圆弧条对应一条 WiFi 滑尾，直条对应普通滑尾。快慢只表示方向，判级需核实文字与反馈。多条同刻同终点滑尾使用谱面编号分别确认，不复制判定。校验台支持修改与导出。
-- 聚焦复核可用 chain=true，提交后自动重算并仅返回最早未核分差。上限后需用户发起新的恢复指令。恢复时可补 score_region，旧版任务保留原始标签。已有足够实读校准点时仅解码分数区，校准失败保留人工检查点。
+- 聚焦复核可用 chain=true，提交后自动重算并仅返回最早未核分差。暂停后需用户发起新的恢复指令。恢复时可补 score_region，旧版任务保留原始标签。已有足够实读校准点时仅解码分数区，校准失败保留人工检查点。
 - 训练集和验证集按视频隔离，导出 coverage.json。训练保留所有可用类别。核分尚有疑点时，只有可独立核实且确认是本颗新字的框可入库。训练需另行运行，候选权重通过独立验证后再部署。视频、训练库和私有权重均不随发行包分发。
 - usage 报告输入、缓存、输出及耗时。DSH 未经命令入口的调用从首次关联工具起部分计量，未取得统计时显示不可用。预算按已上报的 token 计算，单次请求可能超出剩余额度。
 
@@ -106,7 +108,7 @@ Codex 通过插件技能 ns 和本机工具选择分析模式。可在会话中�
 
 默认只统计 token，不设本轮上限。仅在指令末尾单独写 `budget:N` 时启用本轮软上限，例如 `/ns test budget:250000`。N 为 1000 至 100000000 的十进制整数，可用中文冒号。每条命令最多指定一次。原来的 `--budget` 写法会提示改用新格式。恢复时如需限额，请在新指令末尾重新指定。用量来自宿主已报告的统计，包含缓存读取，单次调用可能超出限额。手动停止、逐页复核限制和证据要求保持有效。
 
-局部复核每页最多 4 颗，每轮最多 12 页、32 个二分中点，分数不可读时最多 2 页候选。没有证据时报告人工复查。切勿把未审音符视为准确命中。
+局部复核每页最多 4 颗。分数不可读时只复核有独立线索的候选。没有证据时报告人工复查。切勿把未审音符视为准确命中。
 
 本地断点保留原片路径及签名、版式与校时参数、扫描分块、已审编号、局部证据和恢复混音所需的临时授权音轨。保持原片、谱面、用户音源和人工修订文件不变。扫描每 90 帧写一块，正常暂停时保存尾块。导出中断后可沿用判定重新编码。完成的工程通过人工修订接口复核。断点与训练库、权重各自独立。
 
@@ -118,7 +120,7 @@ Codex 使用 notescope_task 的 list、status、stop、resume。恢复前重新�
 
 `notescope_scan` 的按键与灯位按 1 至 8 键依次传归一化 x、y。双画面的判定点来自内录，灯位来自实体机台。分数只取顶屏或画面中心的减分百分数，排除连击数。四角顺序为左上、右上、左下、右下。本地数字网络需要校准为三位整数和四位小数。区域为矩形或没有数字权重时可选用 RapidOCR。无本地模型时仍能查看候选、关键帧和原片。
 
-默认 `review_scope=focused`。分析整曲所用的 `scope=full` 指时间范围。训练采集、AI 直接分析和重新复核都按需查看局部。只有明确要求逐颗复核时才在 DSH 加 `--full-review`，或传 `review_scope=full`，此时会产生更多图片和会话开销。旧会话仍会携带原有历史，升级后请重启客户端并新建对话。用 `notescope_info` 确认版本为 `1.0.0`。
+默认 `review_scope=focused`。分析整曲所用的 `scope=full` 指时间范围。训练采集、AI 直接分析和重新复核都按需查看局部。只有明确要求逐颗复核时才在 DSH 加 `--full-review`，或传 `review_scope=full`，此时会产生更多图片和会话开销。旧会话仍会携带原有历史，升级后请重启客户端并新建对话。用 `notescope_info` 确认版本为 `1.0.1`。
 
 1. 进入 `score_review` 后，缺读数才用 `notescope_reconcile` 的 `action=check` 检查首尾达成率。传入实际百分数 `actual`、来源 `score_source` 和是否整曲 `whole_chart`。整曲基线由谱面决定，片段另需同段起点 `baseline`。
 2. 传 `action=next`，优先定位最早分差。若返回 `need_checkpoint`，再用 `next` 补一个 `checkpoint`，其中 `t` 是视频秒数，`score` 是实读百分数。保留之前的检查点。只有完整替换时才传有序的 `checkpoints`。
@@ -126,7 +128,7 @@ Codex 使用 notescope_task 的 list、status、stop、resume。恢复前重新�
 
 快慢提示属于本颗绝赞时至少已落，黄星为 PERFECT，粉星为 GREAT，绿星为 GOOD。衣袖遮挡时交叉核实灯光、同键新快慢和独立顶屏变化。星号表示采用遮挡旁证。方向或等级不清时保留未知。分数差不能单独确定等级。
 
-按返回的 `next_action` 行动。默认每批最多 4 颗，每轮最多 12 批判定图和 32 次中点取图。若 `limited=true`，先报告剩余差异与未审数量。同一回合不允许重置上限。需要续查时由用户发起新的 /ns resume UUID。
+按返回的 `next_action` 行动。每批最多 4 颗，优先处理最早的未核分差。暂停时报告剩余差异与未审数量。需要续查时由用户发起新的 /ns resume UUID。
 
 核对结束调用 `action=finish`。总分在区间内仍可能有局部差异。报告见 `score-review.json`，有读数时另存 `score-trace.json`。有疑点仍可出片，提示用户亲自审核。用户在 `audit.html` 修改并导出 `decisions.json` 后，向会话提供原片、原工程目录和修订文件，使用 `/ns resume` 回到复核步骤，重新核分并另存。还可指定编号复查独立测试结果。原始测试结果保持不变。
 

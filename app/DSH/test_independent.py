@@ -75,6 +75,15 @@ class Preparation(unittest.TestCase):
             key=result['test_id']
             self.assertIn('检索公开谱面',result['message'])
             self.assertEqual(len(key),32)
+            self.assertIn('read_image',result['message'])
+            before=sheet.call_count
+            args=dict(video=str(self.file),test_id=key)
+            self.assertEqual(call('chart',**args,replay='overview')[1],pic)
+            self.assertEqual(sheet.call_count,before)
+            blocked('chart',**args,replay='sync')
+            blocked('chart',**args,replay=str(self.csv))
+            blocked('chart',video=str(self.file),replay='overview')
+            blocked('chart',video=str(self.file),test_id='other',replay='overview')
             blocked('chart',**self.opts)
             blocked('chart',**self.opts,offset=1,check_sync=True)
             blocked('test',**self.opts,test_id=key,offset=1)
@@ -89,15 +98,121 @@ class Preparation(unittest.TestCase):
             self.assertTrue(response['timing_hint']['requires_confirmation'])
             self.assertEqual(len(sheet.call_args.args[1]),9)
             self.assertEqual(pic['type'],'image')
-            call('chart',**self.opts,test_id=key,offset=1.1)
-            blocked('chart',**self.opts,test_id=key,offset=1.)
-            self.assertEqual(prep.tickets[key]['tries'],3)
+            before=sheet.call_count
+            again,image=call('chart',**args,replay='sync')
+            self.assertEqual((image,again['offset'],again['chart']),(pic,1.,str(self.csv)))
+            self.assertEqual(sheet.call_count,before)
+            for i in range(12):
+                r,_=call('chart',**self.opts,test_id=key,offset=1+i/10)
+                self.assertEqual(r['offset'],1+i/10)
             other=call('ready',video=str(self.file))[0]['test_id']
             self.file.write_bytes(b'changed')
             blocked('chart',**self.opts,test_id=other,offset=1.)
+            blocked('chart',**args,replay='sync')
             expired=call('ready',video=str(self.file))[0]['test_id']
             prep.tickets[expired]['at']-=prep.TTL
             blocked('chart',**self.opts,test_id=expired,offset=1.)
+            blocked('chart',video=str(self.file),test_id=expired,replay='overview')
+
+    def public_chart(self):
+        import chart_source as charts
+        self.lookup=dict(video=str(self.file),title='Demo!',chart_type='dx',difficulty='MASTER')
+        self.row=dict(difficulty=3,level='14+',notes={'tap':3,'hold':0,'slide':0,'touch':0,'break':0,'total':3})
+        self.song=dict(title='Demo!',id=1234,bpm=180,difficulties={'dx':[self.row],'standard':[self.row]})
+        self.pages={808:41,32:27}
+        self.document=('<h2 id="pagetitle">Demo!</h2><div id="wikibody">'
+                       '<h2>EXPERT</h2><div>(180){4}1,E</div>'
+                       '<h2>MASTER</h2><div>(180)<br>{4}1,2,3,E</div><hr>'
+                       '<script>untrusted_text</script></div>')
+        def fetch(url,limit):
+            if url==charts.music.CAT:
+                return json.dumps({'songs':[self.song]}).encode()
+            for idx,page in self.pages.items():
+                if url==charts.PAGE.format(idx):
+                    return (f'<div id="wikibody"><a href="https://invalid.example/simai/pages/13.html">Demo!</a>'
+                            f'<a href="//w.atwiki.jp/simai/pages/{page}.html">Demo!</a>'
+                            f'<a href="//w.atwiki.jp/simai/pages/{page}.html#MASTER">14+</a></div>').encode()
+                if url==charts.PAGE.format(page):return self.document.encode()
+            raise AssertionError(url)
+        for patcher in (patch.object(server,'probe',return_value=self.meta),
+                        patch.object(charts.music,'cache',None),
+                        patch.object(charts,'_indexes',{})):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        get=patch.object(charts.music,'get',side_effect=fetch)
+        self.addCleanup(get.stop)
+        return charts,get.start()
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_chart_source(self):
+        charts,get=self.public_chart()
+        schema=next(t for t in server.tools if t['name']=='notescope_chart')['inputSchema']
+        self.assertNotIn('chart',schema['required'])
+        self.assertTrue({'replay','difficulty','chart_type','refresh_chart','test_id'}<=schema['properties'].keys())
+        a,pic=call('chart',**self.lookup)
+        path=Path(a['chart'])
+        self.assertIsNone(pic)
+        self.assertEqual((a['chart_id'],a['level'],a['total'],a['cache']),(11234,5,3,'downloaded'))
+        original=path.read_bytes()
+        self.assertNotIn(b'untrusted_text',original)
+        self.assertNotIn(b'mp4',original)
+        self.assertEqual([c.args[0] for c in get.call_args_list],
+                         [charts.music.CAT,charts.PAGE.format(808),charts.PAGE.format(41)])
+        other,_=call('chart',**dict(self.lookup,chart_type='standard'))
+        self.assertEqual((other['chart_id'],other['page']),(1234,27))
+        self.assertNotEqual(other['chart'],a['chart'])
+        get.reset_mock()
+        hit,_=call('chart',**dict(self.lookup,title='Ｄｅｍｏ！'))
+        self.assertEqual((hit['cache'],hit['chart']),('hit',a['chart']))
+        blocked('chart',**self.lookup,note_total=4)
+        blocked('chart',**self.lookup,bpm=160)
+        blocked('chart',**self.lookup,level=6)
+        blocked('chart',**dict(self.lookup,title=str(self.file)))
+        blocked('chart',**dict(self.lookup,title='https://example.test/'))
+        blocked('chart',**self.lookup,test_id='wrong')
+        call('chart',**self.opts,offset=1.)
+        get.assert_not_called()
+        # A failed refresh cannot publish a conflicting chart over a verified file.
+        for bad in (self.document.replace('1,2,3','1,2'),self.document.replace('Demo!','Other!'),
+                    self.document.replace('1,2,3','1,2,3h[4:1]'),self.document.replace(',E',''),
+                    self.document.replace('1,2,3','1,2,3&inote_5=2'),self.document.replace('MASTER','EXPERT')):
+            with patch.object(self,'document',bad):
+                blocked('chart',**self.lookup,refresh_chart=True)
+                self.assertEqual(path.read_bytes(),original)
+        # Expired cache remains usable offline only when its bytes still verify.
+        os.utime(path,(1,1))
+        get.side_effect=OSError('synthetic disconnect')
+        self.assertEqual(call('chart',**self.lookup)[0]['cache'],'offline')
+        path.write_bytes(original.replace(b'"page":41',b'"page":42'))
+        blocked('chart',**self.lookup)
+        path.write_bytes(original.replace(b'1,2,3',b'8,7,6'))
+        blocked('chart',**self.lookup)
+        self.assertFalse(list(path.parent.glob('tmp*.txt')))
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_chart_first_or_music_first(self):
+        charts,get=self.public_chart()
+        with (patch.object(neural,'ready',return_value={'ready':True}),
+              patch.object(core,'probe',return_value=self.meta),
+              patch.object(sight,'describe',return_value={'code':'OK','layout':'handcam'}),
+              patch.object(sight,'layout',return_value=dict(scene='handcam',ring=[0,0,1,1])),
+              patch.object(server,'sheet',return_value=Image.new('RGB',(90,90))),
+              patch.object(prep,'audio_offset',return_value=dict(audio_s=1.,ambiguous=False)),
+              patch.object(charts.music,'lookup',return_value=[])):
+            token=call('ready',video=str(self.file))[0]['test_id']
+            audio,_=call('music_search',**self.lookup)
+            self.assertEqual(audio['identity']['note_total'],3)
+            self.assertEqual(audio['chart_source']['cache'],'downloaded')
+            get.reset_mock()
+            r,pic=call('chart',**self.lookup,test_id=token,scene='handcam')
+            self.assertEqual((r['chart'],r['level'],r['total'],r['offset']),(audio['chart'],5,3,1.))
+            self.assertEqual(r['chart_source']['cache'],'hit')
+            self.assertEqual(pic['type'],'image')
+            get.assert_not_called()
+            # Original-audio mode can acquire the chart and align in one call.
+            b,_=call('chart',**dict(self.lookup,chart_type='standard'),test_id=token,scene='handcam')
+            self.assertEqual(b['chart_source']['cache'],'downloaded')
+            self.assertNotEqual(b['chart'],r['chart'])
 
     def test_audio_timing(self):
         rng=np.random.default_rng(535)
@@ -190,7 +305,10 @@ class Preparation(unittest.TestCase):
         key2=uuid.uuid4().hex
         run_usage.dispatch('DSH',lambda *_:({'test_id':key2},None),'notescope_ready',x)
         f.write_text(json.dumps(meta),'utf8')
-        result,_=run_usage.dispatch('DSH',reject,'notescope_chart',dict(self.opts,test_id=key2))
+        for name in ('notescope_chart','notescope_music_search','notescope_music_verify'):
+            result,_=run_usage.dispatch('DSH',reject,name,dict(self.opts,test_id=key2))
+            self.assertTrue(result['budget_exhausted'])
+        result,_=run_usage.dispatch('DSH',reject,'notescope_chart',dict(self.opts,test_id=key2,replay='overview'))
         self.assertTrue(result['budget_exhausted'])
         self.assertIsNone(result['usage']['input_tokens'])
         self.assertFalse((self.root/'tasks'/'dsh'/key/'pause.json').exists())

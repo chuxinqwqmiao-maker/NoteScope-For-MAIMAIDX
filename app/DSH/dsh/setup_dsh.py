@@ -6,7 +6,7 @@ ROOT=HERE.parent
 PLUGIN=ROOT/'plugins'/'notescope'
 NAME='dsh-notescope'
 VERSION=json.loads((HERE/'package.json').read_text('utf-8-sig'))['version']
-SOURCES=['practice_delivery.py','practice_db.py','neural.py','sequence_review.py','motion_review.py','native_review.py','strike_review.py','timeline_frames.py','closeup.py','rim_alignment.py','rhythm_alignment.py','test_prep.py','detector.py','hit_effect.py','dx_net.py','train_dx.py','dx_scan.py','local_review.py','score_local.py','slide_review.py','miss_review.py','rim_counter.py','gauge_review.py','gauge_fusion.py','gauge_view.py','score_glare.py','gauge_estimate.py','gauge.html','score_review.py','focused.py','handoff.py','session_store.py','run_usage.py','usage_stages.py','workflow.py', 'calibrate.py', 'audit.html', 'studio.py', 'requirements-c.txt']+['server.py','core.py','audio_mix.py','music_source.py','sight.py','render.py','arcade.py','appearance.py','Nunito.b64','Nunito-OFL.txt','Orbit.b64','Orbit-OFL.txt','player.html','recap.py','recap.js','model_review.py','chart-reader.cjs','chart.js','scoring.js']
+SOURCES=['practice_delivery.py','practice_db.py','neural.py','sequence_review.py','motion_review.py','native_review.py','strike_review.py','timeline_frames.py','closeup.py','rim_alignment.py','rhythm_alignment.py','test_prep.py','chart_source.py','detector.py','hit_effect.py','dx_net.py','train_dx.py','dx_scan.py','local_review.py','score_local.py','slide_review.py','miss_review.py','rim_counter.py','gauge_review.py','gauge_fusion.py','gauge_view.py','score_glare.py','gauge_estimate.py','gauge.html','score_review.py','focused.py','handoff.py','session_store.py','run_usage.py','usage_stages.py','workflow.py', 'calibrate.py', 'audit.html', 'studio.py', 'requirements-c.txt']+['server.py','core.py','audio_mix.py','music_source.py','sight.py','render.py','arcade.py','appearance.py','Nunito.b64','Nunito-OFL.txt','Orbit.b64','Orbit-OFL.txt','player.html','recap.py','recap.js','model_review.py','chart-reader.cjs','chart.js','scoring.js']
 PROFILES=['desktop','web','tui']
 HOME=Path(os.environ.get('DSH_HOME') or Path.home()/'.dsh').expanduser().resolve()
 APP=Path(os.environ.get('LOCALAPPDATA') or Path.home())/'NoteScope'/'DSH'
@@ -113,6 +113,10 @@ def verify(dest):
     wanted={'notescope_'+n for n in ('task','scan','reconcile','resume','info','inspect','chart','mix','render','status','vision','model_start','model_read','music_search','music_verify','evidence','verify','ready','library','practice','test','analyze_by_ai')}
     if names!=wanted:raise ValueError('DSH 工具清单不完整。')
     schemas={t['name']:t['inputSchema'].get('properties',{}) for t in results[1]['tools']}
+    chart=next(t['inputSchema'] for t in results[1]['tools'] if t['name']=='notescope_chart')
+    if ('chart' in chart['required'] or not {'chart_type','refresh_chart','replay'}<=chart['properties'].keys()
+            or not (Path(folder)/'chart_source.py').is_file()):
+        raise ValueError('未加载自动查谱、缓存和内嵌图重看功能，请检查插件实际加载目录。')
     if 'checkpoint' not in schemas.get('notescope_reconcile',{}) or any(
         schemas.get('notescope_'+key,{}).get('review_scope',{}).get('default')!='focused'
         for key in ('practice','analyze_by_ai','resume')

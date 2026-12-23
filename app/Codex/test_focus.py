@@ -133,17 +133,19 @@ def exercise(home):
         small['local_trace']=[dict(t=0.,until=38.19,value=1000000),dict(t=38.28,until=205.,value=round((100-drop)*10000))]
         page,pic=call('reconcile',review_id=small['id'],action='next')
         assert page['state']=='verify' and pic and 187 in [r['noteId'] for r in page['items']]
-        # Even with an accidentally exhaustive request, no further image can be sent at the cap.
-        capped,_=call('analyze_by_ai',**args)
-        capjob=mr.get(capped['review_id'])
-        capjob.update(requested=set(range(1,1016)),pages_sent=focused.MAX_PAGES)
-        limited,pic=call('reconcile',review_id=capjob['id'],action='next',score_source='unreadable')
-        assert not pic and limited['limited'] and limited['next_action']=='finish'
+        # Page counters are telemetry, not a second budget. Keep each page small.
+        continued,_=call('analyze_by_ai',**args)
+        job=mr.get(continued['review_id'])
+        job.update(requested={187,188,189,190,191},pages_sent=12)
+        page,pic=call('reconcile',review_id=job['id'],action='next',score_source='unreadable')
+        assert pic and page['state']=='verify' and 1<=len(page['items'])<=focused.PAGE
+        assert job['pages_sent']==13
         # A clip needs two compatible readings. An unreadable start is never a full-score baseline.
         part,_=call('analyze_by_ai',**dict(args,scope='clip',start=21.,seconds=10.))
         key=part['review_id']
         res,_=call('reconcile',review_id=key,action='next',actual=99.,whole_chart=False,score_source='top')
         assert res['score_review']['baseline'] is None and res['score_review']['needs_human']
+        mr.get(key)['splits']=32
         res,pic=call('reconcile',review_id=key,action='next',baseline=99.5)
         assert pic and res['state']=='need_checkpoint' and res['frame_times']==[26.]
         res,pic=call('reconcile',review_id=key,action='next',checkpoint=dict(t=26.,score=99.5))

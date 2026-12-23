@@ -25,7 +25,7 @@ try {
       assert.equal(options.parent,agent)
       assert.equal(options.delivery,'caller')
       assert.equal(options.maxDepth,1)
-      assert.ok(options.agentOptions.maxTokens<=1100)
+      assert.equal(options.agentOptions?.maxTokens,undefined)
       const role=options.label.split(' ')[1]
       assert.equal(options.prompt.length,role==='sources'?1:2)
       assert.doesNotMatch(JSON.stringify(options.prompt),/private\.mp4|sensitive/)
@@ -34,7 +34,7 @@ try {
       assert.equal((await check('notescope_verify')).kind,'deny')
       assert.equal((await check('web_search')).kind,role==='sources'?'allow':'deny')
       assert.equal((await check('web_search')).kind,role==='sources'?'allow':'deny')
-      assert.equal((await check('web_search')).kind,'deny')
+      for(let k=0;k<12;k++)assert.equal((await check('web_search')).kind,role==='sources'?'allow':'deny')
       starts.push(options)
       running++
       peak=Math.max(peak,running)
@@ -92,6 +92,14 @@ try {
   const counts=()=>JSON.parse(readFileSync(join(home,'notescope','usage',id+'.json'),'utf8'))
   assert.equal(counts().total_tokens,540)
   assert.equal(counts().cached_input_tokens,80)
+  // Every new proof has its own ticket. No fixed cumulative ticket cap.
+  for(let k=0;k<13;k++){
+    const fresh=packet('judge')
+    assert.equal((await go([fresh])).results[0].state,'ready')
+    assert.equal((await go([fresh])).results[0].state,'fallback')
+  }
+  assert.equal(starts.length,17)
+  assert.equal(counts().total_tokens,17*135)
   hang=true
   const pending=go([packet('judge')])
   await new Promise(resolve=>setTimeout(resolve,15))
@@ -167,5 +175,5 @@ try {
   assert.equal((await go([w])).results[0].state,'fallback')
   assert.equal(running,0)
   assert.equal(fake.partial,true)
-  console.log('PASS isolated spawn, paired preparation, one-page judge, limits, usage, timeout, fallback, scoped cancellation and resume')
+  console.log('PASS isolated spawn, paired preparation, one-page judge, uncapped requests, usage, timeout, fallback, scoped cancellation and resume')
 } finally {rmSync(home,{recursive:true,force:true})}
