@@ -1,0 +1,13 @@
+- insert:
+    - id: notescope
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: notescope
+        transport: stdio
+        command: __PYTHON__
+        args: ["-B", "-X", "utf8", __SERVER__]
+        cwd: __DIRECTORY__
+        toolCallTimeoutMs: 900000
+        startupTimeoutMs: 45000
+    - id: notescope-command
+      name: dsh-notescope

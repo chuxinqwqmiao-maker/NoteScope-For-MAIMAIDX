@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "notescope": {
+      "command": "python",
+      "args": [
+        "-B",
+        "-X",
+        "utf8",
+        "codex_server.py"
+      ],
+      "cwd": ".",
+      "tool_timeout_sec": 420
+    }
+  }
+}

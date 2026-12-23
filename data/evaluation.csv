@@ -1,0 +1,6 @@
+cohort,videos,notes,pending,pending_rate_pct,reported_losses,confirmed_same_grade,precision_pct,known_losses,recall_pct
+training_replay,13,13550,331,2.4428,760,760,100.0,773,98.3182
+grouped_holdout,13,13550,741,5.4686,643,643,100.0,773,83.1824
+extension,25,26446,900,3.4032,1507,1503,99.7346,,
+extension_with_totals,20,20391,717,3.5163,1142,1140,99.8249,1327,85.9081
+inner_display_recheck,2,1479,197,13.3198,62,61,98.3871,,

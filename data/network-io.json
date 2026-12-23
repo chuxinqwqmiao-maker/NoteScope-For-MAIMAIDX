@@ -1,0 +1,573 @@
+{
+  "judge": {
+    "file": "judge.onnx",
+    "inputs": {
+      "images": [
+        1,
+        3,
+        320,
+        320
+      ]
+    },
+    "outputs": {
+      "output0": [
+        1,
+        9,
+        2100
+      ]
+    },
+    "opsets": [
+      18
+    ],
+    "initializers": 2583127,
+    "declared_labels": [
+      "CRITICAL_PERFECT",
+      "PERFECT",
+      "GREAT",
+      "GOOD",
+      "MISS"
+    ]
+  },
+  "sequence": {
+    "file": "judge.sequence.onnx",
+    "inputs": {
+      "clips": [
+        "N",
+        13,
+        3,
+        56,
+        72
+      ],
+      "distances": [
+        "N",
+        13,
+        4
+      ]
+    },
+    "outputs": {
+      "vote": [
+        "N",
+        6
+      ],
+      "letters": [
+        "N",
+        13,
+        6
+      ],
+      "track": [
+        "N",
+        13,
+        2
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 303342,
+    "declared_labels": [
+      "CRITICAL_PERFECT",
+      "PERFECT",
+      "GREAT",
+      "GOOD",
+      "MISS",
+      "UNCERTAIN"
+    ]
+  },
+  "strip": {
+    "file": "judge.strip.onnx",
+    "inputs": {
+      "strip": [
+        "N",
+        3,
+        48,
+        108
+      ]
+    },
+    "outputs": {
+      "vote": [
+        "N",
+        4
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 105660,
+    "declared_labels": [
+      "CRITICAL_PERFECT",
+      "GREAT",
+      "GOOD",
+      "UNCERTAIN"
+    ]
+  },
+  "feedback": {
+    "file": "judge.feedback.onnx",
+    "inputs": {
+      "clips": [
+        "N",
+        13,
+        3,
+        96,
+        64
+      ],
+      "geometry": [
+        "N",
+        13,
+        4
+      ]
+    },
+    "outputs": {
+      "vote": [
+        "N",
+        6
+      ],
+      "color": [
+        "N",
+        13,
+        4
+      ],
+      "direction": [
+        "N",
+        13,
+        3
+      ],
+      "active": [
+        "N",
+        13,
+        2
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 304391,
+    "declared_labels": [
+      "NORMAL",
+      "PERFECT",
+      "GREAT",
+      "GOOD",
+      "MISS",
+      "UNCERTAIN"
+    ]
+  },
+  "timing": {
+    "file": "judge.timing.onnx",
+    "inputs": {
+      "tile": [
+        "N",
+        3,
+        64,
+        64
+      ]
+    },
+    "outputs": {
+      "direction": [
+        "N",
+        3
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 143403,
+    "declared_labels": [
+      "none",
+      "FAST",
+      "LATE"
+    ]
+  },
+  "glyph": {
+    "file": "judge.glyph.onnx",
+    "inputs": {
+      "chip": [
+        "N",
+        3,
+        56,
+        112
+      ]
+    },
+    "outputs": {
+      "letter": [
+        "N",
+        6
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 162574,
+    "declared_labels": [
+      "CRITICAL_PERFECT",
+      "PERFECT",
+      "GREAT",
+      "GOOD",
+      "MISS",
+      "BACKGROUND"
+    ]
+  },
+  "impact": {
+    "file": "judge.impact.onnx",
+    "inputs": {
+      "raw": [
+        "N",
+        13,
+        3,
+        104,
+        80
+      ],
+      "geometry": [
+        "N",
+        13,
+        5
+      ]
+    },
+    "outputs": {
+      "vote": [
+        "N",
+        6
+      ],
+      "onset": [
+        "N",
+        13
+      ],
+      "phase": [
+        "N",
+        13,
+        4
+      ],
+      "direction": [
+        "N",
+        3
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 323230,
+    "declared_labels": [
+      "NORMAL",
+      "PERFECT",
+      "GREAT",
+      "GOOD",
+      "MISS",
+      "ABSTAIN"
+    ]
+  },
+  "arrival": {
+    "file": "judge.arrival.onnx",
+    "inputs": {
+      "chip": [
+        "N",
+        39,
+        3,
+        48,
+        108
+      ]
+    },
+    "outputs": {
+      "impact": [
+        "N",
+        39,
+        5
+      ],
+      "phase": [
+        "N",
+        39,
+        4
+      ],
+      "chip_grades": [
+        "N",
+        39,
+        4
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 222613,
+    "declared_labels": [
+      "CRITICAL_PERFECT",
+      "GREAT",
+      "GOOD",
+      "NORMAL",
+      "BACKGROUND"
+    ]
+  },
+  "motion": {
+    "file": "judge.motion.onnx",
+    "inputs": {
+      "raw": [
+        "N",
+        13,
+        3,
+        104,
+        80
+      ],
+      "geometry": [
+        "N",
+        13,
+        5
+      ]
+    },
+    "outputs": {
+      "vote": [
+        "N",
+        7
+      ],
+      "onset": [
+        "N",
+        13,
+        7
+      ],
+      "phase": [
+        "N",
+        13,
+        4
+      ],
+      "direction": [
+        "N",
+        3
+      ],
+      "local": [
+        "N",
+        13,
+        7
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 401852,
+    "declared_labels": [
+      "NORMAL",
+      "PERFECT",
+      "BREAK_PERFECT",
+      "GREAT",
+      "GOOD",
+      "MISS",
+      "UNCERTAIN"
+    ]
+  },
+  "bloom": {
+    "file": "judge.bloom.onnx",
+    "inputs": {
+      "chip": [
+        "N",
+        13,
+        2,
+        3,
+        64,
+        80
+      ]
+    },
+    "outputs": {
+      "event": [
+        "N",
+        13,
+        4
+      ],
+      "phase": [
+        "N",
+        13,
+        4
+      ],
+      "still": [
+        "N",
+        13,
+        5
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 143637,
+    "declared_labels": [
+      "FLOWER",
+      "CP",
+      "LOSS",
+      "NONE"
+    ]
+  },
+  "contact": {
+    "file": "judge.contact.onnx",
+    "inputs": {
+      "chip": [
+        "N",
+        13,
+        3,
+        104,
+        80
+      ]
+    },
+    "outputs": {
+      "event": [
+        "N",
+        13,
+        6
+      ],
+      "phase": [
+        "N",
+        13,
+        4
+      ],
+      "word": [
+        "N",
+        13,
+        6
+      ],
+      "hue": [
+        "N",
+        13,
+        5
+      ],
+      "timing": [
+        "N",
+        13,
+        3
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 488984,
+    "declared_labels": [
+      "CRITICAL_PERFECT_OR_HIDDEN",
+      "PERFECT",
+      "GREAT",
+      "GOOD",
+      "MISS",
+      "NONE"
+    ]
+  },
+  "rim": {
+    "file": "judge.rim.onnx",
+    "inputs": {
+      "chip": [
+        "N",
+        13,
+        3,
+        16,
+        80
+      ]
+    },
+    "outputs": {
+      "event": [
+        "N",
+        13,
+        4
+      ],
+      "phase": [
+        "N",
+        13,
+        4
+      ],
+      "hue": [
+        "N",
+        13,
+        4
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 173344,
+    "declared_labels": [
+      "YELLOW",
+      "PINK",
+      "GREEN",
+      "NONE"
+    ]
+  },
+  "strike": {
+    "file": "judge.strike.onnx",
+    "inputs": {
+      "chips": [
+        "N",
+        13,
+        3,
+        104,
+        80
+      ],
+      "relative": [
+        "N",
+        13,
+        5
+      ]
+    },
+    "outputs": {
+      "grade": [
+        "N",
+        6
+      ],
+      "onset": [
+        "N",
+        13
+      ],
+      "event": [
+        "N",
+        13,
+        6
+      ],
+      "phase": [
+        "N",
+        13,
+        4
+      ],
+      "letter": [
+        "N",
+        5
+      ],
+      "timing": [
+        "N",
+        3
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 538225,
+    "declared_labels": []
+  },
+  "ribbon": {
+    "file": "judge.ribbon.onnx",
+    "inputs": {
+      "chips": [
+        "N",
+        39,
+        3,
+        48,
+        108
+      ]
+    },
+    "outputs": {
+      "grade": [
+        "N",
+        5
+      ],
+      "onset": [
+        "N",
+        39
+      ],
+      "event": [
+        "N",
+        39,
+        5
+      ],
+      "phase": [
+        "N",
+        39,
+        4
+      ],
+      "letter": [
+        "N",
+        39,
+        4
+      ]
+    },
+    "opsets": [
+      17
+    ],
+    "initializers": 607307,
+    "declared_labels": []
+  }
+}
