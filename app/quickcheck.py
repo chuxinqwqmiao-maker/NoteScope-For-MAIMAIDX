@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.0.1'
+VERSION = '1.0.0'
 
 
 def require(ok, message):
@@ -92,6 +92,10 @@ def verify_adapter(name, env, weights):
                 'notescope_practice', 'notescope_ready', 'notescope_test', 'notescope_analyze_by_ai',
                 'notescope_scan', 'notescope_task', 'notescope_render'}
     require(required <= names and len(names) == 22, f'{name} 入口不齐。{sorted(required-names)}')
+    props = {t['name']: t['inputSchema']['properties'] for t in tools['tools']}
+    require(all({'chart_type', 'note_total'} <= props[k].keys() for k in ('notescope_test','notescope_render'))
+            and info.get('test_chart_checks') and info.get('test_argument_retry') and info.get('local_export_wait') and info.get('sync_binding')
+            and 'wait_seconds' in props['notescope_status'], name+' 独立测试、参数更正或导出等待功能未生效')
     schema = next(t['inputSchema'] for t in tools['tools'] if t['name'] == 'notescope_chart')
     require('chart' not in schema['required'] and {'chart_type', 'refresh_chart', 'replay'} <= schema['properties'].keys()
             and info.get('chart_download') and info.get('chart_cache') and info.get('inline_replay')

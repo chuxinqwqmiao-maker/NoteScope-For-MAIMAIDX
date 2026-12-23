@@ -357,6 +357,11 @@ def compose():
  shutil.move(str(out),str(path/'NoteScope.mp4'))
  import recap
  recap.write_page(path,proj,start,dur,visible,fps)
+ if proj.get('model_review',{}).get('mode')=='test':
+  guard()
+  try:viewer=recap.write_test_viewer(path,proj['title'])
+  except OSError as error:viewer=dict(warning='观看副本生成失败，仍可使用 review.html 和 NoteScope.mp4。'+type(error).__name__)
+  (path/'viewer.json').write_text(json.dumps(viewer,ensure_ascii=False),'utf8')
  report('done',100)
 try:
  compose()

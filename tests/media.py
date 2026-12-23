@@ -22,7 +22,8 @@ with tempfile.TemporaryDirectory(prefix='仅合成信号-') as tmp:
  wav(raw,np.r_[np.zeros(4000),tone[:-4000]]+.12*np.sin(2*np.pi*910*t))
  sp.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=400x400:duration=6:rate=30','-i',raw,'-c:a','aac','-c:v','libx264',vid],check=True)
  info=call('info')[0]
- assert info['version']=='1.0.1'
+ assert info['version']=='1.0.0' and info['test_chart_checks'] and info['test_argument_retry']
+ assert info['local_export_wait'] and info['sync_binding']
  assert call('ready')[0]['ready']
  m=core.probe(vid)
  mix=music_source.confirm(m,{},ref,audio_mix.pcm(vid))
@@ -32,25 +33,53 @@ with tempfile.TemporaryDirectory(prefix='仅合成信号-') as tmp:
  local,_=call('chart',**refargs)
  assert abs(local['offset']-1)<.015 and len(local['sync_checks'])>0
  geom=dict(scene='handcam',ring=[0,0,1,1],capture=None,cabinet=[0,0,1,1])
- with patch.object(sight,'layout',return_value=geom):
-  ret,img=call('test',scene='handcam',start=.8,seconds=2.2,**refargs)
+ # The synthetic pattern has no cabinet. Supply only the known geometry and screening.
+ # Keep real decoding, chart parsing, time binding, ONNX, mixing, export and delivery.
+ with patch.object(sight,'layout',return_value=geom),patch.object(sight,'describe',return_value={'code':'OK','layout':'handcam'}):
+  ready,_=call('ready',video=str(vid))
+  synced,_=call('chart',test_id=ready['test_id'],scene='handcam',video=str(vid),chart=str(chart),
+                offset=local['offset'],start=.8,seconds=2.2,chart_type='dx')
+  assert set(synced['test_args'])=={'video','sync_id'}
+  ret,img=call('test',**synced['test_args'],reference=str(ref),audio_offset=mix['offset'],require_music=True)
   assert ret['method']=='onnx_only' and not img
-  opts=dict(video=str(vid),mode='test',output_dir=str(folder),scene='handcam',review_id=ret['review_id'])
+  assert ret['render_args']['review_id']==ret['review_id']
+  opts=dict(ret['render_args'],output_dir=str(folder),chart_type='dx',note_total=4)
   pre,_=call('render',**opts,preview=True)
   assert pre.get('audio')=='reference_preview'
   job,_=call('render',**opts)
-  server.jobs[job['job']][0].wait(timeout=90)
-  out,_=call('status',job=job['job'])
+  out,_=call('status',job=job['job'],wait_seconds=90)
   assert out['state']=='done' and out['audio']=='reference_mixed' and out['audio_check']['verified_aac_packets']>80
  dest=Path(out['folder'])
  inf=core.load_json(dest/'inference.json')
  assert len(inf['rows'])==4 and not inf['ocr'] and not inf['visual_review']
  video=dest/'NoteScope.mp4'
  assert video.stat().st_size>1000 and (dest/'review.html').is_file()
+ import zipfile
+ viewer=out['viewer']
+ if info['platform']=='DSH':
+  assert out['next_action']=='present'
+  paths=[part['path'] for part in out['present_args']['files']]
+  assert len(paths)==len(set(paths)) and set(paths)=={viewer[k] for k in ('video','html','zip','summary') if k in viewer}
+ else:
+  assert out['next_action']=='reply' and 'present_args' not in out
+ with zipfile.ZipFile(viewer['zip']) as z:
+  assert not z.testzip() and len(z.namelist())==2
+  for k in ['html','video']:
+   item=Path(viewer[k])
+   assert item.is_file() and item.resolve().is_relative_to(dest.resolve())
+   assert z.read(item.relative_to(dest).as_posix())==item.read_bytes()
+  assert Path(viewer['video']).read_bytes()==video.read_bytes()
+ if 'summary' in viewer:
+  from PIL import Image
+  with Image.open(viewer['summary']) as image:
+   assert image.format=='PNG' and image.width==1680
+   image.verify()
+ else:
+  assert 'summary_warning' in viewer
  assert not Path(os.environ['NOTESCOPE_LIBRARY']).exists()
  assert core.probe(video)['audio']=='aac'
  pcm=np.frombuffer(core.run(['ffmpeg','-v','error','-i',video,'-vn','-ac','1','-ar','16000','-f','f32le','-']),'<f4')
  sec=np.arange(len(pcm))/16000
  bands=[float(abs(np.dot(pcm,np.exp(-2j*np.pi*f*sec)))/len(pcm)) for f in (910,1500)]
  assert min(bands)>.002,bands
- print(json.dumps(dict(host=info['platform'],four_notes=True,method=ret['method'],audio=out['audio'],offset=mix['offset'],packets=out['audio_check']['verified_aac_packets'],present_both_tones=True,video=True,html=True,no_db=True,seconds=round(time.monotonic()-t0,1))))
+ print(json.dumps(dict(host=info['platform'],four_notes=True,sync_binding=True,method=ret['method'],audio=out['audio'],offset=mix['offset'],packets=out['audio_check']['verified_aac_packets'],present_both_tones=True,video=True,html=True,no_db=True,seconds=round(time.monotonic()-t0,1))))

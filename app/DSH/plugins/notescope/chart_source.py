@@ -199,7 +199,7 @@ def checksum(data, text):
     return hashlib.sha256(metadata(data) + b'\n' + text).hexdigest()
 
 
-def read_cache(meta, path, key):
+def read_cache(meta, path, key=None, *, parsed=None):
     try:
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 500_000:
             return None
@@ -209,14 +209,40 @@ def read_cache(meta, path, key):
             return None
         data = json.loads(first[len(b'&notescope='):])
         digest = data.pop('sha256')
-        if (identity(data) != key or type(data['page']) is not int or not 0 < data['page'] < 10**7
+        actual_key = identity(data)
+        if ((key is not None and actual_key != key) or type(data['page']) is not int or not 0 < data['page'] < 10**7
                 or not text.startswith(header(data).encode()) or not text.endswith(b',E\n')
                 or checksum(data, text) != digest):
             return None
-        validate(meta, path, data)
+        if parsed is None:
+            validate(meta, path, data)
+        elif core.summary(parsed)['counts'] != data['counts'] or len(parsed['notes']) != data['total']:
+            return None
         return dict(data, sha256=digest)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
+
+
+def check_submission(meta, x, project, verified):
+    """Check optional search metadata against the parsed chart and bound audio, never use it to score."""
+    count = x.get('note_total')
+    if 'note_total' in x and (type(count) is not int or count != len(project['notes']) or count < 1):
+        raise Reject('NS_CHART_MISMATCH', '总物量与实际谱面不一致，请核对谱面和难度。')
+    kind = x.get('chart_type')
+    if 'chart_type' in x and kind not in ('dx', 'standard'):
+        raise Reject('NS_CHART_MISMATCH', '无法确认谱种。')
+    families = {k for k in (kind, verified.get('chart_type')) if k}
+    path = Path(x['chart']) if x.get('chart') else None
+    if path and path.suffix.lower() == '.txt':
+        with path.open('rb') as source:
+            cached = source.read(11) == b'&notescope='
+        if cached:
+            data = read_cache(meta, path, parsed=project)
+            if not data or data.get('level') != x.get('level', 5):
+                raise Reject('NS_CHART_MISMATCH', '缓存谱面或难度与下载时不一致，请重新核实。')
+            families.add(data['chart_type'])
+    if len(families) > 1:
+        raise Reject('NS_CHART_MISMATCH', '提交的谱种、缓存谱面与核验音源不一致。')
 
 
 def save_cache(meta, path, data, body):

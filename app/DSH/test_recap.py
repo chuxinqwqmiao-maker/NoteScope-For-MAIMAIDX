@@ -290,6 +290,26 @@ def check_share():
             pass
         else:
             raise AssertionError("preserve an existing review")
+        target.unlink()
+        from unittest.mock import patch
+        with patch.object(recap, "_save_summary", side_effect=ImportError):
+            viewer = recap.write_test_viewer(folder, song)
+        assert "summary_warning" in viewer and "summary" not in viewer
+        assert Path(viewer["video"]).read_bytes() == b"test-only"
+        assert Path(viewer["html"]).read_bytes() == html.encode()
+        manifest = folder / "viewer.json"
+        manifest.write_text(json.dumps(viewer), "utf8")
+        assert recap.checked_test_viewer(folder, song) == viewer
+        for key, wrong in (("html", folder / "review.html"), ("zip", folder / "NoteScope.mp4"),
+                           ("video", folder.parent / "other.mp4"), ("summary", folder / "job.json")):
+            manifest.write_text(json.dumps({**viewer, key: str(wrong), "project": "private"}), "utf8")
+            safe = recap.checked_test_viewer(folder, song)
+            assert key not in safe and "project" not in safe and "warning" in safe
+        manifest.write_text("{", "utf8")
+        assert set(recap.checked_test_viewer(folder, song)) == {"warning"}
+        with zipfile.ZipFile(viewer["zip"]) as z:
+            assert len(z.namelist()) == 2
+            assert all(name.endswith((".mp4", ".html")) for name in z.namelist())
 
 
 def check_page():

@@ -8,7 +8,7 @@
 
 ## 另行安装或提供
 
-Python、FFmpeg、Node.js、宿主客户端、Pillow、NumPy、OpenCV、ONNX Runtime、RapidOCR、yt-dlp 等依赖由用户另行安装，各自许可适用。安装器可以调用本机软件包管理工具。
+Python、FFmpeg、Node.js、Codex 或 DeepSeek Harness、Pillow、NumPy、OpenCV、ONNX Runtime、RapidOCR、yt-dlp 等依赖由用户另行安装，各自许可适用。安装器可以调用本机软件包管理工具。
 
 本地训练工具可调用 Ultralytics。训练框架、模型和衍生权重的使用与分发需单独核对[上游许可](https://www.ultralytics.com/license)及模型自身说明。本项目代码的 MIT 许可不授予任何第三方权重、曲谱、游戏素材、音视频或训练样本的再分发权。
 

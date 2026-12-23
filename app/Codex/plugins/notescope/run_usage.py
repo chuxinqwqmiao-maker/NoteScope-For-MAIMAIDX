@@ -20,7 +20,9 @@ def register(server,host):
         if tool['name'] in ('notescope_music_search','notescope_test'):
             tool['inputSchema']['properties']['meter_ref']=server.s('原样带上本轮 ready 返回的计量编号，只用于串联环节，不含判定或时间轴')
         if tool['name']=='notescope_status':
-            tool['description']='低频查询导出进度，结束时按 usage.stages 逐项列出输入、缓存、输出、合计 token 和耗时。空值表示未上报。'
+            tool['description']='查询导出进度，独立测试会在本机等待进度。只传 job，running 时仍用同一 job，切勿另调等待工具。完成后报告 viewer 文件和 usage.stages，空值表示未上报。'
+            tool['inputSchema']['properties']['wait_seconds']=server.field('integer',
+                '默认省略。独立测试由本机等待，任务结束立即返回。只有用户要求立即查看时传 0。',minimum=0,maximum=120)
 
 
 def begin(host,x):
@@ -214,7 +216,8 @@ def dispatch(host,handler,name,x):
             except Exception:pass
         raise
     if run:
-        render_time=data.get('render_elapsed_seconds') if data.get('state')=='done' and not x.get('preview') else None
+        is_preview=x.get('preview') or data.get('preview') or run.get('preview',{}).get(data.get('job'))
+        render_time=data.get('render_elapsed_seconds') if data.get('state')=='done' and not is_preview else None
         run['meter'].tool(key_stage,time.monotonic()-before,render_time)
     if name in ('notescope_ready','notescope_test') or preparing:
         data['local_elapsed_seconds']=round(time.monotonic()-before,3)

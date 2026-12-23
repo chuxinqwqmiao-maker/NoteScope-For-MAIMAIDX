@@ -25,6 +25,18 @@ def finish(key,args,tmp,mode):
     files=[Path(f) for f in result['files']]
     assert all(f.is_file() and f.stat().st_size for f in files)
     assert ('inference.json' if mode=='test' else 'collection.json') in {f.name for f in files}
+    if mode=='test':
+        import zipfile
+        viewer=result['viewer']
+        assert {'video','html','zip'}<=viewer.keys()
+        assert ('summary' in viewer) != ('summary_warning' in viewer)
+        with zipfile.ZipFile(viewer['zip']) as archive:
+            assert len(archive.namelist())==2 and archive.testzip() is None
+            for name in ('html','video'):
+                file=Path(viewer[name])
+                assert archive.read(file.relative_to(result['folder']).as_posix())==file.read_bytes()
+    else:
+        assert 'viewer' not in result
     return Path(result['folder'])
 
 def vote_checks():

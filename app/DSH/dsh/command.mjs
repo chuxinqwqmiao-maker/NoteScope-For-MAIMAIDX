@@ -17,7 +17,7 @@ const delivery=' practice 的 finish 可填实读结算 actual、score_source=re
 const practice = parallel+' 用 notescope_practice 采集。仅给复核页清晰的单个等级字标类别、frame 和紧框，含普通 PERFECT 与 CRITICAL_PERFECT。清晰等级字需确认 fresh=true，禁止将普通 PERFECT 写成 NORMAL。顶屏从零累加的途中分数不能当结算或换算扣分，无法确认传 unreadable。不要自动训练或替换权重。'
 const analyze = 'AI 直接分析。不调用 ready、test、OCR 或训练，不入库。用 notescope_vision 和 notescope_inspect 核实画面、曲目与难度，先用 notescope_chart 传 video、title、chart_type、difficulty 自动下载核验并缓存谱面，再用返回的 chart、level 带 check_sync=true、vision_id 核对首中尾判定线时刻。用 notescope_analyze_by_ai 启动。'
 const evidence = ' 核实本键新星簇，粉 GREAT、绿 GOOD，报 effect=pink 或 green。TAP 快慢只表方向，绝赞本颗新快慢至少已落，配黄星报 PERFECT 和 effect=yellow。遮挡查灯、残星与顶屏，排除同键残留和 TAP 与绝赞串判。星簇快慢不标框。滑尾实读 slide_text，灰色 TOO LATE 记 MISS，不带方向也不标框。弧条 slide_shape=wifi，直条 normal，快慢不定级，另读 GREAT/GOOD 小字。stack_ids 各自核实，多条确实一起掉分分别传 stacked=true，一根 WiFi 只计一次。非滑尾延迟 MISS 查 F4–8 原字，同键同类共用一处时只报一次 shared_miss=true，归属不清留 UNCERTAIN。不得仅凭分数或连击推断。'
-const test = '独立测试。第一步只调用一次 notescope_ready，传 video。直接查看随结果内嵌的图，不用 read_image。确认手元、曲名、谱种、完整难度后，传 video、test_id、scene、title、chart_type(dx/standard)、difficulty 给 notescope_chart，省略 chart 即自动联网下载、核验和缓存公开谱面，已验缓存可复用。用户指定文件时传 chart、level。图未显示仅用同一 video、test_id 调 notescope_chart，传 replay=overview 或 sync。直接看首中尾校时图，沿用返回的 chart、level。不得用脚本下载、遍历目录、另行拆图或 OCR。无可靠匹配时核实本地候选，缺谱或校时证据不足则说明并停止。把 ready 的 meter_ref 传给 music_search 和 test 统计耗时。确认后明传 offset 或完整 timing_hint.anchors，有 timing_hint.mirror 时原样传 mirror。预览和导出参数一致，不传 test_id。调一次 notescope_test 进行专用 ONNX 判定。禁止补判、改模式或入库。推理失败或已暂停立即停止。报告覆盖率、待核数，覆盖率不能当作准确率。'
+const test = '独立测试。第一步只调用一次 notescope_ready，传 video。直接查看随结果内嵌的图，不用 read_image。确认手元、曲名、谱种、完整难度后，传 video、test_id、scene、title、chart_type(dx/standard)、difficulty 给 notescope_chart，省略 chart 即自动联网下载、核验和缓存公开谱面，已验缓存可复用。用户指定文件时传 chart、level。图未显示仅用同一 video、test_id 调 notescope_chart，传 replay=overview 或 sync。直接看首中尾校时图，沿用返回的 chart、level。不得用脚本下载、遍历目录、另行拆图或 OCR。无可靠匹配时核实本地候选，缺谱或校时证据不足则说明并停止。把 ready 的 meter_ref 传给 music_search 和 test 统计耗时。确认校时后把 test_args 里的 video、sync_id 和 audio_args 里的 reference_id、require_music 合并，附上任务与计量编号调用 notescope_test。校时值已由本机保管，不传 test_id，勿追加谱面字段、offset、anchors 或 mirror。只有 NS_TEST_ARGUMENTS 表示尚未启动，可保留原编号更正参数，成功后不得重复推理。禁止补判、改模式或入库。推理失败或已暂停立即停止。成功后用 render_args，按实际整曲或片段补 scope 和本机新目录 output_dir，先 preview=true 再 preview=false。两次参数一致，勿自行补判或补填结算。预览已返回图片时直接检查图，不另读文件。正式导出 running 时仅用 notescope_status 传 job 至终态，由本地脚本等待，勿另用 wait_agent、cua_run_code、文件工具、task 或 info 等待。正式导出 done 后，按返回的 present_args 只调用一次 present 展示本轮观看文件。随后直接答复，缺项说明，不再调用任何工具，不查询资源、目录、插件或用量，不列出工程和原片。报告覆盖率、待核数，覆盖率不能当作准确率。'
 
 // DSH commits usage on assistant/message. command/done only acknowledges queueing.
 const usageRoot=()=>join(process.env.DSH_HOME || join(homedir(),'.dsh'),'notescope','usage')
@@ -27,7 +27,7 @@ const stageTitles={
   music_search:'音源检索',music_verify:'音源比对与对齐',mix:'混音',test:'本地 ONNX 判定',
   scan:'本地扫描',review:'发起复核',verify:'逐项复核',reconcile:'核分与收尾',preview:'预览',
   render:'正式导出',status:'查询与验收',resume:'恢复',workers:'协作任务',shared:'混合调用',
-  reply:'对话与答复',other:'其他调用'
+  reply:'对话与答复',present:'展示观看文件',other:'其他调用'
 }
 function messageStage(data) {
   const content=data?.message?.content??data?.content
@@ -35,6 +35,7 @@ function messageStage(data) {
   if(!calls.length)return 'reply'
   const keys=new Set(calls.map(call=>{
     const name=String(call.name??'').replace(/^(?:mcp__notescope__)?notescope_/,'')
+    if(call.name==='present')return 'present'
     if(!/^(?:mcp__notescope__)?notescope_/.test(call.name))return 'other'
     if(name==='render'&&parseArgs(call).preview===true)return 'preview'
     if(['analyze_by_ai','practice','model_start'].includes(name))return 'review'
@@ -188,7 +189,7 @@ function account(r,data,time,key=messageStage(data)) {
   else saveUsage(r,time)
 }
 
-const autoMusic = ' 默认补入同版音乐并保留现场原声。先按核实的曲名与谱面调用 notescope_music_search、notescope_music_verify，确认首中尾对齐，再在分析和导出传 require_music=true 和 reference_id。正式交付需查 audio=reference_mixed、audio_check 和覆盖区间。音源无法核实时明确说明原因，禁止把纯原声报作混音。'
+const autoMusic = ' 默认补入同版音乐并保留现场原声。先按核实的曲名与谱面调用 notescope_music_search、notescope_music_verify，确认首中尾对齐，再在分析和导出传 require_music=true 和 reference_id（直接合入 music_verify 返回的 audio_args，勿转抄 mix.offset、audio_offset、audio_anchors 或 ref_from/ref_to）。正式交付需查 audio=reference_mixed、audio_check 和覆盖区间。音源无法核实时明确说明原因，禁止把纯原声报作混音。'
 const originalAudio = ' 用户明确只保留原声，不检索或混入参考音源。'
 const explicitMusic = ' 用户指定必须混入并对齐谱面确认音源。'+autoMusic+' 无法核实就停止，禁止仅原声交付。'
 const feedback = ' 导出保留 effects=true。预览确认实时达成率从 101% 扣除已识别失分，绝赞 PERFECT 闪橙、GREAT 闪粉、GOOD 闪绿、MISS 闪灰，星头和滑尾分别反馈。'
@@ -241,7 +242,7 @@ function bindTest(ctx,sessions,children) {
     if(args.error)return {kind:'reject',text:args.error}
     const id=validId(msg.id)?msg.id:randomUUID()
     const instruction=test+' 本轮 notescope_ready 和 notescope_test 均传 usage_id='+id+
-      '。启动测试传 task_id='+id +budgetPrompt(args.budget)+'。只提交一次。'+
+      '。启动测试传 task_id='+id +budgetPrompt(args.budget)+'。仅启动一次推理。'+
       (args.original?originalAudio:args.music?explicitMusic:autoMusic)+feedback+
       ' 按交付要求用同一 review_id 和 mode=test 预览及导出。报告覆盖率、待核数和 usage.stages 各环节耗时、输入、缓存、输出、合计 token。空值写未知。'
     state.pending.set(msg.id,{id,task:id,budget:args.budget,agent,delegate:false,fullReview:false,mode:'test'})
@@ -256,7 +257,7 @@ function bindTest(ctx,sessions,children) {
 function inlinePictures(run) {
   if(!run.independent || run.releaseTools)return
   try {
-    run.releaseTools=run.agent?.ctx?.tools?.restrict?.({deny:['read_image','pwsh','bash','shell','read','glob','grep','write','edit']})
+    run.releaseTools=run.agent?.ctx?.tools?.restrict?.({deny:['read_image','pwsh','bash','shell','read','glob','grep','write','edit','skill','cua_run_code','wait_agent','cordis_inspect','list_mcp_resources','list_mcp_resource_templates','read_mcp_resource']})
   } catch {} // Older hosts may not implement scoped restrictions.
 }
 function releasePictures(run) {
@@ -295,7 +296,7 @@ function linkUsage(r,obj,time) {
 function ownedCalls(data) {
   const blocks=data.message?.content??data.content
   return Array.isArray(blocks)?blocks.filter(b=>['tool_call','tool-call'].includes(b?.type)&&
-    /^(?:mcp__notescope__)?notescope_(?:vision|scan|practice|analyze_by_ai|model_start|model_read|test|ready|chart|music_search|music_verify|verify|reconcile|resume|render|task)$/.test(b.name)):[]
+    /^(?:mcp__notescope__)?notescope_(?:vision|scan|practice|analyze_by_ai|model_start|model_read|test|ready|chart|music_search|music_verify|verify|reconcile|resume|render|status|task)$/.test(b.name)):[]
 }
 function parseArgs(call) {
   try {return (typeof call.arguments==='string'?JSON.parse(call.arguments):call.arguments)??{}}catch{return {}}
@@ -314,7 +315,8 @@ function usageTracker(ctx,children) {
     if(!session||child)return
     let state=sessions.get(session)
     const calls=type==='assistant/message'?ownedCalls(data):[]
-    const owned=calls.filter(b=>!b.name.endsWith('notescope_task')||parseArgs(b).action==='resume')
+    const owned=calls.filter(b=>b.name.endsWith('notescope_status')?state?.run?.independent:
+      !b.name.endsWith('notescope_task')||parseArgs(b).action==='resume')
     if(owned.length&&!state?.run) {
       if(!state){state={pending:new Map()};sessions.set(session,state)}
       const id=randomUUID()
@@ -340,13 +342,38 @@ function usageTracker(ctx,children) {
       owner.refs.delete(data.message.toolCallId)
       const raw=data.message?.content?.find(b=>b.type==='text')?.text
       let result
-      if(typeof raw==='string'&&raw.length<131072)try{result=JSON.parse(raw)}catch{}
+      // The desktop MCP bridge prepends "Error: " to a structured error result.
+      if(typeof raw==='string'&&raw.length<131072)try{
+        result=JSON.parse(data.message.isError?raw.replace(/^Error:\s*/,''):raw)
+      }catch{}
       if(owner.independent){
         if(command==='notescope_test'){
+          // Only the server's explicit preflight rejection can release an in-flight submission.
+          // Never retry on timeouts, a paused task, an ONNX failure or an ambiguous result.
+          if(data.message.isError && result?.code==='NS_TEST_ARGUMENTS' && !result.review_id &&
+             !result.stopped && !result.state && owner.preparing && owner.stage==='inference' && !owner.stopped){
+            owner.testSubmitted=false
+            owner.stage='prepare'
+            saveUsage(owner,time)
+            return
+          }
           const done=!data.message.isError && result?.state==='done' && result.review_id
           owner.stage=done?'result':'failed'
-          if(done)owner.preparing=false
-        }else if(command==='notescope_render')owner.stage='export'
+          if(done){
+            owner.preparing=false
+            owner.testReview=result.review_id
+          }
+        }else if(command==='notescope_render'){
+          owner.stage='export'
+        }
+        // DSH's local file cards are allowed only for this turn's finished viewer.
+        if(!data.message.isError && ['notescope_render','notescope_status'].includes(command) &&
+           result?.state==='done' && result.viewer && Array.isArray(result.files) &&
+           owner.testReview && result.model_review?.review_id===owner.testReview &&
+           result.model_review.mode==='test' && (!owner.task || owner.task===result.task_id)){
+          const paths=['html','video','summary','zip'].map(k=>result.viewer[k])
+          owner.viewerPaths=new Set(paths.filter(p=>typeof p==='string' && result.files.includes(p)))
+        }
         if(result?.stopped || result?.state==='paused' ||
            (data.message.isError && ['notescope_ready','notescope_test'].includes(command)))owner.stage='failed'
         saveUsage(owner,time)

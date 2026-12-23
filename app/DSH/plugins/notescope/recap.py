@@ -478,6 +478,93 @@ def write_review_zip(folder, title, output):
     return archive
 
 
+
+def _save_summary(page_html, output):
+    """Use the same canvas as the interactive viewer, without loading a video or external URLs."""
+    import base64
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as engine:
+        for channel in (None, "msedge", "chrome"):
+            try:
+                browser = engine.chromium.launch(channel=channel, headless=True, timeout=10000)
+                break
+            except Exception:
+                if channel == "chrome":
+                    raise
+        try:
+            context = browser.new_context(offline=True, service_workers="block")
+            context.route("**/*", lambda route: route.abort())
+            page = context.new_page()
+            page.set_default_timeout(12000)
+            page.set_content(page_html.replace('src="NoteScope.mp4"', 'preload="none"', 1))
+            page.wait_for_function("document.querySelector('#poster').getAttribute('aria-label')?.includes('待核')")
+            image = page.evaluate("""async () => {
+                await document.fonts.ready;
+                await Promise.all([...document.images].map(i => i.decode().catch(()=>{})));
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                return document.querySelector('#poster').toDataURL('image/png').split(',')[1];
+            }""")
+            with output.open("xb") as stream:
+                stream.write(base64.b64decode(image, validate=True))
+        finally:
+            browser.close()
+
+
+def checked_test_viewer(folder, title):
+    """Return only this export's existing player files. Never trust a stored path by itself."""
+    stem = review_stem(title)
+    root = folder.resolve()
+    try:
+        raw = (root / "viewer.json").read_text("utf8")
+        record = json.loads(raw) if len(raw) <= 65536 else None
+    except (OSError, ValueError):
+        record = None
+    if not isinstance(record, dict):
+        return {"warning": "观看清单不可用。可在导出目录打开 review.html 和 NoteScope.mp4。"}
+    result = {k: record[k] for k in ("warning", "zip_warning", "summary_warning")
+              if isinstance(record.get(k), str)}
+    for key, ext in (("video", ".mp4"), ("html", ".html"), ("summary", ".png"), ("zip", ".zip")):
+        if key not in record:
+            continue
+        parent = root / stem if key in ("video", "html") else root
+        file = parent / (stem + ext)
+        if record[key] == str(file) and file.is_file() and file.resolve() == file:
+            result[key] = str(file)
+        else:
+            result["warning"] = "部分观看文件已移动或不属于本次导出，已跳过。"
+    return result
+
+
+def write_test_viewer(folder, title):
+    """Keep the editable project separate. Only HTML and MP4 belong in the viewing ZIP."""
+    import shutil
+    stem, page, source = review_files(folder, title)
+    viewer = folder / stem
+    viewer.mkdir()
+    movie, html = (viewer / (stem + ext) for ext in (".mp4", ".html"))
+    try:
+        movie.hardlink_to(source)
+    except FileExistsError:
+        raise
+    except OSError:
+        with source.open("rb") as src, movie.open("xb") as dest:
+            shutil.copyfileobj(src, dest, 1024 * 1024)
+    with html.open("x", encoding="utf8", newline="") as out:
+        out.write(page)
+    result = dict(video=str(movie), html=str(html))
+    try:
+        result["zip"] = str(write_review_zip(folder, title, folder))
+    except OSError as error:
+        result["zip_warning"] = "观看包未生成，仍可使用同目录视频与网页。" + type(error).__name__
+    try:
+        summary = folder / (stem + ".png")
+        _save_summary((folder / "review.html").read_text("utf8"), summary)
+        result["summary"] = str(summary)
+    except Exception as error:
+        result["summary_warning"] = "未自动保存 PNG，可在网页点「保存总结图」。" + type(error).__name__
+    return result
+
+
 def write_page(folder, project, start, duration, visible, fps=30):
     """Use the same range rules as the summary table. Embed all offline assets."""
     import arcade
