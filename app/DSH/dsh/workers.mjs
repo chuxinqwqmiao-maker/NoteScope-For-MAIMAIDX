@@ -34,7 +34,7 @@ export function markPaused(id,reason) {
 }
 
 const instructions={
-  sources:'只查同版本谱面和许可音源的候选。必要时仅用公开检索，最多两次，不下载、不登录。返回 {"chart":"线索或空","urls":["https 公开来源"],"uncertain":true}，最多两项。',
+  sources:'只查同版本谱面和许可音源的候选。必要时仅用公开检索，不下载、不登录。返回 {"chart":"线索或空","urls":["https 公开来源"],"uncertain":true}，最多两项。',
   layout:'仅核对此帧圆屏、内录及手元框。返回 {"scene":"handcam 或 dual 或 unclear","ring":[x,y,w,h],"capture":null,"risk":"简短说明"}，坐标归一化，遮挡或不清就写 unclear。',
   judge:'只读当前小图与编号，返回 {"code":"图中 VERIFY 数字","decisions":[每颗一条]}。按说明处理星色、同键残留、延迟 MISS 和滑尾 TOO LATE。区分同刻叠星与单条 WiFi，practice 的清晰单个等级文字需给具体等级、frame、180×140 像素紧框 box，新反馈才填 fresh=true，勿把清晰 PERFECT 写为 NORMAL。读不清填 UNCERTAIN，看不到图返回 {}。禁止调用工具。'
 }
@@ -73,8 +73,8 @@ async function worker(ctx,run,exec,part,children,timeout) {
   const {role,ticket}=part, fallback={role,state:'fallback'}
   if(!Object.hasOwn(instructions,role)||!/^[a-f0-9]{32}$/.test(ticket)||run.issued.has(ticket))return fallback
   const sub=service(ctx,'subagents'),provider=sub?.getProvider?.('spawn')
-  if(!provider||provider.continuable!==true||provider.inheritsParentContext!==false||!provider.capabilities?.agentOptions)return fallback
-  if(run.issued.size>=14 || run.children.size>=2 || run.stopped || exec.signal.aborted)return fallback
+  if(!provider||provider.continuable!==true||provider.inheritsParentContext!==false)return fallback
+  if(run.children.size>=2 || run.stopped || exec.signal.aborted)return fallback
   const dir=taskPath(run.task),file=join(dir,'work-'+role)
   const ctrl=new AbortController()
   const abort=()=>ctrl.abort()
@@ -82,7 +82,7 @@ async function worker(ctx,run,exec,part,children,timeout) {
   let active,childId,disposed,timer
   const dispose=()=>{if(active) disposed??=Promise.resolve().then(()=>active.dispose()).catch(()=>{})}
   ctrl.signal.addEventListener('abort',dispose,{once:true})
-  const accounting={run,seen:0,role,searches:0,ctrl}
+  const accounting={run,seen:0,role,ctrl}
   try {
     const packet=JSON.parse(readFileSync(file+'.json','utf8'))
     if(packet.task_id!==run.task||packet.role!==role||packet.ticket!==ticket||packet.expires*1000<Date.now()
@@ -99,9 +99,8 @@ async function worker(ctx,run,exec,part,children,timeout) {
     ctrl.signal.throwIfAborted()
     const cap=sub.resolveMaxDepth?.()
     if(cap===0)return fallback
-    const options={provider:'spawn',parent:exec.agent,prompt,label:'NoteScope '+role,delivery:'caller',signal:ctrl.signal,
-                   agentOptions:{maxTokens:role==='judge'?1100:700}}
-    if(provider.capabilities.depthLimit)options.maxDepth=Math.min(1,cap??1)
+    const options={provider:'spawn',parent:exec.agent,prompt,label:'NoteScope '+role,delivery:'caller',signal:ctrl.signal}
+    if(provider.capabilities?.depthLimit)options.maxDepth=Math.min(1,cap??1)
     if(provider.continuable===true){
       options.childId=childId=randomUUID()
       children.set(childId,accounting)
@@ -139,12 +138,10 @@ export function registerWorkers(ctx,tracker,children,timeout=90000) {
       if(r.mode==='direct'&&local)r.agent=exec.agent
       if(r.stopped)return {kind:'cancel'}
       if(r.independent) {
-        // Permit only NoteScope and bounded public source discovery while preparing.
+        // Permit only NoteScope and public source discovery while preparing.
         // File contents, ad-hoc scripts, and external image tools never enter this turn.
         const allowed=['notescope_ready','notescope_chart','notescope_test','notescope_music_search',
           'notescope_music_verify','notescope_info','notescope_status','notescope_render','notescope_task']
-        const limit={web_search:2,search_web:2,web_fetch:2,notescope_ready:2,notescope_chart:3,
-          notescope_music_search:2,notescope_music_verify:2,notescope_test:1}
         if(r.stage==='failed' && !['notescope_info','notescope_task','notescope_status'].includes(key))
           return {kind:'deny',reason:'本轮测试无法继续。请直接告知用户失败原因和所缺资料，禁止重试或另行分析。'}
         if(!r.preparing && !['notescope_render','notescope_status','notescope_info','notescope_task'].includes(key))
@@ -153,14 +150,13 @@ export function registerWorkers(ctx,tracker,children,timeout=90000) {
           return {kind:'deny',reason:'测试尚未完成，不可导出。'}
         if(key==='notescope_task'&&!['status','stop','list'].includes(exec.arguments?.action))
           return {kind:'deny',reason:'独立测试不可切换任务或自行恢复。'}
+        if(key==='read_image')
+          return {kind:'deny',reason:'样帧和校时图已随结果内嵌。若图未显示，用原 video、test_id 调 notescope_chart，传 replay=overview 或 sync。'}
         if(!allowed.includes(key)&&!(r.preparing&&['web_search','search_web','web_fetch'].includes(key)))
-          return {kind:'deny',reason:'独立测试优先匹配 ready 返回的本地候选，无匹配时可有限检索公开谱面。传 test_id 给 notescope_chart 校时，确认后调用 notescope_test。资料不足请报告并停止，禁止脚本、遍历文件及另行拆图。'}
-        if(Object.hasOwn(limit,key)) {
-          const counts=r.toolCounts??=Object.create(null)
-          const bucket=key==='search_web'?'web_search':key
-          counts[bucket]=(counts[bucket]??0)+1
-          if(counts[bucket]>limit[key])
-            return {kind:'deny',reason:'已达到该步骤的调用上限。请报告缺少的资料或已有结果，不再扩查。'}
+          return {kind:'deny',reason:'请用 notescope_chart 传 video、test_id、scene、title、chart_type、difficulty 自动下载、校验并缓存公开谱面。请勿执行脚本、遍历文件或另行拆图。'}
+        if(key==='notescope_test'){
+          if(r.testSubmitted)return {kind:'deny',reason:'本轮已提交本地判定，请查看原任务结果。'}
+          r.testSubmitted=true
         }
       }
       // Restrict only the active focused adjudication. Source retrieval,
@@ -176,8 +172,8 @@ export function registerWorkers(ctx,tracker,children,timeout=90000) {
       return next()
     }
     if(child.run.stopped||child.ctrl.signal.aborted)return {kind:'cancel'}
-    if(child.role==='sources' && ['web_search','search_web'].includes(exec.name) && child.searches++<2)return next()
-    return {kind:'deny',reason:'NoteScope 独立任务只允许选源时检索两次。仅返回已有候选或当前图的决定。'}
+    if(child.role==='sources' && ['web_search','search_web'].includes(exec.name))return next()
+    return {kind:'deny',reason:'NoteScope 独立任务只允许选源时使用公开检索。仅返回已有候选或当前图的决定。'}
   })
   const tools=service(ctx,'tools')
   if(!tools?.register)return false

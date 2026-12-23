@@ -155,7 +155,8 @@ def dispatch(host,handler,name,x):
                     instruction='任务已暂停。保留断点，等待用户恢复。'),None
     preparing=(name=='notescope_vision' or name=='notescope_ready' and bool(x.get('video'))
                or name=='notescope_chart' and bool(x.get('test_id')))
-    check=bool(run and (preparing or name in ADVANCE+START+('notescope_render','notescope_scan') or restoring))
+    check=bool(run and (preparing or name in ADVANCE+START+(
+        'notescope_render','notescope_scan','notescope_chart','notescope_music_search','notescope_music_verify') or restoring))
     usage=snapshot(run) if run else None
     key_stage=stages.category(name,x)
     if run and not run.get('time_only'):run['meter'].observe(key_stage,usage)
@@ -218,7 +219,7 @@ def dispatch(host,handler,name,x):
     if name in ('notescope_ready','notescope_test') or preparing:
         data['local_elapsed_seconds']=round(time.monotonic()-before,3)
     if (restoring or name in START) and usage and usage.get('total_tokens') is None:
-        data['usage_warning']='宿主未返回 token 用量，当前仅执行发图上限。'
+        data['usage_warning']='宿主未返回 token 用量，无法按用量判断是否达到本轮预算。'
     import handoff
     if name=='notescope_scan' and not x.get('scan_id'):handoff.prepare(host,data,x)
     current=mr.sessions.get(data.get('review_id') or x.get('review_id'))

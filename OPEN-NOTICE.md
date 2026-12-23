@@ -1,4 +1,4 @@
-# NoteScope v1.0.0 完整开放版声明
+# NoteScope v1.0.1 完整开放版声明
 
 本项目为独立开发的非官方复盘工具。此目录按 [GNU Affero General Public License 第 3 版](LICENSE) 提供。根目录的模型管理与校验程序、训练与转换程序、对应模型参数和公共数据说明采用 AGPL-3.0-only。应用和字体保留其各自的声明。
 

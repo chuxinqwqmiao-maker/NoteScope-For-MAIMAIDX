@@ -20,7 +20,8 @@ def execute(name,x):
     if name=='notescope_resume':return workflow.resume(x,'Codex')
     if name=='notescope_info':
         return dict(version=VERSION,platform='Codex',theme='circle',vision='AI 直接分析和训练采集先用 notescope_vision，分别调用 notescope_analyze_by_ai 和 notescope_practice。独立测试先用 notescope_ready。',local_judgement=True,execution='local_python',ocr='local_rapidocr_or_dx',training='separate_local_studio',
-                    workflow=VERSION,display_version='v'+VERSION,default_workflow='hybrid',default_review_scope='focused',usage_reporting='per_turn',restartable=True,work_roles=['sources','layout','judge'],default_token_budget=session_store.default_budget('Codex'),token_budget_enabled=False,focused_limits={'notes':4,'pages':12,'splits':32},dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(analyzeByAI='vision_only',practice='local_first',hybrid='local_first',test='onnx_only'),weights_path=str(detector.default_path()),
+                    workflow=VERSION,display_version='v'+VERSION,default_workflow='hybrid',default_review_scope='focused',usage_reporting='per_turn',restartable=True,work_roles=['sources','layout','judge'],default_token_budget=session_store.default_budget('Codex'),token_budget_enabled=False,focused_limits={'notes':4,'pages':None,'splits':None},
+                    chart_download=True,chart_cache=True,inline_replay=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(analyzeByAI='vision_only',practice='local_first',hybrid='local_first',test='onnx_only'),weights_path=str(detector.default_path()),
                     separate_api=False,calibration='conversation_final',weights_found=detector.default_path().is_file(),studio=str(server.HOME/'studio.py'),video_search=bool(server.music_source.downloader()),tools=[t['name'] for t in server.tools],
                     binaries={k:bool(shutil.which(k)) for k in ('ffmpeg','ffprobe','node')}),None
     if name=='notescope_library':return practice_db.stats(),None
@@ -81,7 +82,7 @@ def main():
     spec['properties']['scan_id']=s('后台扫描完成编号，合并本地 OCR、按键与星簇候选')
     weights=s('可信本地专用 YOLO ONNX 路径，默认读取已部署权重')
     server.tools.extend([
-        tool('ready','/ns test 独立测试第一步。传 video，检查权重、类别和实际推理。一次返回取景样帧、本机谱面候选与 test_id。失败即停止。',[],judge_model=weights,**V),
+        tool('ready','/ns test 独立测试第一步。传 video，检查权重、类别和实际推理。直接看内嵌样帧，勿用 read_image。用 test_id 和曲目信息调用 notescope_chart 自动下载并缓存公开谱面。失败即停止。',[],judge_model=weights,**V),
         tool('library','统计本机训练库的可用样本、来源数量、缺少的类别及人工标注。不会开始训练。',[]),
         tool('analyze_by_ai','视觉分析。vision 和 chart 校时后启动。默认先 reconcile 核分、二分首处差异，再 verify 局部。无需权重，不入库。',list(spec['required']),**spec['properties']),
         tool('practice','训练采集。清晰等级字必须给类别、帧及紧框。finish 最多补一页 verify，随后自动入库和导出 MP4。用 status 查 job。',list(spec['required']),output_dir=s('样片输出绝对目录，默认任务目录下 exports'),**spec['properties']),

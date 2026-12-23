@@ -1,13 +1,11 @@
-"""Bounded visual review. Only local score comparisons see the complete timeline."""
+"""Focused visual review. Only local score comparisons see the complete timeline."""
 import math, shutil
 from pathlib import Path
 import core, dx_scan as dx, score_review as audit
 
 PAGE = 4
-# A noisy sensor must not turn a single request into an unlimited image loop.
-MAX_PAGES = 12
-MAX_SPLITS = 32
-WEAK_PAGES = 2
+# PAGE controls sheet readability only. Stop when the candidate set is
+# exhausted, not after a fixed number of sheets or timeline subdivisions.
 
 def scope(x):
     mode=x.get('review_scope','focused')
@@ -189,7 +187,6 @@ def plan(j,report):
     """Choose one operation, without opening or decoding an evidence page."""
     todo=[r for r in j['rows'] if r['i'] not in j['reviewed_ids'] or r['i'] in j.get('retry_ids',())]
     requested=[r['i'] for r in todo if r['i'] in j['requested']]
-    if requested and j['pages_sent']>=MAX_PAGES:return 'limit',[],None
     if requested:return 'requested',page_ids(todo,requested),None
     # Compare every available local interval first. Errors can cancel later so a
     # single comparison with the final score cannot certify earlier intervals.
@@ -214,20 +211,17 @@ def plan(j,report):
             pending=set(a.get('pending_ids',()))
             ids.sort(key=lambda i:i not in pending)
         if not ids:continue
-        if j['pages_sent']>=MAX_PAGES:return 'limit',[],None
         if not counter and a['observed']>0 and (hi-lo>1 or hi-lo>.36 and len(ids)>PAGE):
-            if j['splits']>=MAX_SPLITS:return 'limit',[],None
             return 'split',[],a
         order=sorted(todo,key=lambda r:r['i'] not in pending) if counter else todo
         return 'verify',page_ids(order,ids),a
-    # With no usable score, allow only a few corroborated local hints. Never
+    # With no usable score, consider only corroborated local hints. Never
     # enqueue every BREAK, every uncertain ONNX row or every training example.
-    if report['status']=='unavailable' and j['weak_pages']<WEAK_PAGES:
+    if report['status']=='unavailable':
         hints=[r for r in todo if r['i'] not in j['verified_ids'] and
                (r.get('miss_hint') or dx.reasons(r) or
                 j.get('inference') and r['i'] in j['marks'])]
         if hints:
-            if j['pages_sent']>=MAX_PAGES:return 'limit',[],None
             return 'hint',page_ids(todo,[r['i'] for r in hints if r['q']<=hints[0]['q']+.5]),None
     return 'finish',[],None
 
@@ -240,7 +234,7 @@ def reconcile(j,x):
     action=x.get('action','check')
     if action not in ('status','check','next','finish'):raise ValueError('未知核分操作')
     if x.get('continue_review'):
-        raise ValueError('同一轮不能重置上限。请按 next_action 结束，等待用户发起新的恢复指令。')
+        raise ValueError('请直接按 next_action 操作，不支持 continue_review。')
     if j.get('score_finished') and action!='finish':
         raise ValueError('本轮已结束，不能继续取图。请按已有结果交付。')
     if 'counter_points' not in x:
@@ -285,22 +279,20 @@ def reconcile(j,x):
                         instruction='按当前显示模式实读达成率。reconcile 传 action=next 和单点 checkpoint={t,score}。看不清请 finish 并反馈。'),pic
         return dict(state='need_checkpoint',review_id=j['id'],frame_times=[at],
                     instruction='此中点图已给出。请追加 checkpoint={t,score}，无法读取时 finish。'),None
-    if task=='limit':j['limited']=True
     if action=='finish':
         if j['mode_name']=='practice':
             import practice_delivery
             page=practice_delivery.sample_page(j)
             if page:return page
         j['score_finished']=True
-    nxt='finish' if action=='finish' or task in ('limit','finish') else 'check' if task=='check' else 'next'
+    nxt='finish' if action=='finish' or task=='finish' else 'check' if task=='check' else 'next'
     instruction={'check':'reconcile 用 check 读取起止达成率，整曲确认 whole_chart，片段另给 baseline。',
                  'next':'reconcile 用 next 只处理首个未核区段。无需 model_read 或自行截帧。',
                  'finish':'reconcile 用 finish 结束。保留差异提示和未审数量，不再扩展复核。'}[nxt]
-    if task=='limit':instruction='已达本轮发图上限。请 finish，报告剩余分差并停止。禁止自动续页。'
     if action=='finish':instruction='可按原参数导出。报告分数区间、未核数、首处未解分差及人工复查提示。'
     data=dict(state='score_review',review_id=j['id'],mode=j['mode_name'],**counts(j),pending=len(j['pending']),
               score_review=audit.brief(report),collection=j.get('collection'),next_action='render' if action=='finish' else nxt,
-              limited=task=='limit',instruction=instruction)
+              limited=False,instruction=instruction)
     if action in ('status','finish') or task=='check':
         data['local']=dict(detector=j.get('provider') if j.get('model_id') else None,model_id=j.get('model_id'),
             score_plateaus=len(j.get('local_trace',())),score_ocr=j.get('local_score_status'),scan=bool(j.get('scan')),

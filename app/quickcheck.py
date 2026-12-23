@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 
 
 def require(ok, message):
@@ -92,6 +92,12 @@ def verify_adapter(name, env, weights):
                 'notescope_practice', 'notescope_ready', 'notescope_test', 'notescope_analyze_by_ai',
                 'notescope_scan', 'notescope_task', 'notescope_render'}
     require(required <= names and len(names) == 22, f'{name} 入口不齐。{sorted(required-names)}')
+    schema = next(t['inputSchema'] for t in tools['tools'] if t['name'] == 'notescope_chart')
+    require('chart' not in schema['required'] and {'chart_type', 'refresh_chart', 'replay'} <= schema['properties'].keys()
+            and info.get('chart_download') and info.get('chart_cache') and info.get('inline_replay')
+            and info.get('preparation_limit', False) is None
+            and info.get('focused_limits') == {'notes': 4, 'pages': None, 'splits': None},
+            name+' 自动查谱、图片重看或按需预算功能未生效')
     pic = vision['content'][1]
     require(pic['type'] == 'image' and len(base64.b64decode(pic['data'], validate=True)) > 100,
             name+' 合成图片输出失败')

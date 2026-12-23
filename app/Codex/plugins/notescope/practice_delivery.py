@@ -12,9 +12,6 @@ def sample_page(j):
     # One bounded, independent request for readable text, never a second pass.
     if not j.get('focused') or j.get('sample_page') or j.get('score_finished'):return
     if any(calibrate.eligible(j,i,v) for i,v in j['final'].items()):return
-    if j.get('limited') or j['pages_sent']>=focused.MAX_PAGES or j['splits']>=focused.MAX_SPLITS:
-        j['sample_status']='limit'
-        return
     if j.get('requested'):
         j['sample_status']='requested'
         return

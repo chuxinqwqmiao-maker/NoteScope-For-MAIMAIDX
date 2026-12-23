@@ -7,17 +7,17 @@ import {join} from 'node:path'
 
 export const name = 'notescope-command'
 export const inject = ['commands','tools','agents']
-const parallel = '先 notescope_vision、notescope_inspect 核实曲目、难度、片段和达成率区域。notescope_scan 已知达成率区域必传 score_region（排除连击数），若从 0% 起加则同时传 score_mode=accumulate，在本机扫描八键和分数，同时依次查谱和可用音源、校正圆屏与音源和 Note 时间、用 notescope_chart 的 preedit=true 预编辑。带 scan_id 低频查询，ready 后带入分析。扫描失败说明原因，改用会话视觉。'
+const parallel = '先 notescope_vision、notescope_inspect 核实曲目、难度、片段和达成率区域。notescope_scan 已知达成率区域必传 score_region（排除连击数），若从 0% 起加则同时传 score_mode=accumulate，在本机扫描八键和分数，同时先用 notescope_chart 传 video、title、chart_type、difficulty 自动下载核验并缓存公开谱面，再用返回的 chart、level 查可用音源、校正圆屏与音源和 Note 时间、用 notescope_chart 的 preedit=true 预编辑。带 scan_id 低频查询，ready 后带入分析。扫描失败说明原因，改用会话视觉。'
 const hybrid = parallel+' 用 notescope_analyze_by_ai 合并两路。'
 const resume = '调用 notescope_vision 和 notescope_resume，使用原片、工程目录和用户指定的 decisions_file 或 note_ids，保留原工程和混音。'
 const focused = ' 启动传 review_scope=focused 和 chain=true，已知百分比区域传 score_region。整曲 scope=full 也仅按需复核，note_ids 仅传用户指定编号。禁止全曲遍历、另用 read_image 或脚本拆图、反复请求同一页。未审不得报为正常。'
 const full = ' 用户明确要求全量，启动传 review_scope=full。仅看到 READ 页时用 notescope_model_read 提交，看到 VERIFY 页用 notescope_verify。done 后核分。'
-const check = ' state=score_review 时按 next_action 用 notescope_reconcile。action=check 看首尾达成率，action=next 传实读 actual、score_source、whole_chart，片段另传同段 baseline。0% 起加用 score_mode=accumulate，途中实读填 checkpoints，圆屏上沿 CP、P、GREAT、GOOD、MISS 累计数填 counter_points，只报能看清的列。整曲结算完整的五行明细才传 result_table。计数差额与候选键位只用来定位复核窗口。看不清传 score_source=unreadable。二分最早差异，need_checkpoint 时用 next 和 checkpoint={t,score} 只补一个清晰中点，勿重发历史。仅对 state=verify 当前编号提交 notescope_verify，verify 返回下一张图时直接核对这组，避免重复调用 next。按重算结果依次查下一处。next_action=finish 或证据不足时 action=finish。达到页数上限后 finish，停止扩查，采集模式仍需查询已启动的导出，禁止自行恢复、换工具拆图或追加预算。未核平仍交付并报告实读、区间、首处疑点与人工复核提示。'
+const check = ' state=score_review 时按 next_action 用 notescope_reconcile。action=check 看首尾达成率，action=next 传实读 actual、score_source、whole_chart，片段另传同段 baseline。0% 起加用 score_mode=accumulate，途中实读填 checkpoints，圆屏上沿 CP、P、GREAT、GOOD、MISS 累计数填 counter_points，只报能看清的列。整曲结算完整的五行明细才传 result_table。计数差额与候选键位只用来定位复核窗口。看不清传 score_source=unreadable。二分最早差异，need_checkpoint 时用 next 和 checkpoint={t,score} 只补一个清晰中点，勿重发历史。仅对 state=verify 当前编号提交 notescope_verify，verify 返回下一张图时直接核对这组，避免重复调用 next。按重算结果依次查下一处。next_action=finish 或证据不足时 action=finish。达到用户给出的 token 预算或手动暂停时停止扩查，采集模式仍需查询已启动的导出，禁止自行恢复、换工具拆图或追加预算。未核平仍交付并报告实读、区间、首处疑点与人工复核提示。'
 const delivery=' practice 的 finish 可填实读结算 actual、score_source=result、max_combo 和 combo，最多补一页 verify，提交后自动去重入库、预览并导出 MP4。得到 job 后仅用 notescope_status 低频查询至终态，不再调用 render。报告 video_file、collection 新增/更新/重复/人工保护/跳过、库总量、核分与未审情况。零写入或失败按 reason 和 skip_reasons 说明，不得宣称采集成功或凭局部图推断整曲无字。'
 const practice = parallel+' 用 notescope_practice 采集。仅给复核页清晰的单个等级字标类别、frame 和紧框，含普通 PERFECT 与 CRITICAL_PERFECT。清晰等级字需确认 fresh=true，禁止将普通 PERFECT 写成 NORMAL。顶屏从零累加的途中分数不能当结算或换算扣分，无法确认传 unreadable。不要自动训练或替换权重。'
-const analyze = 'AI 直接分析。不调用 ready、test、OCR 或训练，不入库。用 notescope_vision 和 notescope_inspect 核实画面、曲目与难度，再用 notescope_chart 带 check_sync=true、vision_id 核对首中尾判定线时刻。用 notescope_analyze_by_ai 启动。'
+const analyze = 'AI 直接分析。不调用 ready、test、OCR 或训练，不入库。用 notescope_vision 和 notescope_inspect 核实画面、曲目与难度，先用 notescope_chart 传 video、title、chart_type、difficulty 自动下载核验并缓存谱面，再用返回的 chart、level 带 check_sync=true、vision_id 核对首中尾判定线时刻。用 notescope_analyze_by_ai 启动。'
 const evidence = ' 核实本键新星簇，粉 GREAT、绿 GOOD，报 effect=pink 或 green。TAP 快慢只表方向，绝赞本颗新快慢至少已落，配黄星报 PERFECT 和 effect=yellow。遮挡查灯、残星与顶屏，排除同键残留和 TAP 与绝赞串判。星簇快慢不标框。滑尾实读 slide_text，灰色 TOO LATE 记 MISS，不带方向也不标框。弧条 slide_shape=wifi，直条 normal，快慢不定级，另读 GREAT/GOOD 小字。stack_ids 各自核实，多条确实一起掉分分别传 stacked=true，一根 WiFi 只计一次。非滑尾延迟 MISS 查 F4–8 原字，同键同类共用一处时只报一次 shared_miss=true，归属不清留 UNCERTAIN。不得仅凭分数或连击推断。'
-const test = '独立测试。第一步只调用一次 notescope_ready，传 video。返回样帧和本地谱面候选。将 ready 的 meter_ref 传给 music_search 和 test 以便统计耗时。先核对手元、曲名与难度。将 test_id、video、chart、level、scene 传给 notescope_chart，在本机匹配首音并看首中尾校时图。若无本地匹配，只可有限检索公开来源，缺谱或校时不可靠立即说明并停止。不得读取目录、脚本拆图、OCR、读插件源码或反复重试。校时确认后明传 offset 或 anchors（有 timing_hint.anchors 时传完整 anchors），有 timing_hint.mirror 时原样传 mirror。保持预览和导出参数一致，不传 test_id。调一次 notescope_test 进行专用 ONNX 判定。禁止补判、改模式或入库。推理失败或已暂停立即停止。报告覆盖率、待核数，覆盖率不能当作准确率。'
+const test = '独立测试。第一步只调用一次 notescope_ready，传 video。直接查看随结果内嵌的图，不用 read_image。确认手元、曲名、谱种、完整难度后，传 video、test_id、scene、title、chart_type(dx/standard)、difficulty 给 notescope_chart，省略 chart 即自动联网下载、核验和缓存公开谱面，已验缓存可复用。用户指定文件时传 chart、level。图未显示仅用同一 video、test_id 调 notescope_chart，传 replay=overview 或 sync。直接看首中尾校时图，沿用返回的 chart、level。不得用脚本下载、遍历目录、另行拆图或 OCR。无可靠匹配时核实本地候选，缺谱或校时证据不足则说明并停止。把 ready 的 meter_ref 传给 music_search 和 test 统计耗时。确认后明传 offset 或完整 timing_hint.anchors，有 timing_hint.mirror 时原样传 mirror。预览和导出参数一致，不传 test_id。调一次 notescope_test 进行专用 ONNX 判定。禁止补判、改模式或入库。推理失败或已暂停立即停止。报告覆盖率、待核数，覆盖率不能当作准确率。'
 
 // DSH commits usage on assistant/message. command/done only acknowledges queueing.
 const usageRoot=()=>join(process.env.DSH_HOME || join(homedir(),'.dsh'),'notescope','usage')
@@ -153,7 +153,7 @@ function queryUsage(id) {
       '\n已取得用量的模型调用 '+n('reported_calls')+' / '+n('calls')+
       (data.token_budget===null?' · token 预算保护已关闭':'')+
       (data.stage?' · '+({prepare:'取景与校谱',inference:'本机 ONNX',result:'推理已完成',export:'导出',failed:'步骤失败'}[data.stage]||'测试'):'')+
-      (data.stop_reason==='budget'?' · 已达本轮 token 预算，停止后续请求':data.stop_reason==='preparation_limit'?' · 测试准备步骤已达上限，请核对谱面和首音':'')+
+      (data.stop_reason==='budget'?' · 已达本轮 token 预算，停止后续请求':'')+
       stageText(data)}
   } catch {return {kind:'error',text:'暂未找到可读的本次用量，请检查编号或等待任务开始。'}}
 }
@@ -231,10 +231,6 @@ function bindTest(ctx,sessions,children) {
     if(r?.turn===turn){
       r.agent=agent
       if(r.stopped)return {kind:'reject'}
-      if(r.preparing && r.calls>=PREP_LIMIT) {
-        halt(r,'preparation_limit',Date.now())
-        return {kind:'reject'}
-      }
     }
     const decision=await next()
     if(decision?.kind!=='enter'||!Array.isArray(decision.messages)||r||step!==1)return decision
@@ -255,11 +251,23 @@ function bindTest(ctx,sessions,children) {
     return {...decision,messages}
   })
 }
-const PREP_LIMIT=9
+// Use the agent's scoped registry only. A desktop without it still has the
+// pre-execute guard. Release at the end of this turn, including cancellation.
+function inlinePictures(run) {
+  if(!run.independent || run.releaseTools)return
+  try {
+    run.releaseTools=run.agent?.ctx?.tools?.restrict?.({deny:['read_image','pwsh','bash','shell','read','glob','grep','write','edit']})
+  } catch {} // Older hosts may not implement scoped restrictions.
+}
+function releasePictures(run) {
+  try {run?.releaseTools?.()} catch {}
+  if(run)delete run.releaseTools
+}
 function halt(r,reason,time) {
   if(r.stopped)return
   r.stopped=true
   r.stopReason=reason
+  releasePictures(r)
   // There is no inference checkpoint until the Python service has started a task.
   try {if(validId(r.task)&&(!r.preparing||taskStatus(r.task)))markPaused(r.task,reason)} catch {}
   stopChildren(r)
@@ -301,7 +309,6 @@ function usageTracker(ctx,children) {
     if(child && type==='assistant/message'){
       child.seen++
       account(child.run,data,time,'workers')
-      if(child.seen>=(child.role==='sources'?4:2) && (data.message?.content??data.content)?.some(block=>['tool_call','tool-call'].includes(block.type)))child.ctrl.abort()
       return
     }
     if(!session||child)return
@@ -326,6 +333,7 @@ function usageTracker(ctx,children) {
       state.pending.delete(data.id)
       state.run={...config,id:config.id||data.id,independent:config.mode==='test',preparing:config.mode==='test',
         issued:new Set(),children:new Set(),turn:state.turn,started:state.started??time,input:0,cached:0,written:0,output:0,calls:0,reported:0}
+      inlinePictures(state.run)
       saveUsage(state.run,time)
     } else if(type==='tool/result' && state.run?.refs?.has(data.message?.toolCallId)){
       const owner=state.run,command=owner.refs.get(data.message.toolCallId)
@@ -366,6 +374,7 @@ function usageTracker(ctx,children) {
             if(!r.independent&&((command==='notescope_ready'&&args.video)||command==='notescope_test')){
               r.independent=true
               r.preparing=true
+              inlinePictures(r)
             }
           }
           if(r.independent&&r.preparing&&r.stage!=='failed'&&command==='notescope_test')r.stage='inference'
@@ -384,6 +393,7 @@ function usageTracker(ctx,children) {
         if(r.children.size)r.partial=true
         stopChildren(r)
         saveUsage(r,time,r.stopped?'cancelled':data.reason?.kind==='completed'?'completed':data.reason?.kind==='aborted'?'cancelled':'partial')
+        releasePictures(r)
         state.run=null
       }
     }
@@ -391,6 +401,7 @@ function usageTracker(ctx,children) {
   ctx.on?.('agent/inbox/discarded',({agent,message})=>sessions.get(agent.session)?.pending.delete(message.id))
   ctx.on?.('agent/disposed',({agent})=>{
     const state=sessions.get(agent.session)
+    releasePictures(state?.run)
     stopChildren(state?.run)
     if (state?.run) saveUsage(state.run,Date.now(),'cancelled')
     sessions.delete(agent.session)
@@ -418,7 +429,7 @@ export function apply(ctx) {
       const state=tracker(agent.session)
       const control=/^(help|usage|status|stop)(?:\s+(.*))?$/i.exec(input)
       if (control && attachments.length) return {kind:'error',text:'/ns 状态、停止、帮助与统计命令不接收视频附件。'}
-      if (/^help(?:\s|$)/i.test(input)) return {kind:'success',text:'NoteScope · /ns [analyzeByAI|practice|test|resume] 视频 [--music|--original] [--fast-late] [--full-review] [--solo] [budget:N]\ntest 和 practice 默认补入同版音乐并对齐，--original 只保留原声，--music 要求核验失败时停止。断点续查用 /ns resume UUID。默认关闭 token 预算保护，仍统计用量。仅在本轮指令末尾写 budget:250000 时设置相应软上限，恢复时需重新指定。--solo 关闭独立分工。默认先以分数二分定位最早差异，再局部复核。/ns status 查看当前任务，/ns stop 中止当前 NoteScope 回合（只影响本会话），/ns usage 查看 token 统计，/ns usage <UUID> 查看指定历史任务。'}
+      if (/^help(?:\s|$)/i.test(input)) return {kind:'success',text:'NoteScope · /ns [analyzeByAI|practice|test|resume] 视频 [--music|--original] [--fast-late] [--full-review] [--solo] [budget:N]\ntest 和 practice 默认补入同版音乐并对齐，--original 只保留原声，--music 要求核验失败时停止。未指定文件时自动获取并缓存公开谱面。直接查看内嵌样帧和校时图。断点续查用 /ns resume UUID。默认关闭 token 预算保护，仍统计用量，不按调用次数停止。仅在本轮指令末尾写 budget:250000 时设置相应软上限，恢复时需重新指定。--solo 关闭独立分工。默认先以分数二分定位最早差异，再局部复核。/ns status 查看当前任务，/ns stop 中止当前 NoteScope 回合（只影响本会话），/ns usage 查看 token 统计，/ns usage <UUID> 查看指定历史任务。'}
       if (/^usage(?:\s|$)/i.test(input)) {
         const id=input.slice(5).trim()
         if (id && !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) return {kind:'error',text:'用法 /ns usage [UUID]'}
