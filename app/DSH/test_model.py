@@ -1,0 +1,69 @@
+"""Offline protocol regression tests. No API requests or OCR."""
+import sys,tempfile,subprocess as sp,os,json
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent/'dsh'))
+import dsh_server as ds
+ds.server.serve=lambda name:None
+ds.main()
+review=ds.model
+def call(n,**x):return ds.dispatch('notescope_'+n,x)
+def blocked(n,**x):
+    try:call(n,**x)
+    except ValueError:return
+    raise AssertionError(n+' should not succeed')
+def test():
+    info,_=call('info')
+    assert info['default_token_budget'] is None and info['token_budget_enabled'] is False
+    version=json.loads((Path(__file__).resolve().parent/'dsh'/'package.json').read_text('utf-8-sig'))['version']
+    assert info['version']==info['workflow']==ds.server.SERVICE_VERSION==version
+    verdict=next(t for t in ds.server.tools if t['name']=='notescope_verify')['inputSchema']['properties']['decisions']['items']
+    assert set(verdict['properties']['text_issue']['enum'])==set(ds.calibrate.TEXT_ISSUES)
+    assert 'text_issue' not in verdict['required']
+    assert info['local_judgement'] and len(info['tools'])==22
+    assert not any('changes' in t or 'local_scan' in t for t in info['tools'])
+    blocked('inspect',video='invalid')
+    challenge,img=call('vision')
+    assert img['type']=='image'
+    blocked('vision',**dict(check_id=challenge['check_id'],code='invalid'))
+    a,img=call('vision')
+    key=a['check_id']
+    ticket=review.checks[key][1]
+    assert ticket not in str(a)
+    vid=call('vision',check_id=key,code=ticket)[0]['vision_id']
+    blocked('vision',check_id=key,code=ticket)
+    with tempfile.TemporaryDirectory() as tmp:
+        path=Path(tmp)/'fixture.mp4'
+        sp.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=400x400:duration=4:rate=30','-c:v','libx264',str(path)],check=True)
+        chart=Path(tmp)/'chart.csv'
+        chart.write_text('\n'.join(f'{i/10},{1+i%8},tap,0' for i in range(42)),encoding='utf8')
+        x=dict(video=str(path),pipeline='vision',scene='handcam',chart=str(chart),offset=-.5,start=.1,seconds=3.4)
+        # Simulate geometry only. Model answers below are test data.
+        review.sight.layout=lambda m,z:dict(scene='handcam',ring=[0,0,1,1],capture=None,cabinet=[0,0,1,1])
+        blocked('model_start',**x)
+        a,im=call('model_start',review_scope='full',vision_id=vid,**x)
+        assert im['mimeType']=='image/jpeg' and a['count']==30 and a['pages']==2
+        k=a['review_id']
+        j=review.get(k)
+        assert j['pin'] not in str(a)
+        blocked('model_read',review_id=k,code='000000',marks=[])
+        blocked('render',review_id=k,output_dir=tmp,**x)
+        blocked('model_read',review_id=k,code=j['pin'],marks=[dict(noteId=32,frame=2,grade='PERFECT')])
+        blocked('model_read',review_id=k,code=j['pin'],marks=[dict(noteId=1,frame=2,grade='GOOD')])
+        assert j['at']==0
+        old=j['pin']
+        a,im=call('model_read',review_id=k,code=old,marks=[dict(noteId=10,frame=2,grade='GREAT')],uncertain=[11])
+        assert a['page']==2 and im and a['count']>0
+        blocked('model_read',review_id=k,code='invalid',marks=[])
+        a,_=call('model_read',review_id=k,code=j['pin'],marks=[])
+        assert a['state']=='verify'
+        blocked('render',review_id=k,output_dir=tmp,**x)
+        blocked('verify',review_id=k,code=j['verify_code'],decisions=[])
+        a,_=call('verify',review_id=k,code=j['verify_code'],decisions=[dict(noteId=10,frame=2,grade='GREAT'),dict(noteId=11,grade='UNCERTAIN')])
+        assert a['state']=='done' and a['marks']==1 and a['uncertain']==[11]
+        args=dict(x,review_id=k,output_dir=tmp,preview=True)
+        blocked('render',**dict(args,offset=-.42))
+        blocked('render',**dict(args,events=[dict(noteId=7,grade='GOOD')]))
+        out,img=call('render',**args)
+        assert out['statistics']['confirmed']==1 and out['statistics']['pending']==1 and img
+    print('PASS | visual check | no OCR fallback | coverage | clip binding | model responses | pending')
+if __name__=='__main__':test()

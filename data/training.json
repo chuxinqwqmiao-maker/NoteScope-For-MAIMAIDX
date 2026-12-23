@@ -1,0 +1,269 @@
+{
+  "judge": {
+    "model": "judge",
+    "purpose": "判定字检测",
+    "sources": 13,
+    "items": 3759,
+    "epochs": 16,
+    "presentations": 71280,
+    "seed": 1517,
+    "batch_size": 32,
+    "optimizer": "AdamW",
+    "configured_lr": 0.000135,
+    "record_labels": {
+      "BACKGROUND": 468,
+      "CRITICAL_PERFECT": 1597,
+      "GOOD": 48,
+      "GREAT": 252,
+      "MISS": 42,
+      "PERFECT": 1352
+    }
+  },
+  "sequence": {
+    "model": "sequence",
+    "purpose": "多帧判定",
+    "sources": 13,
+    "items": 11307,
+    "epochs": 26,
+    "presentations": 324766,
+    "seed": 3735,
+    "batch_size": 48,
+    "optimizer": "AdamW",
+    "configured_lr": 0.0021,
+    "record_labels": {
+      "CRITICAL_PERFECT": 5400,
+      "GOOD": 49,
+      "GREAT": 265,
+      "MISS": 45,
+      "NO_LETTER": 2796,
+      "PERFECT": 2752
+    }
+  },
+  "strip": {
+    "model": "strip",
+    "purpose": "星星判定条",
+    "sources": 13,
+    "items": 2179,
+    "epochs": 28,
+    "presentations": 73388,
+    "seed": 1257,
+    "batch_size": 48,
+    "optimizer": "AdamW",
+    "configured_lr": 0.0018,
+    "record_labels": {
+      "CRITICAL_PERFECT": 875,
+      "GOOD": 18,
+      "GREAT": 23,
+      "UNREADABLE": 1263
+    }
+  },
+  "feedback": {
+    "model": "feedback",
+    "purpose": "击打反馈",
+    "sources": 11,
+    "items": 9039,
+    "epochs": 24,
+    "presentations": 267480,
+    "seed": 132067,
+    "batch_size": 36,
+    "optimizer": "AdamW",
+    "configured_lr": 0.0022,
+    "record_labels": {
+      "BACKGROUND": 36,
+      "GOOD": 57,
+      "GREAT": 309,
+      "MISS": 42,
+      "NORMAL": 8445,
+      "PERFECT": 150
+    }
+  },
+  "timing": {
+    "model": "timing",
+    "purpose": "快慢提示",
+    "sources": 13,
+    "items": 1688,
+    "epochs": 32,
+    "presentations": 75648,
+    "seed": 30493,
+    "batch_size": 64,
+    "optimizer": "AdamW",
+    "configured_lr": 0.002,
+    "record_labels": {
+      "FAST": 342,
+      "LATE": 334,
+      "none": 1012
+    }
+  },
+  "glyph": {
+    "model": "glyph",
+    "purpose": "文字字形",
+    "sources": 13,
+    "items": 4476,
+    "epochs": 24,
+    "presentations": 138240,
+    "seed": 273,
+    "batch_size": 128,
+    "optimizer": "AdamW",
+    "configured_lr": 0.0028,
+    "record_labels": {
+      "BACKGROUND": 1191,
+      "CRITICAL_PERFECT": 1596,
+      "GOOD": 47,
+      "GREAT": 252,
+      "MISS": 42,
+      "PERFECT": 1348
+    }
+  },
+  "impact": {
+    "model": "impact",
+    "purpose": "击打起点",
+    "sources": 13,
+    "items": 11270,
+    "epochs": 21,
+    "presentations": 291648,
+    "seed": 12872,
+    "batch_size": 64,
+    "optimizer": "AdamW",
+    "configured_lr": 0.0026,
+    "record_labels": {
+      "GOOD": 51,
+      "GREAT": 372,
+      "MISS": 46,
+      "NORMAL": 10542,
+      "PERFECT": 259
+    }
+  },
+  "arrival": {
+    "model": "arrival",
+    "purpose": "星星到达",
+    "sources": 13,
+    "items": 1100,
+    "epochs": 22,
+    "presentations": 32736,
+    "seed": 276341,
+    "batch_size": 24,
+    "optimizer": "AdamW",
+    "configured_lr": 0.00285,
+    "record_labels": {
+      "CRITICAL_PERFECT": 892,
+      "GOOD": 11,
+      "GREAT": 8,
+      "NORMAL": 189
+    }
+  },
+  "motion": {
+    "model": "motion",
+    "purpose": "动态反馈",
+    "sources": 13,
+    "items": 11277,
+    "epochs": 22,
+    "presentations": 315392,
+    "seed": 871634,
+    "batch_size": 32,
+    "optimizer": "AdamW",
+    "configured_lr": 0.0026,
+    "record_labels": {
+      "BREAK_PERFECT": 260,
+      "CRITICAL_PERFECT": 5257,
+      "GOOD": 50,
+      "GREAT": 370,
+      "MISS": 46,
+      "NORMAL": 2557,
+      "PERFECT": 2737
+    }
+  },
+  "bloom": {
+    "model": "bloom",
+    "purpose": "触摸特效",
+    "sources": 10,
+    "items": 529,
+    "epochs": 24,
+    "presentations": 16704,
+    "seed": 638991,
+    "batch_size": "18 CPU / 8 GPU",
+    "optimizer": "AdamW",
+    "configured_lr": 0.0025,
+    "record_labels": {
+      "CRITICAL_PERFECT": 455,
+      "GREAT": 1,
+      "MISS": 2,
+      "NORMAL": 71
+    }
+  },
+  "contact": {
+    "model": "contact",
+    "purpose": "连续击打",
+    "sources": 13,
+    "items": 11367,
+    "epochs": 24,
+    "presentations": 338688,
+    "seed": 714597,
+    "batch_size": 24,
+    "optimizer": "AdamW",
+    "configured_lr": 0.0026,
+    "record_labels": {
+      "CRITICAL_PERFECT": 5302,
+      "GOOD": 61,
+      "GREAT": 373,
+      "MISS": 45,
+      "NORMAL": 2558,
+      "PERFECT": 3028
+    }
+  },
+  "rim": {
+    "model": "rim",
+    "purpose": "外圈灯光",
+    "sources": 11,
+    "items": 9438,
+    "epochs": 23,
+    "presentations": 269928,
+    "seed": 714597,
+    "batch_size": 72,
+    "optimizer": "AdamW",
+    "configured_lr": 0.0026,
+    "record_labels": {
+      "GREEN": 57,
+      "PINK": 316,
+      "YELLOW": 9065
+    }
+  },
+  "strike": {
+    "model": "strike",
+    "purpose": "击打与方向",
+    "sources": 13,
+    "items": 11641,
+    "epochs": 32,
+    "presentations": 435712,
+    "seed": 921070,
+    "batch_size": 56,
+    "optimizer": "AdamW",
+    "configured_lr": 0.0024,
+    "record_labels": {
+      "ABSTAIN": 146,
+      "GOOD": 51,
+      "GREAT": 374,
+      "MISS": 45,
+      "NORMAL": 10772,
+      "PERFECT": 253
+    }
+  },
+  "ribbon": {
+    "model": "ribbon",
+    "purpose": "星星轨迹",
+    "sources": 13,
+    "items": 1261,
+    "epochs": 35,
+    "presentations": 61775,
+    "seed": 921073,
+    "batch_size": 32,
+    "optimizer": "AdamW",
+    "configured_lr": 0.0024,
+    "record_labels": {
+      "ABSTAIN": 76,
+      "CRITICAL_PERFECT": 953,
+      "GOOD": 12,
+      "GREAT": 8,
+      "NORMAL": 212
+    }
+  }
+}

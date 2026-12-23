@@ -1,0 +1,13 @@
+{
+  "path": ".",
+  "train": "images/train",
+  "val": "images/val",
+  "nc": 5,
+  "names": [
+    "CRITICAL_PERFECT",
+    "PERFECT",
+    "GREAT",
+    "GOOD",
+    "MISS"
+  ]
+}

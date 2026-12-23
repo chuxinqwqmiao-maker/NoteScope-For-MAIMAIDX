@@ -1,0 +1,356 @@
+<style>
+#check-side,#check-live{font-variant-numeric:tabular-nums;color:var(--ink);line-height:1.5;min-width:0}
+#check-side{padding-bottom:25px}
+#check-side h2,#check-live h2{font-size:18px;margin:0}
+#check-side button,#check-live button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+#check-side button:focus-visible,#check-live button:focus-visible{outline:3px solid #4d36c7;outline-offset:2px}
+#check-side [hidden],#check-live [hidden],#check-side[hidden],#check-live[hidden]{display:none!important}
+#check-side>aside{margin-left:0;margin-right:0}
+#check-side .totals{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:10px 0}
+#check-side .totals>div{display:grid;text-align:center;gap:2px;background:#fff;border-radius:12px;color:#705288;padding:7px 4px;font-size:13px;border:1px solid #f4d3ea}
+#check-side .totals b{color:#321369;font:24px/1.1 Torus,Arial,sans-serif;font-weight:800}
+#check-side .totals>div:last-child{background:#fff0f5;border-color:#ffc4de;color:#a51d58}
+#check-side .totals>div:last-child b{color:#b8125c}
+#check-side .modes{display:flex;align-items:center;border-radius:16px;padding:4px;background:#eae4f6;font-size:14px;gap:2px}
+#check-side .modes button{border:0;padding:7px 2px;border-radius:12px;flex:1;background:none;font-weight:700}
+#check-side .modes button[aria-pressed=true]{background:#361769;color:#fff;box-shadow:0 2px 4px #4b28882b}
+#check-side .filters{display:flex;gap:5px;flex-wrap:wrap;padding:10px 0 4px}
+#check-side .filters button{border-radius:9px;border:1px solid #d4c4e8;padding:4px 9px;background:white;font-size:13px}
+#check-side .filters button[aria-pressed=true]{border-color:#643cab;background:#f0e8ff;color:#422076}
+#check-side p,#check-live p{font-size:13px;color:#6c5887;margin:7px 2px}
+#check-side .list{max-height:clamp(290px,43vh,560px);overflow:auto;padding:1px 5px 4px 0;scrollbar-width:thin}
+#check-side .record{position:relative;display:block;width:100%;padding:9px 11px;text-align:left;margin:4px 0 6px;border-radius:11px;border:1px solid #e4daf3;background:white;border-left:5px solid var(--tone,#784db3)}
+#check-side .record:hover,#check-side .record:focus-visible,#check-side .record[aria-current=true]{background:#fffadd;box-shadow:inset 0 0 0 1px #e2ab33}
+#check-side .record>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:space-between;font-size:15px}
+#check-side .record strong{font-size:15px;color:var(--tone,#573998)}
+#check-side .record small{display:block;color:#675583;font-size:13px;overflow-wrap:anywhere}
+#check-side .record .title{font-family:Torus,"Microsoft YaHei",sans-serif;font-size:16px;letter-spacing:.02em}
+#check-side .record .num{color:#4f337a;font-size:13px}
+#check-side .micro{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
+#check-side .matrix{margin:10px 0;overflow-x:auto}
+#check-side table{font:14px Torus,"Microsoft YaHei",sans-serif}
+#check-side table td,#check-side table th{color:var(--ink);background:#fcfbff;text-align:center;font-family:inherit;padding:8px 3px}
+#check-side table th{background:#42226f;color:#fff}
+#check-side table td:first-child{text-align:left;padding-left:7px}
+#check-side table tr:last-child td{background:#f4ecff;font-weight:bold}
+#check-side .foot{border-top:1px solid #e7d6ec;padding-top:9px;margin:7px 0 0}
+#check-live{margin:0 0 16px;border:1px solid #d9c9ee;border-radius:14px;background:white;padding:12px 14px}
+#check-live .pair{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+#check-live .jump{display:flex;gap:6px;flex-wrap:wrap;font-size:13px}
+#check-live .jump button{border:1px solid #c7b3e2;border-radius:15px;padding:3px 10px;background:#faf6ff}
+#check-live .jump button:hover{background:#fff685}
+#check-live .meter{display:grid;grid-template-columns:1fr 1fr 1.12fr;border-radius:11px;background:linear-gradient(110deg,#32195f,#472079);color:#ffdcf1;font-size:13px;padding:10px 0;gap:1px;margin-top:10px}
+#check-live .meter>div{text-align:center;min-width:0;padding:0 6px}
+#check-live .meter>div+div{border-left:1px solid #765a9d}
+#check-live .meter strong{display:block;color:#fff36d;font:clamp(15px,1.35vw,23px)/1.5 Torus,Arial,sans-serif;font-weight:700;white-space:nowrap}
+#check-live .meter>div:nth-child(2) strong{color:#89fff5}
+#check-live .meter>div:last-child strong{color:white}
+#check-live .ticks{display:flex;justify-content:space-between;color:#756692;font-size:12px}
+#check-live .rail{position:relative;margin:10px 0 2px;min-height:70px;background:repeating-linear-gradient(#f4f0fb 0 16px,#e7dbf4 16px 17px);display:flex;align-items:stretch;border-radius:8px;isolation:isolate}
+#check-live .rail button{z-index:1;border:0;flex:1 1 0;min-width:0;background:transparent;display:flex;flex-direction:column-reverse;align-items:stretch;padding:4px 0 12px}
+#check-live .rail button span{display:block;margin-right:1px;border-radius:2px}
+#check-live .rail button:hover,#check-live .rail button:focus-visible{background:#ffdb7488}
+#check-live .rail .needle{background:#482281;position:absolute;width:2px;height:100%;top:0;pointer-events:none;z-index:2}
+#check-live .rail .needle:before{content:"";position:absolute;border:5px solid transparent;border-top-color:#482281;top:-1px;left:-4px}
+#check-live .rail .dot{position:absolute;background:#117e89;width:4px;bottom:2px;height:6px;border-radius:4px;pointer-events:none}
+#check-live .legend2{display:flex;gap:5px 12px;flex-wrap:wrap;font-size:12px;color:#59447b}
+#check-live .legend2 i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+#check-live #live-counts{font-size:13px;color:#635285;font-weight:600}
+#check-live .ceiling{margin-top:10px;border-top:1px dashed #d3c3ea;padding:10px 0 0}
+#check-live .ceiling>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px}
+#check-live .ceiling span{background:#f3f0ff;border-radius:10px;padding:7px 11px;font-size:13px;color:#614689}
+#check-live .ceiling strong{display:block;color:#3f286d;font-size:19px}
+#check-live .ceiling span:last-child{background:#e1f7f5;color:#096863}
+#check-live .ceiling span:last-child strong{color:#025d59}
+#check-live .ceiling>.tail-proof{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+#check-live .tail-proof button{border:1px solid #cfc3ea;background:#fff;border-radius:10px;padding:9px;color:#46237a;font-size:14px}
+#check-live .tail-proof button:hover{background:#fffadd}
+#check-live .tail-proof b{display:block;font-size:18px;color:#096863}
+#check-live .tail-proof img{width:100%;display:block;margin-top:6px;border-radius:5px}
+@media(max-width:970px){
+ #check-side{padding:0 2px 14px;margin:0 0 16px;border-bottom:1px solid #decaec}
+ #check-side aside{margin:0!important;border-radius:10px}
+ #check-side .list{max-height:318px}
+}
+@media(max-width:640px){
+ #check-live{padding:9px}
+ #check-live .meter{grid-template-columns:1fr 1fr;font-size:12px}
+ #check-live .meter>div:last-child{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:8px;border-left:0;padding-top:4px}
+ #check-live .meter strong{font-size:clamp(12px,3.8vw,17px)}
+ #check-side .record>div,#check-side .record strong{font-size:14px}
+}
+</style>
+<div id="check-live">
+ <div class="pair"><h2>顶屏与圆屏核对</h2><div class="jump"></div></div>
+ <div class="meter">
+  <div>模型实时 0%+<strong id="live-model">—</strong></div>
+  <div><span id="live-stamp">最近顶屏</span><strong id="live-read">—</strong></div>
+  <div><span id="live-label">读数时的模型偏差</span><strong id="live-gap">—</strong></div>
+ </div>
+ <div class="pair" style="margin-top:10px"><b style="font-size:14px">每 2 秒的计数差额</b><span id="live-counts"></span></div>
+ <div class="rail" aria-label="点击柱子回看圆屏跳数，短线为顶屏检查点"></div>
+ <div class="ticks"></div>
+ <div class="legend2"></div>
+ <p id="live-help"></p>
+</div>
+<div id="check-side">
+ <aside><strong>掉分核对</strong><span>SCORE CHECK</span></aside>
+ <div class="totals"></div>
+ <div class="modes" role="group" aria-label="核对来源"></div>
+ <div class="filters" role="group" aria-label="按等级筛选计数差异"></div>
+ <p id="check-hint"></p>
+ <div class="list" aria-label="核对记录"></div>
+ <p class="foot"></p>
+</div>
+<script>
+(() => {
+  const g=data.gauge, board=g.board, detail=q('#check-side'), live=q('#check-live');
+  const primary=q('#loss-view'), log=q('#rows').closest('section');
+  const node=(tag,label,cls)=>{
+    const el=document.createElement(tag);
+    if(label!==undefined) el.textContent=label;
+    if(cls) el.className=cls;
+    return el;
+  };
+  const grades=['CRITICAL_PERFECT','PERFECT','GREAT','GOOD','MISS'];
+  const kinds=['TAP','HOLD','SLIDE','TOUCH','BREAK'];
+  const captions={PERFECT:'绝赞落',GREAT:'GREAT',GOOD:'GOOD',MISS:'MISS'};
+  const colors={PERFECT:'#ca6500',GREAT:'#bb1d6d',GOOD:'#067e56',MISS:'#615976'};
+  const fills={PERFECT:'#ff963d',GREAT:'#fa499c',GOOD:'#12b683',MISS:'#89839f'};
+  const t0=data.timeline.start,dur=data.timeline.duration;
+  const show=(t,frac=true)=>{
+    const x=Math.round(Math.max(0,t)*100), pad=n=>String(n).padStart(2,'0');
+    return pad(Math.floor(x/6000))+':'+pad(Math.floor(x/100)%60)+(frac?'.'+pad(x%100):'');
+  };
+  const pct=x=>x.toFixed(4)+'%';
+  const range=(lo,hi)=>lo.toFixed(4)===hi.toFixed(4)?pct(lo):lo.toFixed(4)+'–'+pct(hi);
+  const signed=x=>x>0?'+'+x:String(x);
+  const rel=t=>Math.min(dur,Math.max(0,t-t0));
+  const current=(list,t,key)=>{
+    let a=0,b=list.length;
+    while(a<b) {const m=(a+b)>>1;if(key(list[m])<=t)a=m+1;else b=m;}
+    return a?list[a-1]:null;
+  };
+  const delta=r=>{
+    const [lo,hi]=r.pred;
+    if(r.score>=lo-.000105 && r.score<=hi+.000105)return '区间内';
+    return r.score<lo?'高 '+range(lo-r.score,hi-r.score):'低 '+range(r.score-hi,r.score-lo);
+  };
+  const levels=Object.keys(captions).filter(k=>g.steps.some(r=>r.grade===k));
+  const totals=detail.querySelector('.totals'),list=detail.querySelector('.list');
+  const modes=detail.querySelector('.modes'),filters=detail.querySelector('.filters');
+  const change=Number.isInteger(board.losses)?board.losses-g.visual:null;
+  const unresolved=board.missing?.BREAK?.PERFECT;
+  const net=levels.reduce((sum,k)=>sum+g.steps.filter(s=>s.grade===k).reduce((v,r)=>v+r.n,0),0);
+  const words=change===null?[['画面掉分',g.visual],['计数差异',g.steps.length+' 段'],['顶屏读数',g.top.length+' 段']]:
+    [['画面掉分',g.visual],['结算掉分',board.losses],['净差',signed(change)]];
+  for(const [label,value] of words){
+    const block=node('div',label);
+    block.append(node('b',value));
+    totals.append(block);
+  }
+  primary.before(live);
+  const mq=matchMedia('(max-width:970px)');
+  function position(){if(mq.matches)primary.before(detail);else log.prepend(detail);}
+  position();mq.addEventListener('change',position);
+  let tab=g.steps.length?'counter':g.top.length?'top':'result',grade='',chosen=null;
+  function seek(r,t,caption,still=false){
+    chosen=r;
+    const pos=rel(t);
+    selected={t:pos,label:show(t),what:caption,cfg:'分数复核',why:'按实读时间回放',detail:''};
+    q('#info').textContent=show(t)+'　'+caption;
+    if(v.readyState){
+      if(still)v.pause();
+      v.currentTime=still?pos:Math.max(0,pos-1.3);
+      if(!still)v.play().catch(()=>{});
+    }
+    if(v.getBoundingClientRect().bottom<80||mq.matches)v.scrollIntoView({block:'start',behavior:'smooth'});
+    update();
+  }
+  let visible=[];
+  const addRecord=(r,t,title,label,body,sub,tone,still)=>{
+    const btn=node('button',undefined,'record');
+    btn.style.setProperty('--tone',tone);
+    const line=node('div');
+    line.append(node('b',title,'title'),node('strong',label));
+    btn.append(line,node('small',body));
+    if(sub)btn.append(node('small',sub,'num'));
+    btn.onclick=()=>seek(r,t,label+'　'+body,still);
+    btn.title=still?'暂停并跳到顶屏读数帧':'从跳数前 1.3 秒开始回放';
+    list.append(btn);visible.push({btn,r,t});
+  };
+  function matrix(title,cols,body){
+    const box=node('div',undefined,'matrix'),table=node('table');
+    const head=node('tr');
+    for(const n of cols)head.append(node('th',n));
+    table.append(head);
+    for(const row of body){
+      const tr=node('tr');for(const x of row)tr.append(node('td',x));
+      table.append(tr);
+    }
+    box.append(node('b',title),table);list.append(box);
+  }
+  function build(){
+    visible=[];
+    for(const b of modes.children)b.setAttribute('aria-pressed',b.dataset.type===tab);
+    filters.hidden=tab!=='counter';
+    for(const b of filters.children)b.setAttribute('aria-pressed',b.dataset.grade===grade);
+    list.replaceChildren();list.scrollTop=0;
+    let intro='',foot='';
+    if(tab==='counter'){
+      const rows=g.steps.filter(s=>!grade||s.grade===grade);
+      const amount=rows.reduce((a,b)=>a+b.n,0);
+      intro=rows.length+' 个时间窗，合计 '+signed(amount)+' 颗。点击回看跳数前后。';
+      for(const r of rows){
+        const kindsText=r.kinds.length?r.kinds.join(' / '):'类型未定';
+        const ids=r.pending.length?r.pending:r.ids;
+        const hint=ids.length?(r.pending.length?'待核候选 ':'邻近音符 ')+ids.slice(0,5).map(i=>'#'+i).join(' ')+(ids.length>5?' 等 '+ids.length+' 颗':''):'缺少可定位的单颗证据';
+        addRecord(r,r.at,show(r.a)+'–'+show(r.b),captions[r.grade]+' '+signed(r.n),
+          '圆屏 '+r.before+' → '+r.after+'　·　'+kindsText,hint,colors[r.grade],false);
+      }
+      foot='差额按圆屏增量扣除同期已记判定。候选键位仍需核对。';
+      if(unresolved>0&&!levels.includes('PERFECT'))foot+='另有 '+unresolved+' 颗绝赞落只计入结算差额。';
+    }else if(tab==='top'){
+      intro='点击暂停到对应帧。偏差按同一谱面进度比较，模型计入已识别掉分。';
+      for(const r of g.top){
+        const text=delta(r);
+        addRecord(r,r.t,show(r.t)+'　'+pct(r.score),text==='区间内'?text:'模型'+text,
+          '模型 '+range(...r.pred)+(r.through!==undefined?'　·　约 '+r.through+' 颗':''),
+          '读数区间 '+show(r.a)+'–'+show(r.b),text==='区间内'?'#147975':'#ac2562',true);
+      }
+      foot='空白时段没有可用读数。进度按谱面权重和绝赞加成计算，经过的秒数不代表已完成的分值。';
+    }else{
+      intro='按 TAP、HOLD、SLIDE、TOUCH、BREAK 逐行核对。普通 PERFECT 不扣达成率。';
+      matrix('结算明细',['NOTE','CP','P','GREAT','GOOD','MISS'],
+        [...board.rows.map((v,i)=>[kinds[i],...v]),['合计',...grades.map(k=>board.counts[k])]]);
+      if(board.missing){
+        const keys=grades.slice(1);
+        matrix('结算减去画面记录',['NOTE','绝赞落','GREAT','GOOD','MISS'],
+          [...kinds.map(k=>[k,...keys.map(g=>board.missing[k][g]===undefined?'—':signed(board.missing[k][g]))]),
+          ['净差',...keys.map(g=>signed(kinds.reduce((sum,k)=>sum+(board.missing[k][g]||0),0)))]]);
+      }
+      if(g.pred&&Number.isFinite(g.actual))foot='画面估算 '+range(...g.pred)+'，结算 '+pct(g.actual)+'。';
+      foot+=board.status==='consistent'?'结算明细与实读分数相容。':'结算明细和分数仍需核对。';
+      if(g.verified)foot+='各窗类型基于原判定、谱面顺序和计数时间推算。';
+    }
+    q('#check-hint').textContent=intro;
+    detail.querySelector('.foot').textContent=foot;
+    update();
+  }
+  for(const [key,caption,n] of [['counter','计数差额',g.steps.length],['top','顶屏 0%+',g.top.length],['result','结算表',board.rows?.length]]){
+    if(!n)continue;
+    const b=node('button',caption);b.dataset.type=key;b.onclick=()=>{tab=key;grade='';build();};modes.append(b);
+  }
+  for(const k of ['',...levels]){
+    const count=k?g.steps.filter(s=>s.grade===k).reduce((a,b)=>a+b.n,0):net;
+    const b=node('button',(captions[k]||'全部')+' '+signed(count));
+    b.dataset.grade=k;b.onclick=()=>{grade=k;build();};filters.append(b);
+  }
+  const length=Math.max(1,Math.ceil(dur/2)),bins=Array.from({length},()=>({cells:{},rows:[],n:0}));
+  for(const s of g.steps){
+    const bin=bins[Math.min(length-1,Math.floor(rel(s.at)/2))];
+    bin.rows.push(s);bin.cells[s.grade]=(bin.cells[s.grade]||0)+Math.abs(s.n);bin.n+=Math.abs(s.n);
+  }
+  const max=Math.max(1,...bins.map(b=>b.n));
+  const rail=live.querySelector('.rail'),needle=node('i',undefined,'needle');
+  for(const [i,bin] of bins.entries()){
+    const b=node('button'),t=t0+i*2;
+    b.title=show(t,false)+'　'+(bin.rows.length?bin.rows.map(s=>captions[s.grade]+' '+signed(s.n)).join('　'):'未观察到计数差额');
+    b.setAttribute('aria-label',b.title);
+    for(const k of levels)if(bin.cells[k]){
+      const h=node('span');h.style.height=100*bin.cells[k]/max+'%';h.style.background=fills[k];b.append(h);
+    }
+    if(bin.rows.length)b.onclick=()=>{tab='counter';grade='';build();const r=bin.rows[0];seek(r,r.at,b.title);const button=visible.find(x=>x.r===r)?.btn;if(button)list.scrollTop+=button.getBoundingClientRect().top-list.getBoundingClientRect().top-4;};
+    else {b.tabIndex=-1;b.onclick=()=>seek(null,t,show(t),true);}
+    rail.append(b);
+  }
+  for(const s of g.top){
+    const dot=node('i',undefined,'dot');dot.style.left='calc('+100*rel(s.t)/dur+'% - 2px)';rail.append(dot);
+  }
+  rail.append(needle);
+  for(let n=0;n<=4;n++)live.querySelector('.ticks').append(node('span',show(t0+dur*n/4,false)));
+  for(const k of [...levels,...(g.top.length?['screen']:[])]){
+    const tag=node('span',captions[k]||'顶屏检查点'),i=node('i');i.style.background=fills[k]||'#117e89';tag.prepend(i);live.querySelector('.legend2').append(tag);
+  }
+  const jumps=live.querySelector('.jump');
+  const peaks=bins.filter(b=>b.n).sort((a,b)=>b.n-a.n);
+  const selectedPeaks=[];
+  for(const b of peaks){
+    if(selectedPeaks.some(r=>Math.abs(r.at-b.rows[0].at)<4))continue;
+    selectedPeaks.push(b.rows[0]);
+    if(selectedPeaks.length===3)break;
+  }
+  for(const r of selectedPeaks.sort((a,b)=>a.at-b.at)){
+    const btn=node('button','▶ '+show(r.at,false));btn.title='回看计数差额集中段';btn.onclick=()=>rail.children[Math.floor(rel(r.at)/2)]?.click();jumps.append(btn);
+  }
+  live.querySelector('.meter').hidden=!g.growing;
+  q('#live-help').textContent='柱高表示圆屏和画面的判定颗数差，按跳数时刻归段。'+(g.growing?'顶屏保留最近一次有效读数，偏差按读数当时计算。':'')+'下方掉分统计仅含画面已记录判定。';
+  const estimate=g.estimate;
+  if(estimate?.status==='estimate' && g.pred){
+    const panel=node('div',undefined,'ceiling'), strip=node('div');
+    const items=[['画面估算上限',g.pred[1]],['加入圆屏计数',estimate.counter_ceiling],
+                 [estimate.closed_tail?'末段推算上限':'顶屏校准后上限',estimate.anchored_ceiling],['实机读数',g.actual]];
+    for(const [label,value] of items){
+      if(!Number.isFinite(value))continue;
+      const block=node('span',label);block.append(node('strong',pct(value)));strip.append(block);
+    }
+    panel.append(strip);
+    const ref=estimate.last_cut,tail=estimate.closed_tail;
+    if(tail){
+      const [lo,hi]=tail.display_range;
+      const explanation='顶屏显示到小数点后四位。用末段 '+tail.checkpoints+' 次读数分别推算，圆屏最后 '+tail.remaining_cp+
+        ' 颗只增加 CP。若计数与时序正确，结算应显示 '+range(lo,hi)+'。';
+      const diff=Number.isFinite(g.actual)&&(g.actual<lo||g.actual>hi);
+      panel.append(node('p',explanation+(diff?'与结算有冲突，请复核原片。':'')+'点击读数暂停回看，推算不会改动单颗判定。'));
+      const proof=node('div',undefined,'tail-proof');
+      for(const point of tail.readings){
+        const r=g.top.find(item=>Math.abs(item.t-point.t)<.00001);
+        const button=node('button',show(point.t)+'　·　第 '+point.through+' 颗后');
+        button.append(node('b',pct(point.score)));
+        button.onclick=()=>{
+          if(r){tab='top';grade='';build();}
+          seek(r,point.t,'顶屏 '+pct(point.score),true);
+          const btn=visible.find(x=>x.r===r)?.btn;
+          if(btn)list.scrollTop+=btn.getBoundingClientRect().top-list.getBoundingClientRect().top-4;
+        };
+        proof.append(button);
+      }
+      panel.append(proof);
+    }else{
+      panel.append(node('p','按候选中可解释计数差额的最小损失计算整曲上限。'+
+        (ref?'在 '+show(ref.t)+' 用顶屏 '+pct(ref.score)+' 重新起算。':'')+
+        '实际成绩还可能更低，推算不改动单颗判定。'));
+    }
+    live.append(panel);
+  }
+  let previous=null;
+  function update(){
+    const t=v.currentTime+t0,r=current(g.top,t,x=>x.t),now=current(g.curve,t,x=>x[0]);
+    needle.style.left=100*rel(t)/dur+'%';
+    if(g.growing){
+      q('#live-model').textContent=now?range(now[1],now[2]):'0.0000%';
+      q('#live-read').textContent=r?pct(r.score):'—';
+      q('#live-stamp').textContent=r?'顶屏 '+show(r.t):'最近顶屏';
+      q('#live-gap').textContent=r?delta(r):'—';
+    }
+    const num={};
+    for(const it of g.counts){
+      if(it.t>t)break;
+      it.v.forEach((x,i)=>{if(x!==null)num[grades[i]]=x;});
+    }
+    q('#live-counts').textContent=g.counts.length?'圆屏最近读数　'+grades.slice(2).map(k=>k+' '+(num[k]??'—')).join('　'):'';
+    const entry=visible.find(x=>x.r===chosen&&Math.abs(t-x.t)<1.51)||visible.find(x=>x.r.a<=t&&x.r.b>=t);
+    if(entry!==previous){
+      if(previous)previous.btn.removeAttribute('aria-current');
+      if(entry)entry.btn.setAttribute('aria-current','true');
+      previous=entry;
+    }
+  }
+  log.querySelector(':scope > aside strong').textContent='画面掉分记录';
+  q('#sum').textContent='画面已记 '+data.stats.confirmed+' 颗掉分，待核 '+data.stats.pending+' 颗。计数推算单独展示。';
+  live.hidden=!g.top.length&&!g.steps.length&&!g.growing;
+  detail.hidden=!modes.childElementCount;
+  v.addEventListener('timeupdate',update);v.addEventListener('seeked',update);
+  build();
+})();
+</script>

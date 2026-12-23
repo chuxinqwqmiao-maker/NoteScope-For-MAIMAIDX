@@ -1,0 +1,112 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NoteScope v1.0.0 · 校验台</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f5fc;color:#24194a;font:15px/1.6 "Microsoft YaHei",sans-serif;margin:0}main{max-width:1050px;margin:auto;padding:18px}header,article{background:white;border-radius:16px;padding:20px;margin:12px auto}header{background:#261851;color:white;border-top:6px solid #ff62ac}small{color:#86eade;letter-spacing:2px}h1{margin:8px 0;font-size:26px}h3{margin:0}button,select,input{font:inherit;border:1px solid #dcd6f5;border-radius:8px;padding:6px 10px;background:white;color:#372557;max-width:100%}button{cursor:pointer;background:#5433ac;color:white}nav,.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px}nav{position:sticky;top:0;background:#f5f5fc;z-index:1;padding:10px 0}figure{margin:6px 0;display:flex;gap:8px;flex-wrap:wrap}canvas{width:min(250px,100%);height:auto;cursor:crosshair;border:3px solid transparent;border-radius:8px;touch-action:none}canvas.on{border-color:#ff4aab}p{margin:8px 0}#summary{color:#b4fff7}output{color:#8a1750;font-weight:bold}article.ed{box-shadow:inset 5px 0 #ff4aab}
+</style><main><header><small>NOTESCOPE　 /　 v1.0.0</small><h1>判定校验台</h1><div id="summary"></div><p>聚焦复核只取待核片段的证据。未复核的音符不作正常判定。可选择判定和快慢，点击对应帧或拖框标注单个判定字。NORMAL 表示本颗无掉分，UNCERTAIN 仅待核。粉框是所选帧，黄框是训练标注。判定线的粉星表示 GREAT，绿星表示 GOOD。FAST/LATE 只表示快慢，星星和快慢提示不能标为等级文字。</p><p>按需导出人工修订，原片和初版记录会保留。关闭前请保存修改。</p></header>
+<nav><select id="filter"><option value="focus">复核与人工修订</option><option value="all">全部音符</option><option value="unread">未复核</option><option value="uncertain">待核</option><option value="diff">两轮有变化</option><option value="user">人工修订</option></select><input type="number" id="jump" placeholder="Note 编号" style="width:135px"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button><button id="save">导出人工修订</button><output></output></nav><div id="list"></div></main>
+<script>
+const data=/*REPORT*/null,$=s=>document.querySelector(s), edits=new Map(), grades=['CRITICAL_PERFECT','PERFECT','GREAT','GOOD','MISS','NORMAL','UNCERTAIN'];
+let page=0,dirty=false;
+const vote=r=>edits.get(r.noteId)||r.decision;
+function diff(r){
+ if(r.first.grade==='UNREVIEWED')return false;
+ const norm=g=>g==='CRITICAL_PERFECT'||(g==='PERFECT'&&r.kind!=='BREAK')?'NORMAL':g;
+ return norm(r.first.grade)!==norm(r.decision.grade)||r.first.direction!==r.decision.direction;
+}
+const count=fn=>data.rows.filter(fn).length;
+$('#summary').textContent=data.host+'  ·  '+data.rows.length+' 颗  /  复核 '+count(r=>r.verified)+'  /  待核 '+count(r=>r.decision.grade==='UNCERTAIN')+'  /  未复核 '+data.metrics.unreviewed+'  /  '+(data.model_id?'权重 '+data.model_id.slice(0,12):'仅会话视觉')+' '+(data.warning||'');
+if(data.local_screened)$('#summary').append(el('p','本机已筛查 '+data.local_screened+' 颗，其中 '+data.local_only+' 颗由本地双帧识别并交叉核分。它们计入掉分，未计入人工或会话已审数。'));
+if(data.mode==='practice'){
+ document.querySelector('h1').textContent='训练采集 · 判定校验台';
+ const receipt=data.initial_collection;
+ if(receipt){
+  const counts=[['新增',receipt.added],['更新',receipt.updated],['重复',receipt.unchanged],['人工保护',receipt.protected],['跳过',receipt.skipped]];
+  $('#summary').append(el('p',['初次采集',...counts.filter(([,n])=>Number.isInteger(n)).map(([k,n])=>k+' '+n),receipt.reason].filter(Boolean).join(' · ')));
+  const skipped=count(r=>r.initial_skip);
+  if(skipped)$('#filter').add(new Option('初次已审但跳过（'+skipped+'）','skipped'));
+ }
+ $('#summary').append(document.createElement('br'),document.createTextNode('仅收录已核实的清晰字框。有 collection.json 时可核对本批入库结果。导出修订后用 studio.py apply 应用。改判时未重新标框会撤下旧样本。'));
+}
+const m=data.metrics;
+$('#summary').append(document.createElement('br'),document.createTextNode('特效判定 '+(m.effect_count||0)+'  ·  已标框 '+m.boxed+'  ·  首读后改判 '+m.first_changed+(m.checked?'  ·  对照 '+m.checked+' 颗，一致 '+m.matched+'，漏报 '+m.missed+'，多报 '+m.extra+'，等级不同 '+m.wrong_grade+'。仅衡量与复核结果的一致性。':'')));
+if(!data.rows.some(r=>r.verified||r.human))$('#filter').value='all';
+function el(tag,text){let a=document.createElement(tag);a.textContent=text;return a}
+function choose(items,value,change){let s=el('select','');for(let v of items)s.add(new Option(v,v));s.value=value;s.onchange=()=>change(s.value);return s}
+function render(){
+ const query=$('#jump').value, mode=$('#filter').value;
+ const list=data.rows.filter(r=>query?String(r.noteId)===query:mode==='all'||(mode==='skipped'&&r.initial_skip)||(mode==='unread'&&!r.verified&&r.captured===false)||(mode==='focus'&&(r.verified||edits.has(r.noteId)))||(mode==='uncertain'&&vote(r).grade==='UNCERTAIN')||(mode==='diff'&&diff(r))||(mode==='user'&&(edits.has(r.noteId)||r.human)));
+ const total=Math.max(1,Math.ceil(list.length/8));page=Math.max(0,Math.min(page,total-1));$('#page').textContent=(page+1)+' / '+total;$('#list').replaceChildren();$('output').textContent='已修订 '+edits.size+' 颗';
+ if(!list.length)$('#list').append(el('article','当前筛选没有记录，选择「全部音符」可查看所有编号。'));
+ for(const r of list.slice(page*8,page*8+8)){
+  let v={...vote(r)},a=el('article',''),id=r.noteId;$('#list').append(a);if(edits.has(id)||r.human)a.className='ed';
+  const update=()=>{delete v.text_issue;edits.set(id,v);dirty=true;render()};
+  a.append(el('h3','#'+id+'　'+r.kind+' · '+r.position+'　'+r.q.toFixed(3)+' s　'+(r.reasons.join(' / ')||'常规')));
+  if(r.initial_skip)a.append(el('p','初次采集跳过 · '+r.initial_skip));
+  if(r.slide){
+   const s=r.slide;
+   const shape=s.shape==='wifi'?'圆弧 WiFi':s.shape==='normal'?'直条滑尾':'滑尾';
+   a.append(el('p',shape+'　'+(s.start??'')+(s.route||'')+(s.stack_ids?'　同刻叠星 #'+s.stack_ids.join(' / #')+'，只勾选确实共同掉分的编号。':'　单条 WiFi 只计一次。')));
+   if(r.slide_hints?.candidates?.some(h=>h.text==='TOO LATE'))a.append(el('p','灰色 TOO LATE 候选，需核对原图。'));
+  }
+  if(r.captured===false){
+   if(r.decision.origin==='local_onnx_ocr'){
+    a.append(el('p','本地双帧判定 '+r.decision.grade+'，未作会话复核。若需核对此颗，请用 notescope_resume 指定 note_ids=['+id+']。'));
+    continue
+   }
+   a.append(el('p',(r.verified?'已核实 '+r.decision.grade+'，未保存图片。':'未复核，未提取判定图。')+'如需单独查看，请用 notescope_resume 指定 note_ids=['+id+']。'));
+   continue
+  }
+  a.append(el('p',(r.first.grade==='UNREVIEWED'?'':'首读 '+r.first.grade+'　')+'复核 '+(r.verified?(r.ai||r.decision).grade:'未二读')+'　'+(r.model.map(m=>'F'+m.frame+' '+m.grade+' '+Math.round(m.score*100)+'% / OCR '+(m.ocr||'不明')).join('　')||(r.miss_hint?'延迟 MISS 候选':r.dx?'DX 连续帧':'无文字模型候选'))));
+  if(v.drop_frame!=null)a.append(el('p','遮挡旁证 · 关键帧 F'+v.keyframe+' · 顶屏 F'+v.drop_frame+' · 请复核'));
+  if(v.effect)a.append(el('p','本键击中特效　'+(v.effect==='pink'?'粉星 · GREAT':v.effect==='yellow'?'黄星与快慢 · 绝赞落':'绿星 · GOOD')+(v.keyframe!=null?'　DX F'+v.keyframe:'　取样 F'+v.frame)));
+  if(r.pending_reason&&v.grade==='UNCERTAIN')a.append(el('p',r.pending_reason));
+  if(r.times.length>3)a.append(el('p','F4 起为延迟 MISS 补帧。先选 MISS，再点选清晰帧。'+(r.miss_hint?.shared_with?.length?' 与 #'+r.miss_hint.shared_with.join(' / #')+' 存在重叠，核对首次出现时间，避免重复。':'')));
+  const canBox=!v.effect&&v.slide_text!=='TOO LATE'&&(data.judge_display!=='fast_late'||v.grade==='MISS');
+  if(r.dx&&r.dx_captured!==false){let strip=el('img','');strip.src='frames/'+id+'-dx.jpg';strip.alt='同键关键帧与实体灯';strip.style.maxWidth='100%';a.append(strip)}
+  let fig=el('figure','');a.append(fig);
+  for(let k=1;k<=r.times.length;k++){
+   let box=el('div',''),c=el('canvas','');c.width=180;c.height=140;c.className=v.frame===k?'on':'';
+   box.append(c,el('div','F'+k+'  ·  '+r.times[k-1].toFixed(3)+' s'));fig.append(box);
+   let ctx=c.getContext('2d'),img=new Image(),start;
+   function draw(b){ctx.drawImage(img,0,0); if(b){ctx.strokeStyle='#ffdb27';ctx.lineWidth=2;ctx.strokeRect(b[0],b[1],b[2]-b[0],b[3]-b[1])}}
+   img.onload=()=>draw(v.frame===k&&v.box);img.src='frames/'+id+'-'+k+'.png';
+   function point(e){let b=c.getBoundingClientRect();return [Math.round(Math.max(0,Math.min(180,(e.clientX-b.left)*180/b.width))),Math.round(Math.max(0,Math.min(140,(e.clientY-b.top)*140/b.height)))]}
+   c.onpointerdown=e=>{start=point(e);c.setPointerCapture(e.pointerId)};
+   c.onpointermove=e=>{if(start&&canBox)draw([...start,...point(e)])};
+   c.onpointerup=e=>{if(!start)return;let [x,y]=start,[u,w]=point(e);start=null;if(k>3&&v.grade!=='MISS'){draw(false);return}v.frame=k;delete v.keyframe;delete v.drop_frame;delete v.box;if(canBox&&Math.abs(u-x)>=6&&Math.abs(w-y)>=4&&grades.indexOf(v.grade)<5)v.box=[Math.min(x,u),Math.min(y,w),Math.max(x,u),Math.max(y,w)];update()};
+   c.onpointercancel=()=>{start=null;draw(v.frame===k&&v.box)};
+  }
+  let bar=el('div','');bar.className='bar';a.append(bar);
+  bar.append(choose(grades,v.grade,g=>{v.grade=g;if(g!=='MISS'&&v.frame>3)v.frame=2;delete v.box;delete v.direction;delete v.effect;delete v.keyframe;delete v.drop_frame;delete v.fresh;delete v.slide_text;delete v.stacked;delete v.shared_miss;update()}));
+  if(['GREAT','GOOD','PERFECT'].includes(v.grade))bar.append(choose(['未知','FAST','LATE'],v.direction||'未知',d=>{if(d==='未知'){delete v.direction;if(v.effect==='yellow'){delete v.effect;delete v.keyframe}}else v.direction=d;if(v.slide_text)v.slide_text=[v.direction,v.grade].filter(Boolean).join(' ');update()}));
+  if(r.slide){
+   const words=['未读文字','TOO LATE','MISS','GREAT','GOOD','PERFECT','FAST GREAT','LATE GREAT','FAST GOOD','LATE GOOD','FAST PERFECT','LATE PERFECT','FAST','LATE'];
+   bar.append(el('span','滑条文字'),choose(words,v.slide_text||words[0],w=>{
+    delete v.direction;delete v.box;delete v.slide_text;delete v.stacked;
+    if(w!==words[0]){
+     v.slide_text=w;const parts=w.split(' ');
+     v.grade=w==='TOO LATE'?'MISS':['FAST','LATE'].includes(w)?'UNCERTAIN':parts.at(-1);
+     if(parts.length===2&&w!=='TOO LATE')v.direction=parts[0];
+     if(v.grade!=='MISS'&&v.frame>3)v.frame=2;
+    }
+    update();
+   }));
+   bar.append(choose(['形状未核实','直条','圆弧 WiFi'],v.slide_shape==='wifi'?'圆弧 WiFi':v.slide_shape==='normal'?'直条':'形状未核实',z=>{
+    if(z==='形状未核实')delete v.slide_shape;else v.slide_shape=z==='直条'?'normal':'wifi';update();
+   }));
+   if(r.slide.stack_ids?.length>1&&(['GREAT','GOOD','MISS'].includes(v.grade)||v.grade==='PERFECT'&&r.kind==='BREAK')){
+    const label=el('label','确认本条与其他滑尾一起掉分'),check=el('input','');check.type='checkbox';check.checked=!!v.stacked;
+    check.onchange=()=>{if(check.checked)v.stacked=true;else delete v.stacked;update()};label.prepend(check);bar.append(label);
+   }
+  }
+  let reset=el('button','撤销本次修改');reset.onclick=()=>{edits.delete(id);render()};bar.append(reset);
+  if(r.ai){let back=el('button','恢复模型结论');back.onclick=()=>{v={...r.ai};update()};bar.append(back)}
+ }
+}
+$('#prev').onclick=()=>{page--;render()};$('#next').onclick=()=>{page++;render()};$('#filter').onchange=$('#jump').oninput=()=>{page=0;render()};
+$('#save').onclick=()=>{const a=el('a','');a.download='decisions.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({review_id:data.review_id,source:data.source,revision:data.revision||0,window:data.window,decisions:[...edits.values()]},null,2)],{type:'application/json'}));a.click();dirty=false;setTimeout(()=>URL.revokeObjectURL(a.href),2500)};
+window.onbeforeunload=e=>{if(dirty&&edits.size){e.preventDefault();e.returnValue=''}};render()
+if(data.score_check){
+ const s=data.score_check;
+ $('#summary').append(el('p',s.message+'　实读 '+(s.actual??'未知')+'　已记录区间 '+(s.predicted?.join(' – ')||'未核实')+(s.first?'　首处疑点 '+s.first.at+' 秒':'')));
+}
+</script></html>

@@ -1,0 +1,5 @@
+# Optional desktop inference. Only needed for a deployed detector.
+onnxruntime>=1.17
+rapidocr-onnxruntime==1.2.3
+# Optional eight-button alignment and camera motion compensation.
+opencv-python>=4.8

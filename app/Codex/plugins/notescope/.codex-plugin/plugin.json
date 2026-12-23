@@ -1,0 +1,19 @@
+{
+  "name": "notescope",
+  "version": "1.0.0",
+  "description": "本地分析舞萌 DX 手元，按谱面核对掉分，生成带圆屏特写、判定和 Note 条的手元分析视频。",
+  "requires_local_executor": true,
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "NoteScope · 舞萌 DX 手元分析",
+    "shortDescription": "并行复盘舞萌 DX 手元，先定位最早分差，再复核局部判定",
+    "longDescription": "先按达成率二分定位，再查局部图。AI 直接分析无需专用权重。训练采集自动交付视频、核分摘要和已核实文字框的入库回执。支持 ONNX 独立测试、谱面校时、双画面裁切和参考音源混音。",
+    "category": "Productivity",
+    "defaultPrompt": [
+      "用 NoteScope 并行分析这段手元，核对谱面和分数，按时间排查疑点再导出。",
+      "用 NoteScope 训练采集这段手元，先定位最早分差，再复核局部判定并标框。",
+      "用 NoteScope 独立测试这段手元。先检查权重，只允许 ONNX 读取判定。"
+    ]
+  },
+  "skills": "./skills/"
+}

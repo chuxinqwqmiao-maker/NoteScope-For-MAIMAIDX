@@ -1,0 +1,82 @@
+"""Install the local NoteScope Codex adapter, without touching the DSH profile."""
+from pathlib import Path
+import os,sys,shutil,json,subprocess as sp
+ROOT=Path(__file__).resolve().parent
+VERSION=json.loads((ROOT/'plugins/notescope/.codex-plugin/plugin.json').read_text('utf-8-sig'))['version']
+CLI=shutil.which('codex') or str(Path(os.environ.get('LOCALAPPDATA') or Path.home())/'Programs/OpenAI/Codex/bin/codex.exe')
+def call(*args):
+    return sp.check_output([CLI,*args],cwd=ROOT,timeout=120).decode('utf8','replace')
+def market():
+    return next((Path(m['root']).resolve() for m in json.loads(call('plugin','marketplace','list','--json'))['marketplaces'] if m['name']=='notescope-local'),None)
+def add(p):
+    call('plugin','marketplace','add',str(p),'--json')
+    call('plugin','add','notescope@notescope-local','--json')
+def verify():
+    item=next((m for m in json.loads(call('mcp','list','--json')) if m['name']=='notescope' and m['enabled']),None)
+    if not item:raise ValueError('未能找到已启用的 NoteScope。')
+    cfg=item['transport'];folder=Path(cfg['cwd'])
+    if cfg['args']!=['-B','-X','utf8','codex_server.py'] or cfg['command']!='python':raise ValueError('未找到 NoteScope 三模式入口。')
+    tasks=[('tools/list',{}),('tools/call',dict(name='notescope_info',arguments={})),('tools/call',dict(name='notescope_vision',arguments={}))]
+    request=''.join(json.dumps(dict(jsonrpc='2.0',id=i+1,method=k,params=q))+'\n' for i,(k,q) in enumerate(tasks))
+    data=sp.check_output([cfg['command'],*cfg['args']],input=request.encode(),cwd=folder,timeout=45)
+    names,state,pic=[json.loads(line)['result'] for line in data.splitlines()]
+    info=json.loads(state['content'][0]['text'])
+    if info['platform']!='Codex' or info['version']!=VERSION or not info['local_judgement'] or len(names['tools'])!=22 or not {'notescope_task','notescope_analyze_by_ai','notescope_test','notescope_practice','notescope_library','notescope_ready'}.issubset({t['name'] for t in names['tools']}) or pic['content'][1]['type']!='image':raise ValueError('运行版本或工具清单不符。')
+    schemas={t['name']:t['inputSchema'].get('properties',{}) for t in names['tools']}
+    verdict=schemas.get('notescope_verify',{}).get('decisions',{}).get('items',{}).get('properties',{})
+    if 'output_dir' not in schemas.get('notescope_practice',{}) or 'text_issue' not in verdict:
+        raise ValueError('未加载新版训练采集回执，请核对 Codex 插件版本。')
+    if 'checkpoint' not in schemas.get('notescope_reconcile',{}) or any(
+        schemas.get('notescope_'+key,{}).get('review_scope',{}).get('default')!='focused'
+        for key in ('practice','analyze_by_ai','resume')
+    ):
+        raise ValueError('未加载局部复核入口，请核对 Codex 插件版本。')
+    if (info.get('default_token_budget',False) is not None or info.get('token_budget_enabled') is not False
+            or any(schemas.get('notescope_'+key,{}).get('token_budget',{}).get('type')!='integer'
+                   for key in ('vision','ready','test','scan','practice','analyze_by_ai','task','resume'))):
+        raise ValueError('未加载仅按本轮指令启用预算的版本，请检查插件来源和已启用的版本。')
+    # Exercise the actual installed reader, including the surrounding package.json.
+    # Node is optional for clients which use only CSV and saved projects.
+    if info['binaries'].get('node'):
+        runtime=Path(folder)/'runtime.json'
+        bins=json.loads(runtime.read_text('utf8'))['bins'] if runtime.exists() else []
+        env=dict(os.environ,PATH=os.pathsep.join([*bins,os.environ.get('PATH','')]))
+        sample=dict(csv=False,text='&inote_5=(120){4}1,E\n&inote_6=(120){4}1,2,3,4,E',level=6)
+        node=shutil.which('node.exe' if os.name=='nt' else 'node',path=env['PATH'])
+        if not node:raise ValueError('校验 Simai 需要可用的 Node.js。')
+        probe=sp.run([str(Path(node).resolve()),str(Path(folder)/'chart-reader.cjs')],input=json.dumps(sample).encode(),
+                     stdout=sp.PIPE,stderr=sp.PIPE,cwd=folder,env=env,timeout=12)
+        if probe.returncode!=0:raise ValueError('安装目录内 Simai 读取失败，请核对 Node.js 及安装包。')
+        parsed=json.loads(probe.stdout)
+        if parsed['warn'] or [n['k'] for n in parsed['items']]!=[1,2,3,4]:
+            raise ValueError('安装目录内 Simai 难度或计数核验失败。')
+    print(f'Codex · NoteScope v{VERSION} 已通过工具清单、局部复核入口和图片输出检查，已检查可用的谱面读取器。更新后请重启 Codex 并新建会话。')
+def install():
+    if sys.version_info<(3,10):raise ValueError('需要 Python 3.10 以上')
+    if not all(shutil.which(f) for f in ('ffmpeg','ffprobe')):raise ValueError('未找到 FFmpeg 或 ffprobe')
+    try:
+        import PIL,numpy
+        if tuple(map(int,PIL.__version__.split('.')[:2]))<(10,1):raise ImportError
+    except ImportError:sp.check_call([sys.executable,'-m','pip','install','-r',str(ROOT/'requirements.txt')])
+    if not shutil.which('node'):print('读取 Simai 需要 Node.js。')
+    old=market()
+    if old==ROOT:
+        call('plugin','add','notescope@notescope-local','--json')
+        return verify()
+    if old:
+        oldmeta=json.loads((old/'.agents/plugins/marketplace.json').read_text('utf-8-sig'))
+        if [m['name'] for m in oldmeta['plugins']]!=['notescope']:raise ValueError('发现不同的同名来源，未修改。')
+        call('plugin','marketplace','remove','notescope-local')
+    try:
+        add(ROOT)
+        verify()
+    except Exception:
+        if market()==ROOT:call('plugin','marketplace','remove','notescope-local')
+        if old:add(old)
+        raise
+if __name__=='__main__':
+    try:
+        if sys.argv[1:]==['check']:verify()
+        elif not sys.argv[1:] or sys.argv[1:]==['install']:install()
+        else:raise ValueError('可选 install 或 check。')
+    except Exception as e:sys.exit('未完成。'+str(e)[:400])

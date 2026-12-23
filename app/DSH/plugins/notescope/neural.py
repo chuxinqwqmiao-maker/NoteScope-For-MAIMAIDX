@@ -1,0 +1,261 @@
+"""Standalone ONNX scoring. There is no visual adjudication path in this module."""
+from collections import Counter
+import slide_review
+from fractions import Fraction
+from pathlib import Path
+import csv, json
+from PIL import Image
+import detector, sight, calibrate
+
+THRESHOLD=.80
+METHOD='onnx_only'
+
+def load(x):
+    filename=Path(x['judge_model']).expanduser() if x.get('judge_model') else detector.default_path()
+    try:
+        if not filename.is_file():raise ValueError('缺少专用权重。请先用 /ns practice 采集，训练并验证后部署 judge.onnx。')
+        net=detector.Detector(filename,ocr=False)
+        if not net.named:raise ValueError('缺少五类判定 names 元数据，请使用训练脚本导出的权重。')
+        import sequence_review
+        sequence_review.attach(net, filename)
+        return net
+    except ImportError as exc:
+        raise sight.Reject('NS_MODEL_UNAVAILABLE','当前 Python 缺少可用的 ONNX Runtime。请安装 onnxruntime。') from exc
+    except Exception as exc:
+        raise sight.Reject('NS_MODEL_UNAVAILABLE',str(exc)[:380]) from exc
+
+def predict(net,im):
+    try:return net.predict(im)
+    except Exception as exc:
+        raise sight.Reject('NS_INFERENCE_FAILED','神经网络推理失败，整次测试已停止。'+str(exc)[:260]) from exc
+
+def ready(x):
+    net=load(x)
+    predict(net,Image.new('RGB',(180,140)))
+    return dict(ready=True,model_id=net.model_id,method=METHOD,temporal_models=getattr(net,'temporal_info',None),side=net.side,provider=getattr(net,'provider',None),
+                provider_warning=getattr(net,'provider_warning',None),
+                message='模型可运行。自检不衡量识别准确率。请核实布局、谱面和校时，调用 notescope_test。')
+
+def pending(i,reason):
+    return dict(noteId=i,grade='UNCERTAIN',reason=reason)
+
+def decide(r,hits,fps):
+    i=r['i']
+    if not hits:return pending(i,'未检出判定字')
+    if any(v.get('ambiguous') for v in hits):return pending(i,'检测类别冲突')
+    if len({v['grade'] for v in hits})>1:return pending(i,'帧间判定冲突')
+    if len({v['frame'] for v in hits})!=len(hits):return pending(i,'同帧多处判定')
+    good=[]
+    for v in hits:
+        k=v['frame']
+        t=r['times'][k-1]
+        if v['score']<THRESHOLD or t<=r['q']:continue
+        x,y,X,Y=v['box']
+        if x<=0 or y<=0 or X>=180 or Y>=140:continue
+        if abs((x+X)/2-90)>42 or abs((y+Y)/2-70)>35:continue
+        good.append(v)
+    if len(good)!=2:return pending(i,'判定后有效帧不足或置信度低')
+    a,b=good
+    if fps<=0 or abs(r['times'][2]-r['times'][1])<max(.05,1/fps):
+        return pending(i,'片段边界或帧率不足')
+    if detector.overlap(a['box'],b['box'])<.35:return pending(i,'两帧判定位置不一致')
+    best=max(good,key=lambda v:v['score'])
+    return dict(noteId=i,grade=best['grade'],frame=best['frame'],score=best['score'],box=best['box'],
+                onset=min(r['times'][v['frame']-1] for v in good),source='detector')
+
+def delayed_miss(r,hits,fps):
+    """Only a coherent, unambiguous late text track can recover a missed label."""
+    i=r['i']
+    if fps<=0 or not hits:return None
+    if r.get('nearby') or r.get('rivals'):return None
+    if any(v['grade']!='MISS' or v.get('ambiguous') for v in hits):return None
+    if len({v['frame'] for v in hits})!=len(hits):return None
+    times=r['late_times']
+    good=[]
+    for v in hits:
+        if v['score']<THRESHOLD:continue
+        x,y,X,Y=v['box']
+        # The camera may displace a complete MISS towards either edge.
+        if x<=0 or y<=0 or X>=180 or Y>=140:continue
+        if abs((x+X)/2-90)>66 or abs((y+Y)/2-70)>39:continue
+        good.append(v)
+    if len(good)<2:return None
+    # Keep one text track. Exclude duplicate instants and clipped low-FPS tails.
+    if any(detector.overlap(a['box'],b['box'])<.35 for a,b in zip(good,good[1:])):return None
+    stamps=[times[v['frame']-4] for v in good]
+    if max(stamps)-min(stamps)+1e-6<max(.05,1/fps):return None
+    best=max(good,key=lambda v:v['score'])
+    return dict(noteId=i,grade='MISS',frame=best['frame'],score=best['score'],box=best['box'],late_miss=True,onset=min(stamps),source='delayed')
+
+def evidence_times(r):
+    if 'sample_times' in r:return r['sample_times']
+    return r['times']+r.get('late_times',[])
+
+def resolve_stacks(j,fps):
+    # Identical crops from the same lane are not independent observations.
+    # Require as many distinct, stable ONNX tracks as there are chart tails.
+    # Different grades cannot be assigned to different routes without vision.
+    lookup={r['i']:r for r in j['rows']}
+    for r in j['rows']:
+        ids=r.get('slide',{}).get('stack_ids',())
+        if not ids or r['i']!=ids[0] or not all(i in lookup for i in ids):continue
+        reason='叠星须分别确认，不能把同一检测复制到多条滑尾'
+        for i in ids:j['final'][i]=pending(i,reason)
+        hits=j['signals'][r['i']]
+        if len(hits)!=2*len(ids) or any(v.get('ambiguous') or v['score']<THRESHOLD for v in hits):continue
+        if len({v['grade'] for v in hits})!=1:continue
+        tracks=[[v for v in hits if v['frame']==k] for k in (2,3)]
+        if any(len(group)!=len(ids) or any(detector.overlap(a['box'],b['box'])>.10
+                for n,a in enumerate(group) for b in group[:n]) for group in tracks):continue
+        pairs=[]
+        for a in tracks[0]:
+            matches=[b for b in tracks[1] if detector.overlap(a['box'],b['box'])>=.50]
+            if len(matches)==1:pairs.append((a,matches[0]))
+        if len({id(b) for a,b in pairs})!=len(ids):continue
+        votes=[decide(lookup[i],pair,fps) for i,pair in zip(ids,pairs)]
+        if any(v['grade']=='UNCERTAIN' for v in votes):continue
+        for v in votes:j['final'][v['noteId']]=dict(v,stacked=True)
+
+def _single_detector(j,net,mr,fps,rows):
+    for pos in range(0,len(rows),48):
+        if mr.stopped(j):raise ValueError('NS_TASK_STOPPED · ONNX 已取消，未提交不完整测试。')
+        batch=rows[pos:pos+48]
+        imgs=mr.frames(j['m'],j['area'],batch)
+        unresolved=[]
+        for r in batch:
+            i=r['i']
+            hits=[dict(item,frame=k+1) for k in range(3) for item in predict(net,imgs[i,k])]
+            j['signals'][i]=hits
+            v=decide(r,hits,fps)
+            # A pre-existing MISS or same-lane overlap cannot be attributed safely.
+            delayed_ok=not r.get('nearby') and not r.get('rivals') and all(
+                h['grade']=='MISS' and not h.get('ambiguous') and r['times'][h['frame']-1]>r['q'] for h in hits)
+            if v['grade']=='MISS' and not delayed_ok:
+                v=pending(i,'MISS 可能来自邻近音符或上一颗残留')
+            elif mr.ambiguous(r,v):
+                v=pending(i,'同键 TAP 与 BREAK 的判定帧归属不清')
+            j['final'][i]=v
+            if (delayed_ok and v['grade']=='UNCERTAIN' and fps>0 and
+                j['window'][1]-r['q']>=.24):
+                unresolved.append(r)
+        if not unresolved:continue
+        times,late=mr.late_frames(j['m'],j['area'],unresolved,j['window'])
+        for r in unresolved:
+            i=r['i']
+            r['late_times']=times.get(i,[])
+            extra=[dict(item,frame=k+4) for k in range(len(r['late_times'])) for item in predict(net,late[i,k])]
+            j['signals'][i].extend(extra)
+            v=delayed_miss(r,extra,fps)
+            if v:j['final'][i]=v
+            elif any(h['grade']=='MISS' for h in extra):
+                j['final'][i]=pending(i,'延迟 MISS 证据不足或冲突')
+    resolve_stacks(j,fps)
+
+def run(j,x):
+    import model_review as mr
+    net=load(x)
+    try:fps=float(Fraction(j['m'].get('fps') or '0'))
+    except (ValueError,ZeroDivisionError):fps=0
+    rows=j['rows']
+    j.update(model_id=net.model_id,provider=getattr(net,'provider',None),signals={},final={},closed=False,training=False)
+    if getattr(net,'temporal',None):
+        import sequence_review
+        mr.locate_letters(j,x,net)
+        sequence_review.analyze(j,net,mr,fps,predict,delayed_miss)
+        if j.get('letter_layout'):
+            j.setdefault('sampling',{})['letter_layout']=j['letter_layout']
+    else:
+        _single_detector(j,net,mr,fps,rows)
+    # Neighboring notes can share a lingering judgement, even across batches.
+    recent={}
+    by_id={r['i']:r for r in rows}
+    duplicates=set()
+    for r in rows:
+        i=r['i']
+        v=j['final'][i]
+        if v['grade']=='UNCERTAIN':continue
+        stamp=evidence_times(r)[v['frame']-1]
+        key=(tuple(r['rect']),v['grade'],bool('slide' in r) if j.get('temporal_models') else False)
+        prev=recent.get(key)
+        if prev and (r['q']-prev[1]<.13 or abs(stamp-prev[2])<.088):
+            a=j['final'][prev[0]]
+            separate=(j.get('temporal_models') and sequence_review.distinct_repeats(r,v,by_id[prev[0]],a))
+            if not separate and not slide_review.confirmed_pair(r,v,prev[0],a):
+                duplicates.update((i,prev[0]))
+        recent[key]=(i,r['q'],stamp)
+    for i in duplicates:j['final'][i]=pending(i,'同位置连打可能重复')
+    if j.get('temporal_models'):sequence_review._apply_impact(j,fps)
+    for r in rows:
+        i=r['i']
+        v=j['final'][i]
+        if v['grade']=='UNCERTAIN':j['pending'].add(i)
+        elif calibrate.loss(r['kind'],v['grade']):
+            e=dict(noteId=i,grade=v['grade'],observed=v['grade'],basis='judge',t=evidence_times(r)[v['frame']-1],
+                   memo='ONNX 延迟 MISS 复核' if v.get('late_miss') else 'ONNX 独立测试',confidence=v['score'])
+            if 'onset' in v:
+                e.update(t=v['onset'],feedback_time=v['onset'],evidence_time=e['t'],chart_time=r['q'])
+                if v.get('source') not in ('delayed','detector'):e.update(memo='ONNX 滑尾判定条' if 'slide' in r else 'ONNX 连续帧复核')
+            if v.get('source')=='feedback':
+                e.update(effect=v['effect'],memo='ONNX 判定线和按键灯')
+            if v.get('direction') in ('FAST','LATE'):
+                e['direction']=v['direction']
+            slide_review.decorate(e,r,v)
+            j['marks'][i]=dict(event=e,rect=r['rect'],rotation=r['a'])
+    j.update(at=len(rows),closed=True)
+    response=summary(j)
+    response['pending_count']=len(j['pending'])
+    if len(j['pending'])>16:
+        response['uncertain']=response['uncertain'][:16]
+        response['uncertain_truncated']=True
+    return dict(**response,state='done',marks=len(j['marks']),notice='仅 ONNX 推理。覆盖率不是准确率，待核未计分。用相同参数和 review_id 预览、导出。'),None
+
+def summary(j):
+    total=len(j['rows'])
+    recognized=total-len(j['pending'])
+    return dict(method=METHOD,mode='test',provider=j.get('provider'),temporal_models=j.get('temporal_models'),sampling=j.get('sampling'),review_id=j['id'],model_id=j['model_id'],reviewed=total,
+                recognized=recognized,total=total,coverage=round(recognized/total,5),window=j['window'],
+                grades=dict(Counter(v['grade'] for v in j['final'].values())),uncertain=sorted(j['pending']),
+                reasons=dict(Counter(j['final'][i]['reason'] for i in j['pending'])))
+
+def save(j,p,folder):
+    report=dict(schema='NoteScope/Inference-1',**summary(j),source=p['source_stamp'],area=j['area'],
+                min_score=THRESHOLD,ocr=False,visual_review=False,rows=[])
+    for r in j['rows']:
+        i=r['i']
+        report['rows'].append(dict(noteId=i,kind=r['kind'],position=r['label'],q=r['q'],times=evidence_times(r),
+                                   rect=r['rect'],rotation=r['a'],detections=j['signals'][i],decision=j['final'][i],
+                                   **({'sequence':r['sequence_trace']} if 'sequence_trace' in r else {}),
+                                   **({'slide':r['slide']} if 'slide' in r else {})))
+    (folder/'inference.json').write_text(json.dumps(report,ensure_ascii=False,allow_nan=False,indent=2),'utf8')
+
+    save_csv(report, folder/'inference.csv')
+
+
+def decision_source(v):
+    """Explain the terminal decision path. Pending rows have no assumed grade."""
+    if v['grade']=='UNCERTAIN':
+        return '待核，未计分'
+    method=v.get('source') or ('delayed' if v.get('late_miss') else 'detector')
+    return {
+        'detector':'判定字样', 'delayed':'延迟 MISS', 'sequence':'连续帧判定字样',
+        'feedback':'判定线与按键灯', 'contact':'接触反馈', 'motion':'击打动作与反馈',
+        'rim':'外圈反馈', 'arrival':'到达判定线', 'strip':'滑尾判定条',
+        'early_strip':'提前滑尾判定条', 'native':'原片判定字样', 'branch_strip':'分支滑尾判定条',
+        'bloom':'命中特效', 'impact':'击打时序',
+    }.get(method,'时序判定')
+
+
+def save_csv(report, path):
+    """Retain the original nine columns, then distinguish onset from sampled evidence."""
+    with path.open('w',encoding='utf-8-sig',newline='') as out:
+        table=csv.writer(out)
+        table.writerow(['Note','谱面判定时刻（秒）','类型','区域或键位','网络判定','选中帧（秒）','该帧置信度','计入掉分','待核原因',
+                        '反馈起点（秒）','快慢','模型证据','判定来源'])
+        for row in report['rows']:
+            v=row['decision']
+            t=row['times'][v['frame']-1] if 'frame' in v else ''
+            pending=v['grade']=='UNCERTAIN'
+            loss='' if pending else int(calibrate.loss(row['kind'],v['grade']))
+            table.writerow([row['noteId'],round(row['q'],4),row['kind'],row['position'],v['grade'],t,v.get('score',''),loss,
+                            v.get('reason',''),v.get('onset',''),v.get('direction',''),decision_source(v),
+                            '本机模型待核' if pending else '本机 ONNX 自动判定'])
