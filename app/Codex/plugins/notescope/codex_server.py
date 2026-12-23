@@ -21,7 +21,7 @@ def execute(name,x):
     if name=='notescope_info':
         return dict(version=VERSION,platform='Codex',theme='circle',vision='AI 直接分析和训练采集先用 notescope_vision，分别调用 notescope_analyze_by_ai 和 notescope_practice。独立测试先用 notescope_ready。',local_judgement=True,execution='local_python',ocr='local_rapidocr_or_dx',training='separate_local_studio',
                     workflow=VERSION,display_version='v'+VERSION,default_workflow='hybrid',default_review_scope='focused',usage_reporting='per_turn',restartable=True,work_roles=['sources','layout','judge'],default_token_budget=session_store.default_budget('Codex'),token_budget_enabled=False,focused_limits={'notes':4,'pages':None,'splits':None},
-                    chart_download=True,chart_cache=True,inline_replay=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(analyzeByAI='vision_only',practice='local_first',hybrid='local_first',test='onnx_only'),weights_path=str(detector.default_path()),
+                    chart_download=True,chart_cache=True,inline_replay=True,test_chart_checks=True,test_argument_retry=True,local_export_wait=True,sync_binding=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(analyzeByAI='vision_only',practice='local_first',hybrid='local_first',test='onnx_only'),weights_path=str(detector.default_path()),
                     separate_api=False,calibration='conversation_final',weights_found=detector.default_path().is_file(),studio=str(server.HOME/'studio.py'),video_search=bool(server.music_source.downloader()),tools=[t['name'] for t in server.tools],
                     binaries={k:bool(shutil.which(k)) for k in ('ffmpeg','ffprobe','node')}),None
     if name=='notescope_library':return practice_db.stats(),None
@@ -32,8 +32,13 @@ def execute(name,x):
             return test_prep.prepare(server,data,x)
         return data,None
     if name in ('notescope_test','notescope_practice','notescope_analyze_by_ai'):
-        invalid=set(x)-set(next(t for t in server.tools if t['name']==name)['inputSchema']['properties'])
-        if invalid:raise ValueError('模式参数不兼容 '+','.join(sorted(invalid)))
+        schema=next(t for t in server.tools if t['name']==name)['inputSchema']
+        invalid=set(x)-set(schema['properties'])
+        if name=='notescope_test':
+            import test_prep
+            x=test_prep.bind_sync(x)
+            server.check_test_arguments(x,invalid,{'video','chart','scene'}-set(x))
+        elif invalid:raise ValueError('模式参数不兼容 '+','.join(sorted(invalid)))
     if name=='notescope_verify':return calibrate.verify(model.get(x['review_id']),x)
     if name=='notescope_vision':return model.check(x)
     if name=='notescope_model_read':return model.read(x)
@@ -86,7 +91,7 @@ def main():
         tool('library','统计本机训练库的可用样本、来源数量、缺少的类别及人工标注。不会开始训练。',[]),
         tool('analyze_by_ai','视觉分析。vision 和 chart 校时后启动。默认先 reconcile 核分、二分首处差异，再 verify 局部。无需权重，不入库。',list(spec['required']),**spec['properties']),
         tool('practice','训练采集。清晰等级字必须给类别、帧及紧框。finish 最多补一页 verify，随后自动入库和导出 MP4。用 status 查 job。',list(spec['required']),output_dir=s('样片输出绝对目录，默认任务目录下 exports'),**spec['properties']),
-        tool('test','/ns test 独立测试。校时后仅运行专用 ONNX，无 OCR、视觉补判或自动入库。失败立即停止。成功传 review_id 给 render。',['video','chart','scene'],**common,judge_model=weights)])
+        tool('test','/ns test 独立测试。确认校时图后只需传 test_args 里的 video 和 sync_id，另合入 audio_args、任务和计量编号。不要重写时间轴或传 test_id。仅 NS_TEST_ARGUMENTS 表示尚未启动，可更正参数后原轮提交。仅 ONNX，无 OCR、补判或入库。推理失败即停。成功按 render_args 预览再导出。',['video'],**common,judge_model=weights,sync_id=s('本轮确认过的校时编号，自动还原谱面、取景、镜像和时间轴。不使用编号时需手动传 chart、scene 和准确校时。'))])
     start['inputSchema']['properties'].update(pipeline=field('string','auto 自动选用已部署的 ONNX，vision 禁用机器，compare 强制对照',enum=['auto','vision','compare']),
         judge_model=s('可信本地专用 YOLO ONNX 绝对路径，可选'),training=field('boolean','采集已核实的清晰文字框，不改变复核范围。'))
     verdict=field('object',required=['noteId','grade'],additionalProperties=False,properties=dict(
@@ -97,6 +102,10 @@ def main():
         review_id=s('本次复核编号'),code=s('图片 VERIFY 数字'),decisions=field('array',items=verdict,maxItems=8)))
     workflow.register(server)
     schemas={t['name']:t['inputSchema']['properties'] for t in server.tools}
+    for target in ('notescope_test','notescope_render'):
+        for key in ('chart_type','note_total'):
+            schemas[target][key]=schemas['notescope_chart'][key].copy()
+    schemas['notescope_render']['sync_id']=s('通常无需传入。仅接受与判定相同的校时编号。')
     for field_name in ('max_combo','combo','rank'):
         schemas['notescope_reconcile'][field_name]=schemas['notescope_render'][field_name]
     run_usage.register(server,'Codex')

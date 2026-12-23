@@ -52,6 +52,73 @@ class Preparation(unittest.TestCase):
             self.assertEqual((len(project['notes']),w),(4,0))
             with self.assertRaisesRegex(ValueError,'NS_CHART_LEVEL'):core.project(self.meta,str(chart),level=4)
 
+    def test_status_waits_only_for_live_test_and_returns_progress(self):
+        from unittest.mock import Mock
+        import subprocess,model_review
+        job='job-local'
+        m=Mock()
+        m.poll.return_value=None
+        m.wait.side_effect=subprocess.TimeoutExpired('renderer',.01)
+        (self.root/'log.txt').write_text('{"stage":"render","percent":41}\n','utf8')
+        record=(m,self.root,False,None,'review-local',None)
+        with patch.dict(server.jobs,{job:record}),patch.dict(model_review.sessions,{'review-local':dict(mode_name='test')}):
+            out,_=server.handle('notescope_status',dict(job=job))
+            m.wait.assert_called_once_with(timeout=120 if server.HOST=='DSH' else 20)
+            self.assertEqual((out['job'],out['next_action'],out['percent'],out['state']),(job,'notescope_status',41,'running'))
+            m.wait.reset_mock()
+            server.handle('notescope_status',dict(job=job,wait_seconds=0))
+            model_review.sessions['review-local']['mode_name']='practice'
+            server.handle('notescope_status',dict(job=job))
+            m.wait.assert_not_called()
+            model_review.sessions['review-local']['mode_name']='test'
+            for value in (-1,121,'10',True,1.5):
+                with self.assertRaises(ValueError):server.handle('notescope_status',dict(job=job,wait_seconds=value))
+            m.poll.return_value=75
+            paused,_=server.handle('notescope_status',dict(job=job))
+            self.assertEqual(paused['state'],'paused')
+            m.wait.assert_not_called()
+
+    def test_verified_audio_echo(self):
+        import time,music_source
+        token=uuid.uuid4().hex
+        self.addCleanup(music_source.verified.pop,token,None)
+        plan=dict(reference=str(self.file),offset=17.0605,rate=1.,ref_from=0.,ref_to=149.056)
+        music_source.verified[token]=dict(at=time.monotonic(),signature=music_source.sig(self.meta),mix=plan)
+        args=dict(reference_id=token,require_music=True,audio_offset=17.0605)
+        for prior in (None,dict(soundtrack=plan,params={},ref_id=token)):
+            self.assertEqual(server.resolve_audio(self.meta,args,prior),plan)
+            self.assertEqual(server.resolve_audio(self.meta,dict(args,ref_from=0,ref_to=149.056),prior),plan)
+            for other in [dict(audio_offset=18.669),dict(ref_from=.1),dict(ref_from=False),
+                          dict(audio_offset='17.0605'),dict(audio_anchors=[[1,2]])]:
+                with self.assertRaises(ValueError):
+                    server.resolve_audio(self.meta,dict(args,**other),prior)
+        self.assertEqual(plan['offset'],17.0605)
+
+    def test_test_parameter_recovery(self):
+        test=next(t for t in server.tools if t['name']=='notescope_test')
+        render=next(t for t in server.tools if t['name']=='notescope_render')
+        for t in (test,render):
+            props=t['inputSchema']['properties']
+            self.assertEqual(props['chart_type']['enum'],['dx','standard'])
+            self.assertEqual(props['note_total']['minimum'],1)
+        args=dict(self.opts,offset=1,chart_type='dx',note_total=3)
+        with patch.object(server,'probe',return_value=self.meta),patch.object(neural,'run') as run:
+            for invalid in [dict(extra=True),dict(test_id='wrong'),dict(note_total=True),
+                            dict(note_total=0),dict(chart_type='invalid'),dict(scene='unknown'),
+                            dict(anchors=[[18.669,18.669]]),dict(anchors=[[0,1],[1,1]]),
+                            dict(anchors=[[0,1],[2,3,4]]),dict(anchors=None)]:
+                result=server.rpc(dict(method='tools/call',params=dict(name='notescope_test',arguments={**args,**invalid})))
+                self.assertTrue(result['isError'])
+                value=json.loads(result['content'][0]['text'])
+                self.assertEqual(value['code'],'NS_TEST_ARGUMENTS')
+                self.assertNotIn('review_id',value)
+            with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):
+                call('test',**dict(args,note_total=4))
+            with patch.object(server,'resolve_audio',return_value=dict(identity=dict(chart_type='standard'))):
+                with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):
+                    call('test',**args)
+            run.assert_not_called()
+
     def test_ready_chart(self):
         layout=dict(scene='handcam',ring=[.1,.2,.8,.4],capture=None)
         with (patch.object(neural,'ready',return_value={'ready':True}),
@@ -197,12 +264,65 @@ class Preparation(unittest.TestCase):
             r,pic=call('chart',**self.lookup,test_id=token,scene='handcam')
             self.assertEqual((r['chart'],r['level'],r['total'],r['offset']),(audio['chart'],5,3,1.))
             self.assertEqual(r['chart_source']['cache'],'hit')
+            request=r['test_args']
+            self.assertEqual(set(request),{'video','sync_id'})
+            self.assertNotEqual(request['sync_id'],token)
+            args=prep.bind_sync(request)
+            replay,_=call('chart',video=str(self.file),test_id=token,replay='sync')
+            self.assertEqual(replay['test_args'],request)
+            self.assertEqual((args['chart'],args['level'],args['chart_type'],args['note_total'],args['offset']),
+                             (r['chart'],5,'dx',3,1.))
+            self.assertNotIn('test_id',args)
+            with patch.object(server,'probe',return_value=self.meta):
+                with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):
+                    call('test',**dict({k:v for k,v in args.items() if k!='sync_id'},chart_type='standard'))
+                with self.assertRaisesRegex(ValueError,'NS_TEST_EXPIRED'):
+                    call('test',**dict(request,video=str(self.csv)))
+                with self.assertRaisesRegex(ValueError,'NS_TEST_ARGUMENTS'):
+                    call('test',**dict(request,anchors=[[18.669,18.669]]))
+                with self.assertRaisesRegex(ValueError,'NS_TEST_ARGUMENTS'):
+                    call('test',**dict(request,offset=18.669))
+                import model_review
+                with patch.object(model_review,'start',side_effect=RuntimeError('entered ONNX')) as start:
+                    with self.assertRaisesRegex(RuntimeError,'entered ONNX'):
+                        call('test',**request)
+                    start.assert_called_once()
+                    self.assertEqual(start.call_args.args[2]['offset'],1.)
+                    with self.assertRaisesRegex(ValueError,'NS_TEST_EXPIRED'):
+                        call('test',**request)
+                    start.assert_called_once()
             self.assertEqual(pic['type'],'image')
             get.assert_not_called()
             # Original-audio mode can acquire the chart and align in one call.
             b,_=call('chart',**dict(self.lookup,chart_type='standard'),test_id=token,scene='handcam')
             self.assertEqual(b['chart_source']['cache'],'downloaded')
             self.assertNotEqual(b['chart'],r['chart'])
+            with self.assertRaisesRegex(ValueError,'NS_TEST_EXPIRED'):
+                prep.bind_sync(request)
+            Path(b['chart']).write_text('edited','utf8')
+            with self.assertRaisesRegex(ValueError,'NS_TEST_EXPIRED'):
+                prep.bind_sync(b['test_args'])
+
+    def test_calibrated_multi_anchor_replay(self):
+        layout=dict(scene='handcam',ring=[0,0,1,1])
+        points=[[0.,1.],[3.,4.01],[6.,7.03]]
+        with (patch.object(neural,'ready',return_value={'ready':True}),
+              patch.object(server,'probe',return_value=self.meta),
+              patch.object(core,'probe',return_value=self.meta),
+              patch.object(sight,'describe',return_value={'code':'OK','layout':'handcam'}),
+              patch.object(sight,'layout',return_value=layout),
+              patch.object(server,'sheet',return_value=Image.new('RGB',(90,90)))):
+            token=call('ready',video=str(self.file))[0]['test_id']
+            reply,_=call('chart',**self.opts,test_id=token,anchors=points,mirror='left-right')
+            linked=prep.bind_sync(reply['test_args'])
+            self.assertEqual(linked['anchors'],points)
+            self.assertEqual(linked['mirror'],'left-right')
+            self.assertNotIn('offset',linked)
+            linked['anchors'][0][1]=99
+            self.assertEqual(prep.bind_sync(reply['test_args'])['anchors'][0][1],1.)
+            prep.tickets[token]['at']-=prep.TTL+1
+            with self.assertRaisesRegex(ValueError,'NS_TEST_EXPIRED'):
+                prep.bind_sync(reply['test_args'])
 
     def test_audio_timing(self):
         rng=np.random.default_rng(535)

@@ -264,15 +264,23 @@ def verify(x):
             token=uuid.uuid4().hex
             verified[token]=dict(at=time.monotonic(),tmp=tmp,signature=item['signature'],mix=m)
             return dict(matched=True,reference_id=token,mix=am.public(m),rejected=rejected,
-                note='reference_window 是参考文件内区间。只有确认参考首音秒后，才能换算谱面偏移。')
+                audio_args=dict(reference_id=token,require_music=True),
+                note='判定、预览、正式导出只需合入 audio_args。mix.offset 是音轨零点，已随编号绑定，请勿另传 audio_offset、audio_anchors 或 ref_from/ref_to。谱面首音仍沿用 test_args。')
         except Exception as exc:
             tmp.cleanup()
             rejected.append(dict(id=k,reason=str(exc)[:100] if type(exc)==ValueError and '手动' not in str(exc) else '候选不可用或仅局部相似'))
     return dict(matched=False,reason='NS_AUDIO_UNCERTAIN',rejected=rejected)
+def same_timing(mix, args):
+    # Only accept exact numeric echoes of the verified plan. Never replace its values.
+    if 'audio_anchors' in args:return False
+    return all(k not in args or type(args[k]) in (float,int) and args[k]==mix.get(field)
+               for k,field in (('audio_offset','offset'),('ref_from','ref_from'),('ref_to','ref_to')))
+
 def resolve(meta,args):
     clean();entry=verified.get(args.get('reference_id'))
     if not entry or entry['signature']!=sig(meta):raise ValueError('编号过期或不属于这段手元')
-    if any(k in args for k in ('reference','audio_offset','audio_anchors','ref_from','ref_to')):raise ValueError('请勿覆盖已核验的音频参数')
+    if 'reference' in args or not same_timing(entry['mix'],args):
+        raise ValueError('请勿覆盖已核验的音频参数，使用 reference_id 时只需沿用同一音源编号。')
     entry['at']=time.monotonic()
     m=entry['mix'].copy()
     for k in ('music_db','hand_db'):

@@ -293,6 +293,9 @@ try {
   assert.equal(read(actual.id).total_tokens,680)
   assert.ok(mask.deny.includes('read_image')&&mask.deny.includes('pwsh'))
   assert.ok(!mask.deny.includes('mcp__notescope__notescope_chart'))
+  for(const k of ['cordis_inspect','list_mcp_resources','list_mcp_resource_templates','glob'])assert.ok(mask.deny.includes(k))
+  assert.ok(!mask.deny.includes('present'))
+  assert.match(admitted.messages[0].content.at(-1).text,/present_args.*直接答复/)
   assert.match((await tool('read_image')).reason,/replay=overview/)
   assert.match(admitted.messages[0].content.at(-1).text,/省略 chart.*缓存/)
   assert.equal(read(actual.id).mode,'test')
@@ -365,6 +368,26 @@ try {
   assert.equal(read(aggregate.id).input_tokens,null)
   assert.equal(read(aggregate.id).output_tokens,null)
   local('turn/end',{turn:9,reason:{kind:'aborted'}},9440)
+  // A rejected parameter list does not consume an inference. Real failures remain terminal.
+  local('turn/start',{turn:91},9450)
+  const repair={...user('/ns test "D:/records/song.mp4"'),id:'0b7bf129-b6c5-40d2-b255-e6e81068ea91'}
+  local('user/message',(await enter(desktop,91,1,[repair])).messages[0])
+  const submit={...ready,id:'first',name:'mcp__notescope__notescope_test'}
+  assistant(91,1,20,[submit])
+  assert.equal((await tool(submit.name)).kind,'allow')
+  assert.equal((await tool(submit.name)).kind,'deny')
+  const testError=(id,code)=>local('tool/result',{turn:91,message:{toolCallId:id,isError:true,
+    content:[{type:'text',text:'Error: '+JSON.stringify({code,message:'untrusted text'})}]}},9460)
+  testError('first','NS_TEST_ARGUMENTS')
+  assert.equal(read(repair.id).stage,'prepare')
+  assert.equal((await tool('notescope_render')).kind,'deny')
+  assistant(91,2,20,[{...submit,id:'corrected'}])
+  assert.equal((await tool(submit.name)).kind,'allow')
+  testError('corrected','NS_INFERENCE_FAILED')
+  assert.equal(read(repair.id).stage,'failed')
+  assert.equal((await tool(submit.name)).kind,'deny')
+  assert.equal((await tool('notescope_render')).kind,'deny')
+  local('turn/end',{turn:91,reason:{kind:'completed'}},9480)
   // Completed inference releases only the export path, with no second test.
   local('turn/start',{turn:10},9500)
   const clean={...user('@D:/records/song.mp4 /ns test'),id:'8079455a-d85d-4c94-af3a-34834cf30e87'}
@@ -378,7 +401,28 @@ try {
   assert.equal(read(clean.id).stage,'inference')
   local('tool/result',{turn:10,message:{toolCallId:'go',content:[{type:'text',text:JSON.stringify({state:'done',review_id:'b'.repeat(32)})}]}},9550)
   assert.equal(read(clean.id).stage,'result')
-  for(let i=3;i<11;i++)assistant(10,i,12)
+  const viewer={video:'out/song-review.mp4',html:'out/song-review.html',zip:'out/song-review.zip',summary:'out/song-review.png'}
+  const files=Object.values(viewer)
+  const present=(...paths)=>tool('present',desktop,{files:paths.map(path=>({path,description:'local'}))})
+  assert.equal((await present(...files)).kind,'deny')
+  function finishViewer(step,ref){
+    const id='report-'+step
+    assistant(10,step,12,[{...ready,id,name:'mcp__notescope__notescope_status'}])
+    const data={state:'done',task_id:clean.id,job:'batch',model_review:{mode:'test',review_id:ref},
+      files:[...files,'out/inference.json'],viewer:{...viewer,source:'input.mp4'}}
+    local('tool/result',{turn:10,message:{toolCallId:id,content:[{type:'text',text:JSON.stringify(data)}]}},9551)
+  }
+  finishViewer(3,'c'.repeat(32))
+  assert.equal((await present(...files)).kind,'deny')
+  finishViewer(4,'b'.repeat(32))
+  assert.equal((await present(...files)).kind,'allow')
+  assert.equal((await present(viewer.zip)).kind,'allow')
+  for(const forbidden of ['input.mp4','out/inference.json','out/preview.png','other/song-review.mp4'])
+    assert.equal((await present(viewer.video,forbidden)).kind,'deny')
+  assert.equal((await present()).kind,'deny')
+  assistant(10,5,12,[{type:'tool-call',name:'present',arguments:{files:[]},id:'local-cards'}])
+  assert.equal(read(clean.id).stages.present.calls,1)
+  for(let i=6;i<11;i++)assistant(10,i,12)
   assert.equal((await enter(desktop,10,11)).kind,'enter')
   assert.equal((await tool('notescope_render')).kind,'allow')
   assert.equal((await tool('notescope_status')).kind,'allow')

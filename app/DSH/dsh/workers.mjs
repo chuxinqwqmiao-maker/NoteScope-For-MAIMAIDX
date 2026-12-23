@@ -144,6 +144,12 @@ export function registerWorkers(ctx,tracker,children,timeout=90000) {
           'notescope_music_verify','notescope_info','notescope_status','notescope_render','notescope_task']
         if(r.stage==='failed' && !['notescope_info','notescope_task','notescope_status'].includes(key))
           return {kind:'deny',reason:'本轮测试无法继续。请直接告知用户失败原因和所缺资料，禁止重试或另行分析。'}
+        if(key==='present'){
+          const files=exec.arguments?.files
+          if(!r.preparing && r.viewerPaths?.size && Array.isArray(files) && files.length &&
+             files.every(item=>r.viewerPaths.has(item?.path)))return next()
+          return {kind:'deny',reason:'只能展示本轮正式导出完成后 viewer 中列出的观看文件。请勿展示原片、预览或工程。'}
+        }
         if(!r.preparing && !['notescope_render','notescope_status','notescope_info','notescope_task'].includes(key))
           return {kind:'deny',reason:'本机推理已完成。仅可用原编号导出或报告现有结果。'}
         if(r.preparing && key==='notescope_render')

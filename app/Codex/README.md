@@ -1,17 +1,17 @@
-# NoteScope v1.0.1 · Codex Windows 版
+# NoteScope v1.0.0 · Codex Windows 版
 
 ## 使用范围与隐私
 
-将手元交给能读图的宿主会话，由它核对曲目、谱种和难度。本地脚本负责自动获取并缓存公开谱面、核实音源、校时、推理、混音和导出。帮助信息与安装校验均应显示 v1.0.1。
+在支持看图的新对话里附上手元，AI 会帮你认歌，确认是 DX 谱还是标准谱，再核对难度。本地脚本负责自动获取并缓存公开谱面、核实音源、校时、推理、混音和导出。帮助和安装检查中应显示 v1.0.0。
 
-- 单端安装器和纯源码包不附模型。没有模型时可使用会话视觉分析。独立测试可使用同版完整开放包中的判定权重，或自己准备可信权重。真实训练库、原片与第三方主题素材不随包分发。
-- 画面检查会把选取的图像交给当前宿主。网络检索可能暴露曲名、谱种和难度。提交前请确认有权处理素材，并遮挡私人信息。
+- 单端安装器和纯源码包不附模型。没有模型时可以请 AI 看图分析。独立测试可使用同版完整开放包中的判定权重，或自己准备可信权重。真实训练库、原片与第三方主题素材不随包分发。
+- 检查画面时，选出的截图会发给当前对话使用的 AI。网络检索可能暴露曲名、谱种和难度。提交前请确认有权处理素材，并遮挡私人信息。
 - 复核工程、表格、日志和训练库可能包含截图或本机路径。跨机测试只需程序与相应权重，无需复制原有训练库。首次采集可建立空库。
 - 公开反馈请用合成样例复现。更多安装步骤见[安装与使用](#安装与使用)。
 
 ## 获取同版公开权重
 
-要在本机运行独立判定，可另取 `NoteScope-v1.0.1-Open-Windows.zip`。在该包根目录执行 `python manage_models.py verify` 检查 16 个文件。安装依赖后，`python manage_models.py check` 用合成音画和两个客户端验证推理。需要时才执行 `python manage_models.py enable`，确认后复制到默认位置。目标目录已有其他权重时会保留原状。也可让 `NOTESCOPE_JUDGE_MODEL` 和 `NOTESCOPE_DX_MODEL` 分别指向包内 `models/judge.onnx` 与 `models/dx-simple.npz`。请保持同目录清单与辅助网络完整。
+要在本机运行独立判定，可另取 `NoteScope-v1.0.0-Open-Windows.zip`。在该包根目录执行 `python manage_models.py verify` 检查 16 个文件。安装依赖后，`python manage_models.py check` 用合成音画和两个客户端验证推理。需要时才执行 `python manage_models.py enable`，确认后复制到默认位置。目标目录已有其他权重时会保留原状。也可让 `NOTESCOPE_JUDGE_MODEL` 和 `NOTESCOPE_DX_MODEL` 分别指向包内 `models/judge.onnx` 与 `models/dx-simple.npz`。请保持同目录清单与辅助网络完整。
 
 完整开放包的根目录 README 有复盘和训练流程图、计分示例、14 个网络的历史训练规模、评测与限制。`training/README.md` 说明如何从数值权重重建网络，`data/README.md` 记录数据口径。完整开放包采用 GNU AGPL v3，应用自身的 MIT 与字体许可保留。真实图片与逐局标注保留在私有环境中。
 
@@ -74,7 +74,7 @@
 - 独立测试先用 `notescope_ready` 传 video，直接查看返回的内嵌样帧。重看时用同一 video 和 test_id 调用 `notescope_chart`，传 `replay=overview` 或 `replay=sync`。只返回本轮已有样帧或最近的校时图，不用 `read_image`，不另行截帧。
 - 给 `notescope_chart` 传 `video`、`title`、`chart_type`（dx 或 standard）和 `difficulty`（BASIC、ADVANCED、EXPERT、MASTER 或 Re:MASTER）。独立测试另传 `test_id`、`scene`。省略 `chart` 时插件自动核对落雪曲库和公开 Simai 目录，验证曲名、谱种、难度、五类音符数量和总数后保存。用返回的 `chart`、`level` 继续校时和分析。先调用 `notescope_music_search` 也可取得同一谱面。仅原声模式无需查音源。
 - 缓存位于 `~/.notescope/charts/online-v1`，可用 `NOTESCOPE_CHARTS` 更改父目录。七天内复用有效缓存，`refresh_chart=true` 主动刷新。断网时可使用通过完整性和物量检查的缓存。未收录或数据冲突时核对本机候选，可把 Simai 文件放在 `~/.notescope/charts` 或视频旁。用户指定本机文件时传 `chart` 和 `level`，跳过自动下载。
-- 默认只计量，不按准备轮数、检索、校时、复核页数或二分次数停止。仅通过指令末尾的 `budget:N` 设置本轮 token 软上限。本地音频及按键变化只生成首音候选。核查首中尾校时图后，向 `notescope_test` 明确传已确认的 offset 或完整的 `timing_hint.anchors`。有锚点时优先传锚点，有 `timing_hint.mirror` 时原样传 mirror。无法确认时停止。工具报告 local_elapsed_seconds 及待核总数，编号最多展示 16 个，导出工程保留完整明细。
+- 默认只计量，不按准备轮数、检索、校时、复核页数或二分次数停止。仅通过指令末尾的 `budget:N` 设置本轮 token 软上限。本地音频及按键变化只生成首音候选。确认开头、中间和结尾的画面都能对上后，把 `test_args` 中的原片路径和校时编号交给 `notescope_test`。需要补音时一起带上已核验的 `audio_args`，以及本轮任务和用量编号。电脑已保存谱面、镜像和时间轴，不用重填偏移或锚点。预览和正式导出都沿用 `render_args`。无法确认时停止。工具报告 local_elapsed_seconds 及待核总数，编号最多展示 16 个，导出工程保留完整明细。
 - Simai 读取器使用显式 CommonJS 扩展名，在 Node.js 已安装时检查最终目录的实际读谱结果。
 
 ## 判定与复核规则
@@ -90,37 +90,37 @@
 
 ## 安装与使用
 
-双击单文件安装器，或解压 ZIP 后双击 Install.cmd。安装需要 Codex CLI。安装器管理 notescope-local 本地来源，不修改 DSH。请保留解压目录，重新打开 Codex 并新建会话。用 `python setup_codex.py check` 检查已安装版本。
+双击单文件安装器，或解压 ZIP 后双击 Install.cmd。安装需要 Codex CLI。安装器管理 notescope-local 本地来源，不修改 DSH。请保留解压目录，重新打开 Codex 并新建对话。用 `python setup_codex.py check` 检查已安装版本。
 
-Codex 通过插件技能 ns 和本机工具选择分析模式。可在会话中附上视频并使用下列说法。若输入框会拦截自定义斜杠命令，请直接使用自然语言。此处没有为 Codex 注册原生斜杠命令。
+Codex 通过插件技能 ns 和本机工具选择分析模式。可在对话中附上视频并使用下列说法。若输入框会拦截自定义斜杠命令，请直接使用自然语言。此处没有为 Codex 注册原生斜杠命令。
 
     用 NoteScope 的 analyzeByAI 直接分析这段手元，加入并对齐谱面确认音源。
     用 NoteScope 训练采集这段手元，复核后标框入库。
     用 NoteScope 独立测试这段手元，只用 ONNX 判定并导出。
 
-训练采集使用 Codex 当前会话的视觉模型。如需 DeepSeek 标注，请在 DSH 选择能读图的 DeepSeek。
+训练采集使用 Codex 当前对话里能看图的 AI。如需 DeepSeek 标注，请在 DSH 选择能读图的 DeepSeek。
 
 需要 Python 3.10+、Pillow、NumPy、带 libx264 的 FFmpeg 和 ffprobe。读取 Simai 谱面需要 Node.js，平台检索可选 yt-dlp。
 
 ## 任务与用量
 
-每轮只启动一次，记下任务 UUID。查谱与布局初查可并行，本机同步扫描八键、灯光和达成率。主会话核验来源后依次校时、预编辑，合并扫描结果。判定任务每次只接收一张局部图，主会话独占提交与重算。若无独立上下文或无法派发，按同一顺序在主会话处理。--solo 可关闭分工。
+每轮只启动一次，记下任务 UUID。查谱与布局初查可并行，本机同步扫描八键、灯光和达成率。主对话核验来源后依次校时、预编辑，合并扫描结果。判定任务每次只接收一张局部图，主对话独占提交与重算。若无独立上下文或无法派发，按同一顺序在主对话处理。--solo 可关闭分工。
 
-默认只统计 token，不设本轮上限。仅在指令末尾单独写 `budget:N` 时启用本轮软上限，例如 `/ns test budget:250000`。N 为 1000 至 100000000 的十进制整数，可用中文冒号。每条命令最多指定一次。原来的 `--budget` 写法会提示改用新格式。恢复时如需限额，请在新指令末尾重新指定。用量来自宿主已报告的统计，包含缓存读取，单次调用可能超出限额。手动停止、逐页复核限制和证据要求保持有效。
+默认只统计 token，不设本轮上限。仅在指令末尾单独写 `budget:N` 时启用本轮软上限，例如 `/ns test budget:250000`。N 为 1000 至 100000000 的十进制整数，可用中文冒号。每条命令最多指定一次。原来的 `--budget` 写法会提示改用新格式。恢复时如需限额，请在新指令末尾重新指定。用量以当前对话显示的统计为准，包含缓存读取，单次调用可能超出限额。手动停止、逐页复核限制和证据要求保持有效。
 
 局部复核每页最多 4 颗。分数不可读时只复核有独立线索的候选。没有证据时报告人工复查。切勿把未审音符视为准确命中。
 
 本地断点保留原片路径及签名、版式与校时参数、扫描分块、已审编号、局部证据和恢复混音所需的临时授权音轨。保持原片、谱面、用户音源和人工修订文件不变。扫描每 90 帧写一块，正常暂停时保存尾块。导出中断后可沿用判定重新编码。完成的工程通过人工修订接口复核。断点与训练库、权重各自独立。
 
-Codex 使用 notescope_task 的 list、status、stop、resume。恢复前重新验证读图能力并传原 task_id。Codex 由 ns 技能把指令末尾的 `budget:N` 转为启动参数 `token_budget=N`。例如 `/ns resume <任务 UUID> budget:250000`。仅当宿主和用户允许独立智能体时派发。断点默认位于 ~/.codex/notescope/tasks/。
+Codex 使用 notescope_task 的 list、status、stop、resume。恢复前重新验证读图能力并传原 task_id。Codex 由 ns 技能把指令末尾的 `budget:N` 转为启动参数 `token_budget=N`。例如 `/ns resume <任务 UUID> budget:250000`。只有客户端支持且你同意时，才会让其他 AI 分头处理。断点默认位于 ~/.codex/notescope/tasks/。
 
 ## 并行复盘与核分
 
-默认使用 `/ns 视频`。识别曲目、难度和时间范围后，本地以 30 帧每秒扫描八键、灯与顶屏。会话同时查找并核实谱面和可用音源，校正画面、音频与 Note 时间，再预览版式。合并后先核实达成率，二分定位最早分差，再把局部判定图送给视觉模型。隐藏等级时可加 `--fast-late`。需要混入谱面确认音源时加 `--music`。
+默认使用 `/ns 视频`。识别曲目、难度和时间范围后，本地以 30 帧每秒扫描八键、灯与顶屏。AI 同时查找并核实谱面和可用音源，校正画面、音频与 Note 时间，再预览版式。合并后先核实达成率，二分定位最早分差，再把局部判定图送给视觉模型。隐藏等级时可加 `--fast-late`。需要混入谱面确认音源时加 `--music`。
 
 `notescope_scan` 的按键与灯位按 1 至 8 键依次传归一化 x、y。双画面的判定点来自内录，灯位来自实体机台。分数只取顶屏或画面中心的减分百分数，排除连击数。四角顺序为左上、右上、左下、右下。本地数字网络需要校准为三位整数和四位小数。区域为矩形或没有数字权重时可选用 RapidOCR。无本地模型时仍能查看候选、关键帧和原片。
 
-默认 `review_scope=focused`。分析整曲所用的 `scope=full` 指时间范围。训练采集、AI 直接分析和重新复核都按需查看局部。只有明确要求逐颗复核时才在 DSH 加 `--full-review`，或传 `review_scope=full`，此时会产生更多图片和会话开销。旧会话仍会携带原有历史，升级后请重启客户端并新建对话。用 `notescope_info` 确认版本为 `1.0.1`。
+默认 `review_scope=focused`。分析整曲所用的 `scope=full` 指时间范围。训练采集、AI 直接分析和重新复核都按需查看局部。只有明确要求逐颗复核时才在 DSH 加 `--full-review`，或传 `review_scope=full`，此时会产生更多图片和对话用量。旧对话仍会携带原有历史，升级后请重启客户端并新建对话。用 `notescope_info` 确认版本为 `1.0.0`。
 
 1. 进入 `score_review` 后，缺读数才用 `notescope_reconcile` 的 `action=check` 检查首尾达成率。传入实际百分数 `actual`、来源 `score_source` 和是否整曲 `whole_chart`。整曲基线由谱面决定，片段另需同段起点 `baseline`。
 2. 传 `action=next`，优先定位最早分差。若返回 `need_checkpoint`，再用 `next` 补一个 `checkpoint`，其中 `t` 是视频秒数，`score` 是实读百分数。保留之前的检查点。只有完整替换时才传有序的 `checkpoints`。
@@ -130,15 +130,15 @@ Codex 使用 notescope_task 的 list、status、stop、resume。恢复前重新�
 
 按返回的 `next_action` 行动。每批最多 4 颗，优先处理最早的未核分差。暂停时报告剩余差异与未审数量。需要续查时由用户发起新的 /ns resume UUID。
 
-核对结束调用 `action=finish`。总分在区间内仍可能有局部差异。报告见 `score-review.json`，有读数时另存 `score-trace.json`。有疑点仍可出片，提示用户亲自审核。用户在 `audit.html` 修改并导出 `decisions.json` 后，向会话提供原片、原工程目录和修订文件，使用 `/ns resume` 回到复核步骤，重新核分并另存。还可指定编号复查独立测试结果。原始测试结果保持不变。
+核对结束调用 `action=finish`。总分在区间内仍可能有局部差异。报告见 `score-review.json`，有读数时另存 `score-trace.json`。有疑点仍可出片，提示用户亲自审核。用户在 `audit.html` 修改并导出 `decisions.json` 后，在对话里附上原片、原工程目录和修订文件，使用 `/ns resume` 回到复核步骤，重新核分并另存。还可指定编号复查独立测试结果。原始测试结果保持不变。
 
 ## 调用用量与耗时
 
-`usage-stages.csv` 按环节列出工具耗时、后台渲染耗时、宿主输入、缓存、输出、推理和合计 token。缓存已含在输入，推理已含在输出。脚本、ONNX 与编码本身消耗 0 个大模型 token。相邻对话的费用归入宿主栏，缺失项留空。Codex 按工具调用前的累计读数差额记录，初值与断档单列。DSH 按模型消息统计，跨多项的同一消息单列为混合调用。
+`usage-stages.csv` 按环节列出工具耗时、后台渲染耗时、AI 收到的输入、缓存命中、回复、推理和合计 token。缓存已含在输入，推理已含在输出。脚本、ONNX 与编码本身消耗 0 个大模型 token。同一轮里其他对话的用量单独列出，缺失项留空。Codex 按工具调用前的累计读数差额记录，初值与断档单列。DSH 按模型消息统计，跨多项的同一消息单列为混合调用。
 
 正式导出后查看工程内的 `usage.json` 或 `notescope_status` 的 `usage`。仅复核时，`notescope_reconcile` 的 `finish` 返回用量快照。输入 token 已包含缓存读取和写入，输出已包含推理。总量是输入与输出之和。工具只能统计到返回时，尚未生成的最终答复不在快照内。取不到的计数显示为不可用，缺失部分轮次会有提示。
 
-Codex 在本机按当前线程与当前轮次读取宿主累计用量。若 MCP 未继承 `CODEX_THREAD_ID`，可在首次 `vision` 或独立测试的 `ready`、`test` 传入当前线程的 `thread_id`。用量含同一轮中其他工具交互，耗时从本次插件入口计至工具返回。
+Codex 在本机按当前线程与当前轮次读取当前对话的累计用量。若 MCP 未继承 `CODEX_THREAD_ID`，可在首次 `vision` 或独立测试的 `ready`、`test` 传入当前线程的 `thread_id`。用量含同一轮中其他工具交互，耗时从本次插件入口计至工具返回。
 
 ## MISS 和常驻结算
 
@@ -158,9 +158,9 @@ DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，�
 
 | 用法 | 判定来源 | 结果 |
 |---|---|---|
-| `/ns analyzeByAI 视频` | 当前会话的视觉模型，无需专用权重 | 复盘、校验台和成片，不写训练库 |
-| `/ns practice 视频` | 本地扫描与会话局部复核，仅标清晰文字框 | 训练库、校验台、复盘和成片 |
-| `/ns 视频` | 后台本地扫描与会话视觉复核 | 分段核分、复盘、校验台和成片 |
+| `/ns analyzeByAI 视频` | 当前对话里能看图的 AI，无需专用权重 | 复盘、校验台和成片，不写训练库 |
+| `/ns practice 视频` | 电脑扫描全曲，AI 复核疑点，仅标清晰文字框 | 训练库、校验台、复盘和成片 |
+| `/ns 视频` | 后台本地扫描与AI 看图复核 | 分段核分、复盘、校验台和成片 |
 | `/ns test 视频` | 本机专用 ONNX 权重 | 逐颗判定、待核原因、复盘和成片。不会写入训练库 |
 
 各模式都需要可读的本地视频、正确的谱面和片段校时。附件不可读时，改用本地完整路径。可用 Simai、CSV 或同一原片的 NoteScope 工程。手元布局、曲目、谱种和偏移需要先核实。片段可以有负偏移。不能只用音频猜难度，也不能用结算、连击变化或手势反推判定。不能定位时应停止。保留圆屏特写、四色掉分、混音、视频预览及正式导出。
@@ -185,7 +185,7 @@ DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，�
 | 黄色星簇 | 绝赞黄星与本颗新快慢同时出现记 PERFECT。单独黄星无法细分 |
 | 只有滑星、飞入的圆环、灯光或上次残留 | 不据此扣分。无法确认的记录标为待核 |
 
-复核时给出等级及代表帧号。页面的 `effect_candidates` 仅用于提示检查。程序筛查外圈 TAP、BREAK 和按键 HOLD 的旋转画面，优先使用同色多帧和会话视觉确认。遇到同键近邻 `nearby`，仅在确认新星簇时填 `fresh=true`。遮挡、颜色冲突和无法排除残留时保留待核。滑条尾部、触摸区和其他特效皮肤未做颜色校准。
+复核时给出等级及代表帧号。页面的 `effect_candidates` 仅用于提示检查。程序筛查外圈 TAP、BREAK 和按键 HOLD 的旋转画面，优先使用同色多帧和AI 看图确认。遇到同键近邻 `nearby`，仅在确认新星簇时填 `fresh=true`。遮挡、颜色冲突和无法排除残留时保留待核。滑条尾部、触摸区和其他特效皮肤未做颜色校准。
 
 校验台、工程和 CSV 保留证据，选用原帧样式时可在视频中查看等级和快慢。特效、FAST 和 LATE 不作等级字样本。独立测试只运行 ONNX，旧文字权重无法可靠判断仅显示快慢的画面。
 
@@ -203,10 +203,10 @@ DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，�
 
 ## 训练采集
 
-1. 选择支持读取工具图片的模型。通过 `notescope_vision` 图片自检后，由当前会话确认布局、谱面和校时。若报 `NS_VISION_REQUIRED`，请换支持图片的会话重试。插件不会切换提供方或索要额外 API 密钥。当前会话的图片可能发送给所选模型提供方。
+1. 选择支持读取工具图片的模型。通过 `notescope_vision` 图片自检后，由当前对话里的 AI 确认布局、谱面和校时。若报 `NS_VISION_REQUIRED`，请选择能看图的 AI 重试。插件不会切换提供方或索要额外 API 密钥。当前对话的图片可能发送给所选模型提供方。
 2. `notescope_practice` 默认先核分，只为局部复核页上的有效样本标框。只标清晰完整的单个判定字，框坐标以一张 180×140 的小图为准。训练需要普通 PERFECT 和 CRITICAL_PERFECT。NORMAL 表示无掉分但没有具体字类。遮挡和不确定记 UNCERTAIN。无有效框的项目跳过入库。
 3. 用 `action=finish` 结束核分。聚焦模式没有可用文字框时至多返回一页 `verify` 补采。按实际所见提交，无法标框可用 `text_issue` 说明未显示、裁切、遮挡或模糊。核分有疑点时需独立核实新字并填写 `fresh=true`。程序自动生成预览并导出视频，返回 job 后只用 `notescope_status` 查询。分别报告视频文件、核分和 `collection`。其中 added 是新增，updated 是更新，unchanged 是重复，protected 是人工决定保护，skipped 是跳过，withdrawn 是撤下。零新增要报告 reason 和 skip_reasons。视频导出失败时也需核实是否已入库。
-4. 请让会话调用 `notescope_library` 查看累计有效样本、视频数、人工标注和五类分布。两端默认共用 `%USERPROFILE%\.notescope\practice.sqlite3`，可用 `NOTESCOPE_LIBRARY` 指定其他数据库文件。库内保存裁剪图、判定、来源标识与修改历史，包含私人画面，请妥善保管。
+4. 请让 AI 调用 `notescope_library` 查看累计有效样本、视频数、人工标注和五类分布。两端默认共用 `%USERPROFILE%\.notescope\practice.sqlite3`，可用 `NOTESCOPE_LIBRARY` 指定其他数据库文件。库内保存裁剪图、判定、来源标识与修改历史，包含私人画面，请妥善保管。
 
 重复分析同一原片时按原片标识和 Note 编号去重。用同一文件和完整谱面调整 start、seconds，避免另存、转码或重新编号。转码后的文件可能被当成另一来源。请勿把同一局重编码成不同文件分配给训练、验证或测试。仅用人工抽查后可信的样本训练。
 
@@ -240,7 +240,13 @@ DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，�
 
 ## 独立测试
 
-先用 `notescope_ready` 验证模型类别和实际推理。给出已知可靠的布局、谱面和时间轴时无需读图口令。若需会话辅助查看样帧，仅用于认曲、取景或校时。判定由 `notescope_test` 在本机独立运行，优先使用可用的 CUDA，失败回退 CPU 并报告实际执行后端。不调用 OCR 或大模型补判。权重缺失、不兼容或推理失败会停止并报告 `NS_MODEL_UNAVAILABLE` 或 `NS_INFERENCE_FAILED`。
+**等成片时不用反复问 AI。** 视频由你的电脑生成。独立测试查进度时，插件会在本机等一会儿，完成或停止后立即返回。DSH 单次最多等 120 秒，Codex 默认最多等 20 秒。这个时间只影响多久更新一次进度，不会中断导出。查询等待和视频编码会同时发生，看报告时不用把两段时间相加。
+
+独立测试正式导出后，先看 `曲名-review` 文件夹。视频和网页同名，挪位置时一起移动。`曲名-review.zip` 只装这两个文件，方便发给朋友。安装了 Python 的 Playwright 和可用的 Chromium、Edge 或 Chrome 时，还会尝试在本机保存 `曲名-review.png`。没有自动出图时，打开网页点“保存总结图”即可，也可以先筛选判定再保存。
+
+如果查谱和对音已经成功，判定工具会接着核对谱种和总物量。只有 `NS_TEST_ARGUMENTS` 表示还没启动模型，可以在这一轮更正参数。若是谱面不匹配、模型报错或手动暂停，请按提示处理。
+
+先用 `notescope_ready` 验证模型类别和实际推理。给出已知可靠的布局、谱面和时间轴时无需读图口令。需要 AI 看几张画面时，仅用于认曲、取景或校时。判定由 `notescope_test` 在本机独立运行，优先使用可用的 CUDA，失败回退 CPU 并报告实际执行后端。不调用 OCR 或大模型补判。权重缺失、不兼容或推理失败会停止并报告 `NS_MODEL_UNAVAILABLE` 或 `NS_INFERENCE_FAILED`。
 
 - 主检测器要求单输入 float32 RGB [1,3,S,S]，固定边长 160 至 960，单输出 [1,9,N] 或 [1,N,9]，nms=False。必须带 names 类别元数据，顺序为 CRITICAL_PERFECT、PERFECT、GREAT、GOOD、MISS。五类模型不推测 FAST、LATE。
 - 在单检测器兼容模式下，每颗先检查三帧。判定后两帧均需达到 0.80 置信度且位置和类别一致。对符合条件的未决项，使用 ONNX 检查延迟 MISS，需要多帧一致且没有邻近冲突。无识别、冲突、多字、边界缺帧和疑似连打重复会进待核。连续帧组合还使用时序分支、特效和邻近冲突检查。绝赞落专指 BREAK 的 PERFECT 掉分，普通音符 PERFECT 不扣达成率。
@@ -249,7 +255,7 @@ DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，�
 
 ## 兼容和测试
 
-保留旧版 `notescope_model_start` 会话复盘入口。其 auto、vision、compare 及 training=true 选项不自动写入新库。本地 OCR 和旧版检测对照使用 requirements-c.txt 中的 RapidOCR。纯视觉模式和独立 ONNX 测试无需 RapidOCR。比较报告表示机器与会话复核的一致程度。
+保留旧版 `notescope_model_start` AI 复盘入口。其 auto、vision、compare 及 training=true 选项不自动写入新库。本地 OCR 和旧版检测对照使用 requirements-c.txt 中的 RapidOCR。纯视觉模式和独立 ONNX 测试无需 RapidOCR。对比报告显示本地模型与 AI 复核结果有多少一致。
 
 双画面以圆屏轮廓短长轴比判断，优先采用更圆的一侧作为内录。布局模糊时须核对手元和内录框。确认片段、音源与框体取景后再导出。
 

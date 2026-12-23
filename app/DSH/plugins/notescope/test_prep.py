@@ -236,6 +236,30 @@ def ticket(meta,x):
     return item
 
 
+def sync_record(x):
+    key=x.get('sync_id')
+    item=next((row for row in tickets.values() if row.get('sync_id')==key),None) if isinstance(key,str) and key else None
+    if not item or time.monotonic()-item['at']>=TTL or item.get('started'):
+        raise sight.Reject('NS_TEST_EXPIRED','校时编号不存在、已过期或已经提交，不能重复启动推理。')
+    params=item['calibrated']
+    if not x.get('video') or music_source.sig(x)!=item['source'] or music_source.sig({'video':params['chart']})!=item['chart_sig']:
+        raise sight.Reject('NS_TEST_EXPIRED','原片或谱面与本次校时不一致。')
+    return item
+
+
+def bind_sync(x):
+    """Preserve the checked time map exactly, including non-unit rates and mirror."""
+    if 'sync_id' not in x:return x
+    import copy
+    saved=sync_record(x)['calibrated']
+    keys=set(saved)|{'anchors','offset','mirror','start','seconds','capture','hand_ring','ring','quad'}
+    conflicts=[k for k in sorted(keys) if k in x and k!='video' and (k not in saved or x[k]!=saved[k])]
+    if conflicts:
+        raise sight.Reject('NS_TEST_ARGUMENTS','未启动判定。不要改写校时结果 '+','.join(conflicts)+
+                           '。请只合并 test_args、音源和本轮计量参数，原编号仍有效。')
+    return {**x,**copy.deepcopy(saved)}
+
+
 def replay(meta,x):
     # Only return an existing inline JPEG from this ticket. Never open a supplied image path.
     item=ticket(meta,x)
@@ -282,8 +306,13 @@ def check(server,meta,a,view,hint,test_id):
     region=[left,top,min(1,x+1.18*w)-left,min(1,y+1.16*h)-top]
     times=[i['video_s']+dt for i in a['sync_checks'] for dt in (-.08,0,.08)]
     a.update(timing_hint=hint,
-             sync_instructions='直接看本结果内嵌的校时图，不调用 read_image。若图未显示可用同一 video 和 test_id 调 notescope_chart，传 replay=sync。首、中、尾各一行，左中右为判定前 80 ms、候选时刻、后 80 ms。仅核实时间与键位，禁止补判。确认一致后调用一次 notescope_test，有 timing_hint.anchors 时原样传 anchors，否则传 offset。同步保留 timing_hint.mirror，不传 test_id。看不清、错位或证据冲突请停止。')
+             sync_instructions='直接看本结果内嵌的校时图，不调用 read_image。若图未显示可用同一 video 和 test_id 调 notescope_chart，传 replay=sync。首、中、尾各一行，左中右为判定前 80 ms、候选时刻、后 80 ms。仅核实时间与键位，禁止补判。确认一致后把 test_args（video 和 sync_id）与 audio_args、本轮计量和任务编号合并传给 notescope_test。谱面、镜像和时间轴已经保存，勿另加 anchors、offset、mirror 或 test_id。看不清、错位或证据冲突请停止。')
     image=server.picture(server.sheet(meta,times,region,296,3))
-    keep=('chart','level','offset','timing_hint','sync_checks','sync_instructions')
-    tickets[test_id].update(sync=image,sync_data={k:a[k] for k in keep if k in a})
+    key=uuid.uuid4().hex
+    calibrated=a.pop('test_args')
+    a['test_args']=dict(video=calibrated['video'],sync_id=key)
+    keep=('chart','level','offset','timing_hint','sync_checks','sync_instructions','test_args')
+    tickets[test_id].update(sync=image,sync_id=key,started=False,calibrated=calibrated,
+                            chart_sig=music_source.sig({'video':calibrated['chart']}),
+                            sync_data={k:a[k] for k in keep if k in a})
     return a,image

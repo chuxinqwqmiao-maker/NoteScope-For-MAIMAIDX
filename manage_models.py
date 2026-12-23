@@ -15,7 +15,7 @@ MODELS = ROOT / 'models'
 HEADS = ('sequence', 'strip', 'feedback', 'timing', 'glyph', 'impact', 'arrival',
          'motion', 'bloom', 'contact', 'rim', 'strike', 'ribbon')
 FILES = {'judge.onnx', 'dx-simple.npz', 'judge.bundle.json'} | {'judge.'+k+'.onnx' for k in HEADS}
-VERSION = 'v1.0.1'
+VERSION = 'v1.0.0'
 
 
 def digest(p):
