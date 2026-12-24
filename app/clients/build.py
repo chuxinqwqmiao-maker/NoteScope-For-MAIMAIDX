@@ -3,6 +3,7 @@ import argparse
 import ast
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import zipfile
@@ -15,6 +16,18 @@ RUNTIME = ["runtime.py", "setup.py", "launch.mjs", "public-models.sha256", "requ
 
 def encode(data):
     return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf8")
+
+
+def bundled_guide(path):
+    """Keep links usable both in the source tree and in the flattened ZIP."""
+    content = path.read_bytes()
+    entries = [(ROOT / "LICENSE", "LICENSE"), (HERE / "NOTICE.md", "NOTICE.md")]
+    for name in ("Nunito-OFL.txt", "Orbit-OFL.txt"):
+        entries.append((ROOT / "Codex/plugins/notescope" / name, "engine/" + name))
+    for original, packaged in entries:
+        relative = Path(os.path.relpath(original, path.parent)).as_posix()
+        content = content.replace(f"]({relative})".encode(), f"]({packaged})".encode())
+    return content
 
 
 def source_names():
@@ -42,8 +55,8 @@ def make(mobile, open_zip=None):
     semver = "+".join(version.rsplit(".", 1)) if version.count(".") == 3 else version
     kind = "DSHA" if mobile else "Antigravity"
     files = {"VERSION": (version + "\n").encode(), "LICENSE": (ROOT / "LICENSE").read_bytes(),
-             "README.md": (HERE / ("dsha" if mobile else "antigravity") / "README.md").read_bytes(),
-             "NOTICE.md": (HERE / "NOTICE.md").read_bytes()}
+             "README.md": bundled_guide(HERE / ("dsha" if mobile else "antigravity") / "README.md"),
+             "NOTICE.md": bundled_guide(HERE / "NOTICE.md")}
     for item in RUNTIME:
         files[item] = (HERE / "runtime" / item).read_bytes()
     if open_zip:
@@ -110,7 +123,8 @@ def check_bundle():
         files["engine/" + name] = (source / name).read_bytes()
     version = json.loads((source / ".codex-plugin/plugin.json").read_text("utf8"))["version"]
     files["engine/.codex-plugin/plugin.json"] = encode(dict(name="notescope", version=version))
-    for name in ("README.md", "chart_check.py", "Check-Codex.cmd"):
+    files["README.md"] = bundled_guide(HERE / "check/README.md")
+    for name in ("chart_check.py", "Check-Codex.cmd"):
         files[name] = (HERE / "check" / name).read_bytes()
     files["Check-Codex.cmd"] = files["Check-Codex.cmd"].replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
     return f"NoteScope-v{version}-Codex-Chart-Check.zip", files

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess as sp
 import sys
@@ -47,6 +48,17 @@ def manifest(path):
     return {name:digest for digest, name in (s.split("  ",1) for s in path.read_text("utf8").splitlines())}
 
 
+def check_doc_links(directory, base):
+    for doc in (directory/"README.md", directory/"NOTICE.md"):
+        if not doc.exists():
+            continue
+        for href in re.findall(r"\]\(([^)\s]+)\)", doc.read_text("utf8")):
+            if href.startswith(("https://", "http://", "#")):
+                continue
+            target = (doc.parent/href.partition("#")[0]).resolve()
+            assert target.is_relative_to(base.resolve()) and target.is_file(), (doc.name, href)
+
+
 def unpack(outputs, root, client):
     p = next(outputs.glob("*-"+client+"-*.zip"))
     assert hashlib.sha256(p.read_bytes()).hexdigest() == manifest(outputs/"SHA256SUMS.txt")[p.name]
@@ -57,6 +69,7 @@ def unpack(outputs, root, client):
             assert not key.endswith((".db",".sqlite",".onnx",".npz",".jpg",".png",".mp4",".zip",".toml",".env"))
             assert (app/key).resolve().is_relative_to(app) and "\\" not in key
         z.extractall(app)
+    check_doc_links(app, app)
     for name, sha in manifest(app/"SHA256SUMS.txt").items():
         assert hashlib.sha256((app/name).read_bytes()).hexdigest() == sha
     return app, p
@@ -115,6 +128,8 @@ def smoke(env, client, command, weights, network):
 
 
 def verify(root, opts):
+    for directory in ("", "dsha", "antigravity", "check"):
+        check_doc_links(TESTS.parent/directory, ROOT)
     env = isolated(root/"isolated")
     build = root/"build"
     pin = (["--open-zip",opts.models] if opts.models and opts.models.is_file()
