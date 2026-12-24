@@ -1,10 +1,10 @@
-# NoteScope v1.0.1 · Codex
+# NoteScope v1.0.1.1 · Codex
 
-> **macOS 和 Linux 用户**　请从[发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1)选择对应系统的完整包。在解压根目录中使用 `sh install.command`（macOS）或 `sh install.sh`（Linux）。安装步骤以完整包根目录的 `README.html` 为准。下文的 `.cmd` 文件和 PowerShell 命令仅用于 Windows。
+> **macOS 和 Linux 用户**　请从[发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.1)选择对应系统的完整包。在解压根目录中使用 `sh install.command`（macOS）或 `sh install.sh`（Linux）。安装步骤以完整包根目录的 `README.html` 为准。下文的 `.cmd` 文件和 PowerShell 命令仅用于 Windows。
 
 ## 使用范围与隐私
 
-在支持看图的新对话里附上手元，AI 会帮你认歌，确认是 DX 谱还是标准谱，再核对难度。本地脚本负责自动获取并缓存公开谱面、核实音源、校时、推理、混音和导出。帮助和安装检查中应显示 v1.0.1。
+在支持看图的新对话里附上手元，AI 会帮你认歌，确认是 DX 谱还是标准谱，再核对难度。本地脚本负责自动获取并缓存公开谱面、核实音源、校时、推理、混音和导出。帮助和安装检查中应显示 v1.0.1.1。
 
 - 单端安装器和纯源码包不附模型。没有模型时可以请 AI 看图分析。独立测试可使用同版完整开放包中的判定权重，或自己准备可信权重。真实训练库、原片与第三方主题素材不随包分发。
 - 检查画面时，选出的截图会发给当前对话使用的 AI。网络检索可能暴露曲名、谱种和难度。提交前请确认有权处理素材，并遮挡私人信息。
@@ -13,7 +13,7 @@
 
 ## 获取同版公开权重
 
-要在本机运行独立判定，可另取 `NoteScope-v1.0.1-Open-Windows.zip`。在该包根目录执行 `python manage_models.py verify` 检查 16 个基础文件和 R6.1 的模型与参数。安装依赖后，`python manage_models.py check` 用合成音画和两个客户端验证推理。需要时才执行 `python manage_models.py enable`，确认后复制到默认位置。目标目录已有其他权重时会保留原状。也可让 `NOTESCOPE_JUDGE_MODEL` 和 `NOTESCOPE_DX_MODEL` 分别指向包内 `models/judge.onnx` 与 `models/dx-simple.npz`。请保持同目录清单与辅助网络完整。
+要在本机运行独立判定，可另取 `NoteScope-v1.0.1.1-Open-Windows.zip`。在该包根目录执行 `python manage_models.py verify` 检查 16 个基础文件和 R6.1 的模型与参数。安装依赖后，`python manage_models.py check` 用合成音画和两个客户端验证推理。需要时才执行 `python manage_models.py enable`，确认后复制到默认位置。目标目录已有其他权重时会保留原状。也可让 `NOTESCOPE_JUDGE_MODEL` 和 `NOTESCOPE_DX_MODEL` 分别指向包内 `models/judge.onnx` 与 `models/dx-simple.npz`。请保持同目录清单与辅助网络完整。
 
 完整开放包的根目录 README 有复盘和训练流程图、计分示例、14 个基础网络和 15 个 R6.1 辅助网络的训练记录、评测与限制。`training/README.md` 说明如何从数值权重重建网络，`data/README.md` 记录数据口径。完整开放包采用 GNU AGPL v3，应用自身的 MIT 与字体许可保留。真实图片与逐局标注保留在私有环境中。
 
@@ -60,7 +60,7 @@
 
 渲染按需读取包里的 `static/mai/cover`、`static/mai/pic` 和 `static/font`。缺少素材时自动回退。HTML 只嵌入本页用到的贴图和字形，字形子集需要本机安装可选依赖 `fonttools`。安装包不附带曲绘、贴图和外部字体。对外分享时请确认相应资源的使用范围。
 
-曲库搜索成功后，会把公开的曲名、编号和谱面数据缓存在 `music-facts-v1.json`，供后续离线渲染按物量匹配。缓存不包含视频路径或用户成绩。
+国服曲库的公开曲名、编号和谱面数据保存在 `music-facts-v1.json`。日服缺谱补查会读取 `maimai.sega.jp` 和 `dp4p6x0xfi5o9.cloudfront.net` 的公开曲库，核验结果随单张谱面存入 `charts/online-v1`。离线复盘可恢复已知定数。缓存不含视频路径或用户成绩。
 
 ## 按指令限制用量
 
@@ -74,7 +74,7 @@
 - 复核恢复保留八键判定中心。安装自检会检查 Codex 的版本、入口、读谱、视觉输出和训练采集工具参数。
 
 - 独立测试先用 `notescope_ready` 传 video，直接查看返回的内嵌样帧。重看时用同一 video 和 test_id 调用 `notescope_chart`，传 `replay=overview` 或 `replay=sync`。只返回本轮已有样帧或最近的校时图，不用 `read_image`，不另行截帧。
-- 给 `notescope_chart` 传 `video`、`title`、`chart_type`（dx 或 standard）和 `difficulty`（BASIC、ADVANCED、EXPERT、MASTER 或 Re:MASTER）。独立测试另传 `test_id`、`scene`。省略 `chart` 时插件自动核对落雪曲库和公开 Simai 目录，验证曲名、谱种、难度、五类音符数量和总数后保存。用返回的 `chart`、`level` 继续校时和分析。先调用 `notescope_music_search` 也可取得同一谱面。仅原声模式无需查音源。
+- 给 `notescope_chart` 传 `video`、`title`、`chart_type`（dx 或 standard）和 `difficulty`（BASIC、ADVANCED、EXPERT、MASTER 或 Re:MASTER）。独立测试另传 `test_id`、`scene`。省略 `chart` 会先复用已核验的本机缓存。联网时先查国服落雪曲库，缺少曲目、谱种或难度才查日服官方目录与 arcade-songs。插件从公开 Simai 目录读取指定难度，核对曲名、谱种、难度、五类音符数量和总数后保存。`notescope_info` 中的 `chart_regions` 应为 `["cn","jp"]`。用返回的 `chart`、`level` 继续校时和分析。先调用 `notescope_music_search` 也可取得同一谱面。仅原声模式无需查音源。
 - 缓存位于 `~/.notescope/charts/online-v1`，可用 `NOTESCOPE_CHARTS` 更改父目录。七天内复用有效缓存，`refresh_chart=true` 主动刷新。断网时可使用通过完整性和物量检查的缓存。未收录或数据冲突时核对本机候选，可把 Simai 文件放在 `~/.notescope/charts` 或视频旁。用户指定本机文件时传 `chart` 和 `level`，跳过自动下载。
 - 默认只计量，不按准备轮数、检索、校时、复核页数或二分次数停止。仅通过指令末尾的 `budget:N` 设置本轮 token 软上限。本地音频及按键变化只生成首音候选。确认开头、中间和结尾的画面都能对上后，把 `test_args` 中的原片路径和校时编号交给 `notescope_test`。需要补音时一起带上已核验的 `audio_args`，以及本轮任务和用量编号。电脑已保存谱面、镜像和时间轴，不用重填偏移或锚点。预览和正式导出都沿用 `render_args`。无法确认时停止。工具报告 local_elapsed_seconds 及待核总数，编号最多展示 16 个，导出工程保留完整明细。
 - Simai 读取器使用显式 CommonJS 扩展名，在 Node.js 已安装时检查最终目录的实际读谱结果。
@@ -122,7 +122,7 @@ Codex 使用 notescope_task 的 list、status、stop、resume。恢复前重新�
 
 `notescope_scan` 的按键与灯位按 1 至 8 键依次传归一化 x、y。双画面的判定点来自内录，灯位来自实体机台。分数只取顶屏或画面中心的减分百分数，排除连击数。四角顺序为左上、右上、左下、右下。本地数字网络需要校准为三位整数和四位小数。区域为矩形或没有数字权重时可选用 RapidOCR。无本地模型时仍能查看候选、关键帧和原片。
 
-默认 `review_scope=focused`。分析整曲所用的 `scope=full` 指时间范围。训练采集、AI 直接分析和重新复核都按需查看局部。只有明确要求逐颗复核时才在 DSH 加 `--full-review`，或传 `review_scope=full`，此时会产生更多图片和对话用量。旧对话仍会携带原有历史，升级后请重启客户端并新建对话。用 `notescope_info` 确认版本为 `1.0.1`。
+默认 `review_scope=focused`。分析整曲所用的 `scope=full` 指时间范围。训练采集、AI 直接分析和重新复核都按需查看局部。只有明确要求逐颗复核时才在 DSH 加 `--full-review`，或传 `review_scope=full`，此时会产生更多图片和对话用量。旧对话仍会携带原有历史，升级后请重启客户端并新建对话。用 `notescope_info` 确认版本为 `1.0.1.1`。
 
 1. 进入 `score_review` 后，缺读数才用 `notescope_reconcile` 的 `action=check` 检查首尾达成率。传入实际百分数 `actual`、来源 `score_source` 和是否整曲 `whole_chart`。整曲基线由谱面决定，片段另需同段起点 `baseline`。
 2. 传 `action=next`，优先定位最早分差。若返回 `need_checkpoint`，再用 `next` 补一个 `checkpoint`，其中 `t` 是视频秒数，`score` 是实读百分数。保留之前的检查点。只有完整替换时才传有序的 `checkpoints`。
@@ -265,6 +265,6 @@ DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，�
 
 ## R6.1 待核建议
 
-v1.0.1 可选启用两套本地判定字模型。完成整曲 `/ns test` 时，模型只为待核音符提供回看建议。打开交互网页，展开「R6.1 待核建议」并点选时间。建议不会修改原判、达成率、连击或训练数据。完整包另含 13 个研究网络和全部可编辑参数。
+v1.0.1.1 可选启用两套本地判定字模型。完成整曲 `/ns test` 时，模型只为待核音符提供回看建议。打开交互网页，展开「R6.1 待核建议」并点选时间。建议不会修改原判、达成率、连击或训练数据。完整包另含 13 个研究网络和全部可编辑参数。
 
 安装时先启用随包基础模型，再用 Windows 的 `Enable-R61.cmd`，或在 macOS、Linux 安装命令的 `--models` 后加 `--r61`。`notescope_info` 中的 `r61.state` 为 `enabled` 表示权重校验通过。`NOTESCOPE_R61_MODELS=off` 可临时关闭。`r61.suggestions` 仅表示建议数，不从待核里扣除。

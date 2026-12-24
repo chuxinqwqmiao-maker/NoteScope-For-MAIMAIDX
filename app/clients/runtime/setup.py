@@ -1,0 +1,169 @@
+"""Explicit, per-user setup for the portable NoteScope bundles. Python 3.10+."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import venv
+import zipfile
+
+ROOT = Path(__file__).resolve().parent
+HOME = Path.home().resolve() / ".notescope"
+ENV = HOME / "clients-venv"
+PYTHON = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+CLIENTS = {"cursor": "Cursor", "claude": "ClaudeCode", "copilot": "Copilot",
+           "trae": "TRAE", "antigravity": "Antigravity", "mcp": "MCP"}
+RELEASE = "NoteScope-v1.0.1-Open/"
+ZIP_SHA256 = "0c6e48c58d91b4046b727b794450356af5d82ee3d47d9e214ed89005e551a34f"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def safe_directory(path):
+    require(not path.is_symlink() and path.resolve() == path, "目标是重定向目录，已停止。")
+    if path.exists():
+        require(path.is_dir(), "目标已被其他文件占用。")
+
+
+def install():
+    safe_directory(HOME)
+    safe_directory(ENV)
+    if not ENV.exists():
+        venv.EnvBuilder(with_pip=True).create(ENV)
+    require((ENV / "pyvenv.cfg").is_file() and PYTHON.is_file(), "请检查已有 clients-venv。")
+    subprocess.run([str(PYTHON), "-m", "pip", "install", "--only-binary=:all:",
+                    "-r", str(ROOT / "requirements.txt")], check=True)
+    print("依赖已安装到", ENV)
+    check()
+
+
+def load_models(source, use_r61):
+    # Never execute anything from the model package or extract arbitrary members.
+    expected = {}
+    for entry in (ROOT / "public-models.sha256").read_text("ascii").splitlines():
+        sha, name = entry.split("  ", 1)
+        group = "models" if name.startswith("models/") else "r6.1"
+        if group == "models" or use_r61:
+            expected.setdefault(group, {})[name] = sha
+    require(len(expected["models"]) == 16 and (not use_r61 or len(expected["r6.1"]) == 2),
+            "公开权重清单不完整。")
+    source = source.expanduser().resolve(strict=True)
+    zipped = source.is_file()
+    if zipped:
+        accepted = {ZIP_SHA256: RELEASE}
+        pin = ROOT / "release.json"
+        if pin.is_file():
+            release = json.loads(pin.read_text("utf8"))
+            version = (ROOT / "VERSION").read_text("utf8").strip()
+            require(release["root"] == f"NoteScope-v{version}-Open/", "发布包版本不符。")
+            accepted[release["sha256"]] = release["root"]
+        prefix = accepted.get(digest(source))
+        require(prefix, "ZIP 与已核验的 Open Windows 正式包不一致。也可以指定完整解压目录。")
+    else:
+        require(source.is_dir(), "请指定公开版根目录或 Open Windows ZIP。")
+    safe_directory(HOME)
+    HOME.mkdir(exist_ok=True)
+    pending = []
+    for group, files in expected.items():
+        target = HOME / group
+        safe_directory(target)
+        if not target.exists():
+            pending.append(group)
+            continue
+        present = {p.name for p in target.iterdir()}
+        require(present == {Path(name).name for name in files},
+                group + " 已有不同模型，已保留。请先检查原目录。")
+        for name, sha in files.items():
+            item = target / Path(name).name
+            require(not item.is_symlink() and item.is_file() and digest(item) == sha,
+                    group + " 已有不同模型，已保留。")
+    with tempfile.TemporaryDirectory(dir=HOME, prefix="import-models-") as tmp:
+        for group in pending:
+            stage = Path(tmp) / group
+            stage.mkdir()
+            for name, sha in expected[group].items():
+                output = stage / Path(name).name
+                if zipped:
+                    with zipfile.ZipFile(source) as z:
+                        member = prefix + name
+                        require(z.namelist().count(member) == 1 and z.getinfo(member).file_size < 100_000_000,
+                                "公开权重缺失、重复或过大 " + name)
+                        output.write_bytes(z.read(member))
+                else:
+                    item = source / name
+                    require(item.is_file() and item.resolve().is_relative_to(source) and item.stat().st_size < 100_000_000,
+                            "找不到公开权重 " + name)
+                    shutil.copyfile(item, output)
+                require(digest(output) == sha, "公开权重校验不通过 " + name)
+        for group in pending:
+            target = HOME / group
+            require(not target.exists() and not target.is_symlink(), "目标发生变化，未覆盖。")
+            (Path(tmp) / group).rename(target)
+    print("公开权重已校验。", "已导入 " + "、".join(pending) if pending else "已存在，没有重复写入。")
+
+
+def as_config(client):
+    node = shutil.which("node")
+    require(node, "生成配置前请安装 Node.js。")
+    record = dict(command=str(Path(node).resolve()), args=[str(ROOT / "launch.mjs"), CLIENTS[client]])
+    if client in ("copilot", "cursor"):
+        record["type"] = "stdio"
+    if client == "copilot":
+        record["tools"] = ["*"]
+    if client == "antigravity":
+        record["timeoutSeconds"] = 900
+    return {"mcpServers": {"notescope": record}}
+
+
+def check():
+    executable = os.environ.get("NOTESCOPE_PYTHON") or (PYTHON if PYTHON.is_file() else sys.executable)
+    client = "DSHA" if (ROOT / "mobile.mjs").is_file() else "Antigravity"
+    raw = subprocess.check_output([str(executable), "-B", "-X", "utf8", str(ROOT / "runtime.py"),
+                                   client, "--doctor"], cwd=ROOT, timeout=50)
+    facts = json.loads(raw)
+    print(json.dumps(facts, ensure_ascii=False, indent=2))
+    if not facts["ready"]:
+        raise SystemExit(1)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    actions = parser.add_subparsers(dest="action", required=True)
+    actions.add_parser("check")
+    actions.add_parser("install")
+    models = actions.add_parser("models")
+    models.add_argument("source", type=Path)
+    models.add_argument("--r61", action="store_true", help="同时启用两套公开判定字辅助网络")
+    if not (ROOT / "mobile.mjs").is_file():
+        actions.add_parser("config").add_argument("client", choices=CLIENTS)
+    args = parser.parse_args()
+    if args.action == "check":
+        check()
+    elif args.action == "install":
+        install()
+    elif args.action == "models":
+        load_models(args.source, args.r61)
+    elif args.action == "config":
+        print(json.dumps(as_config(args.client), ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, KeyError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
+        sys.exit("未完成。" + str(exc)[:240])

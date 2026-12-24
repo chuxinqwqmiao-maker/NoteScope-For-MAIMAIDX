@@ -39,11 +39,14 @@ def check(ok, why):
 
 
 def version():
-    values = {json.loads((ROOT / file).read_text('utf-8-sig'))['version']
-              for file, _ in ADAPTERS.values()}
-    check(len(values) == 1, '两端版本不一致')
-    v = values.pop()
-    check(re.fullmatch(r'(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}', v), '请使用正式版号')
+    manifests = {name: json.loads((ROOT / path).read_text('utf-8-sig'))
+                 for name, (path, _) in ADAPTERS.items()}
+    v = manifests['Codex']['version']
+    check(re.fullmatch(r'(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2,3}', v), '请使用三段或四段正式版号')
+    dsh = manifests['DSH']
+    # npm accepts three numeric components. Keep a fourth as build metadata.
+    npm = '+'.join(v.rsplit('.', 1)) if v.count('.') == 3 else v
+    check(dsh['version'] == npm and dsh.get('notescopeVersion', dsh['version']) == v, '两端版本不一致')
     check((ROOT / 'README.md').read_text('utf-8-sig').splitlines()[0] == '# NoteScope v'+v,
           'README 与清单版本不一致')
     check('## v'+v in (ROOT / 'CHANGELOG.md').read_text('utf-8-sig').splitlines(), '更新记录未同步')

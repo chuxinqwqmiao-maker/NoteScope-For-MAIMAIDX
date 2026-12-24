@@ -26,6 +26,8 @@ def uid(value):
 def root(host):
     override=os.environ.get('NOTESCOPE_TASK_HOME')
     if override:return Path(override).expanduser().resolve()/host.lower()
+    if host not in ('Codex','DSH'):
+        return (Path.home()/'.notescope'/'tasks'/host.lower()).resolve()
     var='DSH_HOME' if host=='DSH' else 'CODEX_HOME'
     return (Path(os.environ.get(var) or Path.home()/('.dsh' if host=='DSH' else '.codex')).expanduser()/'notescope'/'tasks').resolve()
 

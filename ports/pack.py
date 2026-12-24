@@ -1,4 +1,4 @@
-"""Create the two POSIX v1.0.1 kits using only the audited public manifest.
+"""Create the two POSIX v1.0.1.1 kits using only the audited public manifest.
 SPDX-License-Identifier: AGPL-3.0-only
 """
 import argparse
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pack_open
 
-PREFIX = 'NoteScope-v1.0.1-Open-'
+PREFIX = 'NoteScope-v1.0.1.1-Open-'
 SUMS = 'SHA256SUMS-macOS-Linux.txt'
 FORMATS = {'macOS': ('.zip', 'install.command'), 'Linux': ('.tar.gz', 'install.sh')}
 

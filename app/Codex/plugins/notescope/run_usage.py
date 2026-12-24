@@ -15,7 +15,7 @@ def register(server,host):
     description=('本次 /ns 指令提供的用量 UUID，首个 vision 或 ready 和 test 原样传入' if host=='DSH'
                  else '当前 Codex 线程 UUID，用于读取本轮用量。未提供时仅使用本进程的 CODEX_THREAD_ID')
     for tool in server.tools:
-        if tool['name'] in ENTRY+('notescope_task',):
+        if host in ('Codex','DSH') and tool['name'] in ENTRY+('notescope_task',):
             tool['inputSchema']['properties'][name]=server.s(description)
         if tool['name'] in ('notescope_music_search','notescope_test'):
             tool['inputSchema']['properties']['meter_ref']=server.s('原样带上本轮 ready 返回的计量编号，只用于串联环节，不含判定或时间轴')
@@ -32,7 +32,7 @@ def begin(host,x):
         if isinstance(key,str) and re.fullmatch(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}',key):
             home=Path(os.environ.get('DSH_HOME') or Path.home()/'.dsh').expanduser()
             run.update(key=key,path=home/'notescope'/'usage'/(key+'.json'))
-    else:
+    elif host=='Codex':
         try:
             import codex_usage
             run['codex']=codex_usage.begin(x.get('thread_id'))

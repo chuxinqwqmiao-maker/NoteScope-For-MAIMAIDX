@@ -185,7 +185,12 @@ class Preparation(unittest.TestCase):
         import chart_source as charts
         self.lookup=dict(video=str(self.file),title='Demo!',chart_type='dx',difficulty='MASTER')
         self.row=dict(difficulty=3,level='14+',notes={'tap':3,'hold':0,'slide':0,'touch':0,'break':0,'total':3})
-        self.song=dict(title='Demo!',id=1234,bpm=180,difficulties={'dx':[self.row],'standard':[self.row]})
+        self.song=dict(title='Demo!',artist='Test',id=1234,bpm=180,difficulties={'dx':[self.row],'standard':[self.row]})
+        self.cn=[self.song]
+        self.sega=[dict(title='Demo!',artist='Test',sort='9888',dx_lev_mas='14+',lev_mas='14+')]
+        self.sheet=dict(type='dx',difficulty='master',level='14+',internalLevel='14.7',
+                        regions={'jp':True},isSpecial=False,noteCounts=dict(self.row['notes']))
+        self.jp=[dict(title='Demo!',artist='Test',bpm=180,sheets=[self.sheet])]
         self.pages={808:41,32:27}
         self.document=('<h2 id="pagetitle">Demo!</h2><div id="wikibody">'
                        '<h2>EXPERT</h2><div>(180){4}1,E</div>'
@@ -193,7 +198,11 @@ class Preparation(unittest.TestCase):
                        '<script>untrusted_text</script></div>')
         def fetch(url,limit):
             if url==charts.music.CAT:
-                return json.dumps({'songs':[self.song]}).encode()
+                return json.dumps({'songs':self.cn}).encode()
+            if url==charts.JP_SONGS:
+                return json.dumps(self.sega).encode()
+            if url==charts.JP_CHARTS:
+                return json.dumps({'songs':self.jp}).encode()
             for idx,page in self.pages.items():
                 if url==charts.PAGE.format(idx):
                     return (f'<div id="wikibody"><a href="https://invalid.example/simai/pages/13.html">Demo!</a>'
@@ -211,12 +220,96 @@ class Preparation(unittest.TestCase):
         return charts,get.start()
 
     @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_lookup_explains_delays_without_leaking_paths(self):
+        charts,get=self.public_chart()
+        with patch.object(charts.shutil,'which',return_value=None):
+            error=call('info',check_chart=True)[0]
+            self.assertEqual(error['code'],'NS_CHART_NODE')
+            get.assert_not_called()
+        # A cached file must not be discarded or re-downloaded when the
+        # current client cannot invoke Node, even if an earlier one could.
+        path=Path(call('chart',**self.lookup)[0]['chart'])
+        original=path.read_bytes()
+        get.reset_mock()
+        with patch.object(charts.shutil,'which',return_value=None):
+            with self.assertRaises(sight.Reject) as failure:
+                call('chart',**self.lookup)
+            self.assertEqual(failure.exception.code,'NS_CHART_NODE')
+            get.assert_not_called()
+        self.assertEqual(path.read_bytes(),original)
+        self.song.update(title="World's end BLACKBOX")
+        with self.assertRaisesRegex(ValueError,"World's end BLACKBOX"):
+            call('chart',**dict(self.lookup,title='BLACK BOX',refresh_chart=True))
+        self.assertEqual([entry.args[0] for entry in get.call_args_list],[charts.music.CAT,charts.JP_SONGS])
+        self.assertEqual(path.read_bytes(),original)
+        for token in ('request',0,None):
+            sent=[]
+            get.side_effect=OSError(str(self.file))
+            meta={'progressToken':token} if token is not None else {}
+            params=dict(name='notescope_info',arguments={'check_chart':True},_meta=meta)
+            response=server.rpc(dict(method='tools/call',params=params),sent.append)
+            data=json.loads(response['content'][0]['text'])
+            self.assertEqual(data['code'],'NS_CHART_UNAVAILABLE')
+            self.assertIn('maimai.lxns.net',data['message'])
+            self.assertNotIn('demo.mp4',str(response)+str(sent))
+            self.assertEqual(len(sent),len(data['steps']) if meta else 0)
+            for i,msg in enumerate(sent,1):
+                self.assertEqual(msg['method'],'notifications/progress')
+                self.assertEqual(msg['params']['progressToken'],token)
+                self.assertEqual(msg['params']['progress'],i)
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_diagnostic_is_separate_from_playback(self):
+        charts,get=self.public_chart()
+        # Give the diagnostic its fixed public title in the offline fixture.
+        fetch=get.side_effect
+        get.side_effect=lambda url,limit:fetch(url,limit).replace(b'Demo!',b'Trrricksters!!')
+        data=call('info',check_chart=True)[0]
+        self.assertTrue(data['ok'],data)
+        self.assertEqual(data['total'],3)
+        self.assertEqual(len(data['steps']),6)
+        self.assertIsNone(charts.music.cache)
+        self.assertFalse(charts._indexes)
+        self.assertFalse(charts.shelf().exists())
+        self.assertFalse((self.root/'tasks'/'music-facts-v1.json').exists())
+        self.assertNotIn(str(self.root),str(data))
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_stalled_transport_has_deadline_no_late_writes(self):
+        import threading,time
+        charts,get=self.public_chart()
+        release=threading.Event()
+        done=threading.Event()
+        fetch=get.side_effect
+        def stalled(url,limit):
+            try:
+                release.wait(5)
+                return fetch(url,limit)
+            finally:
+                done.set()
+        get.side_effect=stalled
+        started=time.monotonic()
+        try:
+            with patch.object(charts,'NETWORK_SECONDS',.15):
+                with self.assertRaisesRegex(ValueError,'超时'):
+                    call('chart',**self.lookup)
+            self.assertLess(time.monotonic()-started,2.)
+        finally:
+            release.set()
+        self.assertTrue(done.wait(2))
+        self.assertFalse(charts.shelf().exists())
+        self.assertIsNone(charts.music.cache)
+        get.side_effect=fetch
+        self.assertEqual(call('chart',**self.lookup)[0]['cache'],'downloaded')
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
     def test_chart_source(self):
         charts,get=self.public_chart()
         schema=next(t for t in server.tools if t['name']=='notescope_chart')['inputSchema']
         self.assertNotIn('chart',schema['required'])
         self.assertTrue({'replay','difficulty','chart_type','refresh_chart','test_id'}<=schema['properties'].keys())
         a,pic=call('chart',**self.lookup)
+        self.assertEqual(a['region'],'cn')
         path=Path(a['chart'])
         self.assertIsNone(pic)
         self.assertEqual((a['chart_id'],a['level'],a['total'],a['cache']),(11234,5,3,'downloaded'))
@@ -255,6 +348,137 @@ class Preparation(unittest.TestCase):
         path.write_bytes(original.replace(b'1,2,3',b'8,7,6'))
         blocked('chart',**self.lookup)
         self.assertFalse(list(path.parent.glob('tmp*.txt')))
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_jp_lookup_cache_and_offline_project(self):
+        import recap
+        charts,get=self.public_chart()
+        self.assertEqual(call('info')[0]['chart_regions'],['cn','jp'])
+        self.song['title']='Other'
+        found,_=call('chart',**self.lookup)
+        self.assertEqual([o.args[0] for o in get.call_args_list],
+                         [charts.music.CAT,charts.JP_SONGS,charts.JP_CHARTS,
+                          charts.PAGE.format(808),charts.PAGE.format(41)])
+        self.assertEqual((found['region'],found['level_value'],found['total']),('jp',14.7,3))
+        self.assertIsNone(found['song_id'])
+        self.assertIsNone(found['chart_id'])  # neither SEGA sort nor wiki page
+        path=Path(found['chart'])
+        original=path.read_bytes()
+        get.reset_mock()
+        hit,_=call('chart',**dict(self.lookup,title='Ｄｅｍｏ！'))
+        self.assertEqual((hit['region'],hit['cache'],hit['chart']),('jp','hit',str(path)))
+        blocked('chart',**self.lookup,note_total=4)
+        blocked('chart',**self.lookup,bpm=150)
+        with self.assertRaisesRegex(ValueError,'Demo!'):
+            call('chart',**dict(self.lookup,title='Demo'))
+        project,warn=core.project(self.meta,chart=str(path),level=5)
+        self.assertEqual((warn,project['bpm'],project['difficulty']),(0,180,'MASTER'))
+        info=recap.chart_info(project,[dict(self.song,title='Demo!')])
+        self.assertEqual((info['region'],info['chart_type'],info['level_value'],info['chart_id']),
+                         ('jp','dx','14.7',None))
+        get.assert_not_called()
+        os.utime(path,(1,1))
+        fetch=get.side_effect
+        def disconnected(url,limit):
+            if url==charts.JP_CHARTS:raise TimeoutError(str(self.file))
+            return fetch(url,limit)
+        get.side_effect=disconnected
+        offline,_=call('chart',**self.lookup,refresh_chart=True)
+        self.assertEqual((offline['cache'],offline['region']),('offline','jp'))
+        self.assertEqual(path.read_bytes(),original)
+        # Once CN gets this chart, a refresh must switch back without contacting JP.
+        self.song['title']='Demo!'
+        get.reset_mock()
+        cn,_=call('chart',**self.lookup,refresh_chart=True)
+        self.assertEqual((cn['cache'],cn['region'],cn['chart_id']),('downloaded','cn',11234))
+        self.assertEqual([o.args[0] for o in get.call_args_list],
+                         [charts.music.CAT,charts.PAGE.format(808),charts.PAGE.format(41)])
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_jp_missing_family_or_rank(self):
+        charts,get=self.public_chart()
+        del self.song['difficulties']['dx']
+        dx,_=call('chart',**self.lookup)
+        self.assertEqual((dx['chart_id'],dx['region']),(11234,'jp'))
+        standard=dict(self.lookup,chart_type='standard')
+        cn,_=call('chart',**standard)
+        self.assertEqual((cn['chart_id'],cn['region']),(1234,'cn'))
+        self.assertNotEqual(cn['chart'],dx['chart'])
+        self.song['difficulties']['standard']=[dict(self.row,difficulty=2)]
+        self.sheet.update(type='std',noteCounts=dict(self.row['notes'],touch=None))
+        jp,_=call('chart',**standard,refresh_chart=True)
+        self.assertEqual((jp['chart_id'],jp['region'],jp['counts']['TOUCH']),(1234,'jp',0))
+        self.sega[0]['lev_remas']='14+'
+        self.sheet['difficulty']='remaster'
+        self.document=self.document.replace('>MASTER<','>Re:MASTER<')
+        remas,_=call('chart',**dict(standard,difficulty='Re:MASTER'),refresh_chart=True)
+        self.assertEqual((remas['level'],remas['region'],remas['chart_type']),(6,'jp','standard'))
+        self.assertNotIn(remas['chart'],(cn['chart'],dx['chart']))
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_chart_conflicts_do_not_switch_region(self):
+        charts,get=self.public_chart()
+        for conflict in (dict(note_total=4),dict(bpm=155)):
+            blocked('chart',**self.lookup,**conflict)
+        self.cn.append(dict(self.song,id=1235))
+        blocked('chart',**self.lookup,refresh_chart=True)
+        self.cn.pop()
+        self.row['notes']['tap']=1
+        blocked('chart',**self.lookup,refresh_chart=True)
+        self.assertEqual({o.args[0] for o in get.call_args_list},{charts.music.CAT})
+        self.assertFalse(charts.shelf().exists())
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_jp_rejects_inconsistent_data_and_preserves_cache(self):
+        charts,get=self.public_chart()
+        self.song['title']='Other'
+        path=Path(call('chart',**self.lookup)[0]['chart'])
+        saved=path.read_bytes()
+        get.reset_mock()
+        for row,override in [
+                (self.sega[0],{'dx_lev_mas':None}), (self.sega[0],{'artist':'Wrong'}),
+                (self.sheet,{'regions':{'jp':False}}), (self.sheet,{'type':'std'}),
+                (self.sheet,{'difficulty':'expert'}), (self.sheet,{'level':'14'}),
+                (self.sheet,{'isSpecial':True}),
+                (self.sheet,{'noteCounts':dict(self.row['notes'],touch=None)}),
+                (self.sheet,{'noteCounts':dict(self.row['notes'],total=99)}),
+                (self.jp[0],{'sheets':[self.sheet,self.sheet]})]:
+            with self.subTest(override=override),patch.dict(row,override):
+                blocked('chart',**self.lookup,refresh_chart=True)
+                self.assertEqual(saved,path.read_bytes())
+        self.assertFalse(any('atwiki' in o.args[0] for o in get.call_args_list))
+        # Same total but different families must also fail the local parse.
+        self.sheet['noteCounts'].update(tap=2,hold=1)
+        with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):
+            call('chart',**self.lookup,refresh_chart=True)
+        self.assertEqual(saved,path.read_bytes())
+        get.side_effect=TimeoutError(str(self.file))
+        path.write_bytes(saved.replace(b'"region":"jp"',b'"region":"cn"'))
+        blocked('chart',**self.lookup)
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_jp_network_stage_and_wiki_boundaries(self):
+        charts,get=self.public_chart()
+        self.song['title']='Other'
+        fetch=get.side_effect
+        for target,domain in [(charts.JP_SONGS,'maimai.sega.jp'),(charts.JP_CHARTS,'cloudfront.net')]:
+            def fail(url,limit):
+                if url==target:raise TimeoutError(str(self.file))
+                return fetch(url,limit)
+            get.side_effect=fail
+            with self.assertRaisesRegex(sight.Reject,domain) as err:
+                call('chart',**self.lookup,refresh_chart=True)
+            self.assertEqual(err.exception.code,'NS_CHART_UNAVAILABLE')
+            self.assertNotIn(str(self.file),str(err.exception))
+            self.assertFalse(charts.shelf().exists())
+        get.side_effect=fetch
+        for bad in ('1,2,3,','1,2,3,# イントロ,E','1,2,3,\n# &inote_5=1\nE'):
+            with patch.object(self,'document',self.document.replace('1,2,3,E',bad)):
+                blocked('chart',**self.lookup)
+        self.document=self.document.replace('1,2,3,E','\n# イントロ\n1,2,3,').replace('<hr>','<h2>Re:MASTER</h2>')
+        found,_=call('chart',**self.lookup)
+        self.assertEqual((found['total'],found['region']),(3,'jp'))
+        self.assertTrue(Path(found['chart']).read_bytes().endswith(b'1,2,3,E\n'))
 
     @unittest.skipUnless(shutil.which('node'),'requires Node.js')
     def test_chart_first_or_music_first(self):
@@ -304,8 +528,14 @@ class Preparation(unittest.TestCase):
             self.assertEqual(pic['type'],'image')
             get.assert_not_called()
             # Original-audio mode can acquire the chart and align in one call.
-            b,_=call('chart',**dict(self.lookup,chart_type='standard'),test_id=token,scene='handcam')
+            # CN only has DX here. JP Standard must follow the same ticket path.
+            del self.song['difficulties']['standard']
+            self.sheet.update(type='std',noteCounts=dict(self.row['notes'],touch=None))
+            b,_=call('chart',**dict(self.lookup,chart_type='standard'),test_id=token,scene='handcam',refresh_chart=True)
             self.assertEqual(b['chart_source']['cache'],'downloaded')
+            self.assertEqual(b['chart_source']['region'],'jp')
+            bound=prep.bind_sync(b['test_args'])
+            self.assertEqual((bound['chart_type'],bound['note_total'],bound['chart']),('standard',3,b['chart']))
             self.assertNotEqual(b['chart'],r['chart'])
             with self.assertRaisesRegex(ValueError,'NS_TEST_EXPIRED'):
                 prep.bind_sync(request)

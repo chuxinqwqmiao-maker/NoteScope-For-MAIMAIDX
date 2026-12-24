@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "local": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/launch.mjs", "Antigravity"],
+      "timeoutSeconds": 900
+    }
+  }
+}

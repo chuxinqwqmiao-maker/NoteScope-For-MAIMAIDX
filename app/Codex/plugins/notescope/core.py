@@ -142,6 +142,7 @@ def reflect_chart(p,mirror):
 
 def project(meta,chart=None,level=5,offset=None,title=None,difficulty=None,bpm=None,anchors=None,mirror=None):
  warn=0
+ online=None
  p=dict(schema='NoteScope/1',events=[],notes=[],hideScore=True,layout='split',zoom=4)
  stamp=source_stamp(meta)
  if chart and str(chart).lower().endswith('.json'):
@@ -201,6 +202,7 @@ def project(meta,chart=None,level=5,offset=None,title=None,difficulty=None,bpm=N
   if starts:p['slide_timing']=starts
   p['notes']=[dict(t=n['t']-first,k=n['k'],zone=n.get('zone'),type=n['kind'].lower(),len=n['end']-n['t'],part=n['part'],slide=n.get('slide')) for n in ns]
   if path.suffix.lower()!='.csv':
+   if not warn and text.startswith('&notescope='):online=path
    tag=re.search(r'(?im)^\s*&lv_'+re.escape(str(level))+r'\s*=\s*(\d{1,2}(?:[.]\d|\+)?)\s*$',text)
    if tag:p['chart_level']=tag[1]
   m=re.search(r'&title\s*=\s*([^\r\n&]+)',text,re.I);p['title']=m[1].strip() if m else path.stem
@@ -211,6 +213,9 @@ def project(meta,chart=None,level=5,offset=None,title=None,difficulty=None,bpm=N
  for k,v in dict(title=title,difficulty=difficulty,bpm=bpm,offset=offset).items():
   if v is not None:p[k]=v
  p.setdefault('offset',0);p.setdefault('title','舞萌 DX');p.setdefault('difficulty','');p.setdefault('bpm',0)
+ if online:
+  from chart_source import attach_chart_info
+  attach_chart_info(meta,online,p,level)
  if not 0<=p['bpm']<2000 or not -10000<p['offset']<36000:raise ValueError('BPM 或首音不合法')
  if anchors:
   import numpy as np

@@ -21,6 +21,8 @@ def verify(expected_python='python'):
     data=sp.check_output([cfg['command'],*cfg['args']],input=request.encode(),cwd=folder,timeout=45)
     names,state,pic=[json.loads(line)['result'] for line in data.splitlines()]
     info=json.loads(state['content'][0]['text'])
+    if info.get('chart_regions') != ['cn','jp']:
+        raise ValueError('尚未加载国服与日服自动查谱，请检查插件实际加载目录。')
     if info['platform']!='Codex' or info['version']!=VERSION or not info['local_judgement'] or len(names['tools'])!=22 or not {'notescope_task','notescope_analyze_by_ai','notescope_test','notescope_practice','notescope_library','notescope_ready'}.issubset({t['name'] for t in names['tools']}) or pic['content'][1]['type']!='image':raise ValueError('运行版本或工具清单不符。')
     schemas={t['name']:t['inputSchema'].get('properties',{}) for t in names['tools']}
     verdict=schemas.get('notescope_verify',{}).get('decisions',{}).get('items',{}).get('properties',{})

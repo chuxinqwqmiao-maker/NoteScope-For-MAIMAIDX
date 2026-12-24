@@ -9,6 +9,7 @@ else:sys.path.insert(0,str(ROOT.parent/'plugins'/'notescope'))
 import server,model_review as model,calibrate,detector,practice_db,neural,r61_review
 import workflow,dx_scan,run_usage,session_store,practice_delivery
 server.HOST='DSH'
+PLATFORM='DSH'
 VERSION=server.SERVICE_VERSION
 model.HOST='DSH'
 dx_scan.HOST='DSH'
@@ -26,9 +27,12 @@ def execute(name,x):
     if name=='notescope_reconcile':return workflow.reconcile(model.get(x['review_id']),x)
     if name=='notescope_resume':return workflow.resume(x,'DSH')
     if name=='notescope_info':
-        return dict(version=VERSION,platform='DSH',theme='circle',vision='AI 直接分析和训练采集先用 notescope_vision，分别调用 notescope_analyze_by_ai 和 notescope_practice。独立测试先用 notescope_ready。',local_judgement=True,execution='local_python',ocr='local_rapidocr_or_dx',training='separate_local_studio',
+        if x.get('check_chart') is True:
+            import chart_source
+            return chart_source.diagnose(PLATFORM,server.progress),None
+        return dict(version=VERSION,platform=PLATFORM,theme='circle',vision='AI 直接分析和训练采集先用 notescope_vision，分别调用 notescope_analyze_by_ai 和 notescope_practice。独立测试先用 notescope_ready。',local_judgement=True,execution='local_python',ocr='local_rapidocr_or_dx',training='separate_local_studio',
                     workflow=VERSION,display_version='v'+VERSION,default_workflow='hybrid',default_review_scope='focused',usage_reporting='per_turn',restartable=True,work_roles=['sources','layout','judge'],default_token_budget=session_store.default_budget('DSH'),token_budget_enabled=session_store.default_budget('DSH') is not None,focused_limits={'notes':4,'pages':None,'splits':None},
-                    chart_download=True,chart_cache=True,inline_replay=True,test_chart_checks=True,test_argument_retry=True,local_export_wait=True,sync_binding=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(analyzeByAI='vision_only',practice='local_first',hybrid='local_first',test='onnx_only'),weights_path=str(detector.default_path()),
+                    chart_download=True,chart_cache=True,chart_regions=['cn','jp'],inline_replay=True,test_chart_checks=True,test_argument_retry=True,local_export_wait=True,sync_binding=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(analyzeByAI='vision_only',practice='local_first',hybrid='local_first',test='onnx_only'),weights_path=str(detector.default_path()),
                     separate_api=False,calibration='conversation_final',weights_found=detector.default_path().is_file(),r61=r61_review.status(),studio=str(server.HOME/'studio.py'),video_search=bool(server.music_source.downloader()),tools=[t['name'] for t in server.tools],
                     binaries={k:bool(shutil.which(k)) for k in ('ffmpeg','ffprobe','node')}),None
     if name=='notescope_library':return practice_db.stats(),None
@@ -73,7 +77,8 @@ def main():
         grade=field('string','等级文字或本键判定星簇，普通 PERFECT 不报',enum=['GREAT','GOOD','MISS','PERFECT']),
         effect=effect,direction=field('string','看不清省略',enum=['FAST','LATE'])))
     server.tools.extend([
-        tool('info','检查版本与模式。默认先定位最早异常再局部复核。独立测试用 ready。',[]),
+        tool('info','检查版本与模式。只有排查查谱故障时传 check_chart=true，不需要手元。独立测试用 ready。',[],
+             check_chart=field('boolean','联网测试一张公开谱面，返回可分享的分步耗时、版本与错误，不含私人路径。')),
         tool('vision','视觉自检首次传本轮用量标识（如有）。读取返回图片的六位数，再传 check_id 和 code。看不到图停止并报告 NS_VISION_REQUIRED，禁止 OCR、外部脚本及猜测。',[],check_id=s('图片测试编号'),code=s('图片中六位数')),
         tool('model_start','兼容旧版视觉复核入口。默认先用 reconcile 核分定位。',['video','chart','scene','vision_id'],
              **V,**T,**C,vision_id=token,scene=field('string','已核实的手元',enum=['handcam','dual']),hand_ring=arr('手元圆屏框'),capture=arr('双画面圆屏框'),ring=arr('圆屏框'),quad=arr('特写透视校正坐标，左上、右上、左下、右下'),**MIX,
