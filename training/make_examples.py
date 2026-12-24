@@ -43,7 +43,9 @@ def make(folder, *, portable=False):
                 text = label.replace('_',' ')
                 size = rng.randint(17,25)
                 while True:
-                    face = ImageFont.truetype(io.BytesIO(font),size)
+                    # Some Linux builds enable RAQM by default. Use the same
+                    # Latin label layout for all platforms and keep pixel checks strict.
+                    face = ImageFont.truetype(io.BytesIO(font), size, layout_engine=ImageFont.Layout.BASIC)
                     rect = canvas.textbbox((0,0),text,font=face,stroke_width=1)
                     if rect[2]-rect[0] <= 161:
                         break

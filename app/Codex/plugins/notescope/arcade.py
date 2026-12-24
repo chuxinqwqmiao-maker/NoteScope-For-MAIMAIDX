@@ -69,7 +69,10 @@ def font(size,cjk=False):
         loaded=appearance.font('cn' if cjk else 'latin',size)
         if loaded:return loaded
     if cjk:
-        for f,i in [('msyhbd.ttc',0),('msyh.ttc',0),('simhei.ttf',0),('YuGothB.ttc',0),('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',2),('PingFang.ttc',0)]:
+        for f,i in [('msyhbd.ttc',0),('msyh.ttc',0),('simhei.ttf',0),('YuGothB.ttc',0),('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',2),('/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc',2),
+                    ('/usr/share/fonts/google-noto-cjk/NotoSansCJK-Bold.ttc',2),
+                    ('/System/Library/Fonts/PingFang.ttc',0),('/System/Library/Fonts/Supplemental/Songti.ttc',0),
+                    ('/System/Library/Fonts/STHeiti Medium.ttc',0),('PingFang.ttc',0)]:
             try:return ImageFont.truetype(f,size,index=i)
             except OSError:pass
     return ImageFont.truetype(io.BytesIO(nunito),size)

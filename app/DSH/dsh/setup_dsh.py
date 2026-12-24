@@ -9,13 +9,14 @@ VERSION=json.loads((HERE/'package.json').read_text('utf-8-sig'))['version']
 SOURCES=['practice_delivery.py','practice_db.py','neural.py','sequence_review.py','motion_review.py','native_review.py','strike_review.py','timeline_frames.py','closeup.py','rim_alignment.py','rhythm_alignment.py','test_prep.py','chart_source.py','detector.py','hit_effect.py','dx_net.py','train_dx.py','dx_scan.py','local_review.py','score_local.py','slide_review.py','miss_review.py','rim_counter.py','gauge_review.py','gauge_fusion.py','gauge_view.py','score_glare.py','gauge_estimate.py','gauge.html','score_review.py','focused.py','handoff.py','session_store.py','run_usage.py','usage_stages.py','workflow.py', 'calibrate.py', 'audit.html', 'studio.py', 'requirements-c.txt']+['server.py','core.py','audio_mix.py','music_source.py','sight.py','render.py','arcade.py','appearance.py','Nunito.b64','Nunito-OFL.txt','Orbit.b64','Orbit-OFL.txt','player.html','recap.py','recap.js','model_review.py','chart-reader.cjs','chart.js','scoring.js']
 PROFILES=['desktop','web','tui']
 HOME=Path(os.environ.get('DSH_HOME') or Path.home()/'.dsh').expanduser().resolve()
-APP=Path(os.environ.get('LOCALAPPDATA') or Path.home())/'NoteScope'/'DSH'
+APP=(Path(os.environ.get('LOCALAPPDATA') or Path.home())/'NoteScope'/'DSH' if os.name=='nt'
+     else Path.home().resolve()/'.notescope'/'plugins'/'DSH')
 
 def cli():
-    dsh=shutil.which('dsh.cmd') or shutil.which('dsh')
+    dsh=(shutil.which('dsh.cmd') if os.name=='nt' else None) or shutil.which('dsh')
     if not dsh:
         raise ValueError('没有找到 dsh 命令。请在 DeepSeek Harness 中安装命令行工具，重开安装器。')
-    return Path(dsh).resolve()
+    return Path(dsh).resolve() if os.name=='nt' else Path(dsh).absolute()
 
 def ensure_search():
     import importlib.util
@@ -97,7 +98,11 @@ def verify(dest):
     folder=json.loads(cfg['cwd'])
     if Path(folder).resolve()!=dest.resolve() or Path(cmd[-1]).resolve()!=(dest/'dsh_server.py').resolve():
         raise ValueError('插件启动路径不一致，请重新安装。')
-    if str(Path(cmd[0]).resolve())!=str(Path(sys.executable).resolve()) or cmd[1:-1]!=['-B','-X','utf8']:
+    # Two POSIX venvs can have the same symlink target but different packages.
+    target=Path(cmd[0])
+    actual=Path(sys.executable)
+    match=(target.resolve()==actual.resolve() if os.name=='nt' else target==actual)
+    if not match or cmd[1:-1]!=['-B','-X','utf8']:
         raise ValueError('Python 路径或启动参数已变化，请重新安装。')
     calls=[('initialize',dict(protocolVersion='2025-06-18',capabilities={},clientInfo={'name':'notescope-check','version':VERSION})),
            ('tools/list',{}),('tools/call',dict(name='notescope_info',arguments={}))]

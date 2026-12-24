@@ -2,6 +2,12 @@
 import os,sys,json,shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
+# Local marketplace installs remember FFmpeg and Node even for GUI launches.
+if os.name=='posix' and (ROOT/'runtime.json').is_file():
+    bins=json.loads((ROOT/'runtime.json').read_text('utf8'))['bins']
+    if not all(Path(b).is_absolute() and os.pathsep not in b for b in bins):
+        raise ValueError('无效的工具搜索目录，请重新安装插件。')
+    os.environ['PATH']=os.pathsep.join([*bins,os.environ.get('PATH','')])
 import server,model_review as model,calibrate,detector,practice_db,neural
 import workflow,dx_scan,run_usage,practice_delivery,session_store
 VERSION=server.SERVICE_VERSION
