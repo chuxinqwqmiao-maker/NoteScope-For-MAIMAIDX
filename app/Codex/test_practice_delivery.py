@@ -203,7 +203,13 @@ def exercise(folder):
         out,_=call('status',job=job)
         assert out['state']=='done' and out['delivery']==expected,out
         assert Path(out['video_file']).stat().st_size>1024
-        assert Path(out['folder']).parent==folder/'output'
+        # A macOS temp path may be spelled /var or /private/var.
+        # Verify both filesystem identity and the canonical delivery path.
+        delivered=Path(out['folder'])
+        requested=folder/'output'
+        assert delivered.parent.samefile(requested)
+        assert delivered.parent==requested.resolve(strict=True)
+        assert Path(out['video_file']).resolve(strict=True).parent==delivered
         assert json.loads((Path(out['folder'])/'collection.json').read_text('utf8'))==out['collection']
         task=call('task',action='status',task_id=data['task_id'])[0]
         assert task['delivery']==expected and task['collection']==out['collection'] and task['video_file']==out['video_file']
