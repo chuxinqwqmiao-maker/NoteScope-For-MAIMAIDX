@@ -1,0 +1,284 @@
+{
+  "letter1": {
+    "schema": "NoteScope/LetterVerifier-6",
+    "inputs": {
+      "chip": [
+        40,
+        64,
+        3
+      ]
+    },
+    "outputs": {
+      "logits": [
+        6
+      ]
+    },
+    "sha256": "eefce3b3f2e277d326daacb955d65f38d11334db651f92c0ef548f9192055d1d",
+    "npz_sha256": "14d0fceb314d89b2263f170ac0cb8bcbea5d13887574b5751c6a728ba0a6ee6e"
+  },
+  "num1": {
+    "schema": "NoteScope/RimCounter-1",
+    "inputs": {
+      "digit": [
+        1,
+        15,
+        13
+      ]
+    },
+    "outputs": {
+      "logits": [
+        11
+      ]
+    },
+    "sha256": "1d145bee306a5288bb206f3c0082c6bd0b3ca400670a36569dd64260455cbaa1",
+    "npz_sha256": "268b4db0c7cba83e12b6bcfe2e3b1b26b835a430800c4fd9b9f6c7c4bab722d8"
+  },
+  "r5_counter": {
+    "schema": "NoteScope/RimCounter-1",
+    "inputs": {
+      "digit": [
+        1,
+        15,
+        13
+      ]
+    },
+    "outputs": {
+      "logits": [
+        11
+      ]
+    },
+    "sha256": "a1d3e42bdd907c78fce79ba6666e55a657edbc336a796b4812c68229376cfcf8",
+    "npz_sha256": "93ae707cee20ff7b03d22fd3ef6ab645c97d3babdbd9e20f6357fd9a075c5339"
+  },
+  "r5_display": {
+    "schema": "NoteScope/DisplayDigit-1",
+    "inputs": {
+      "digit": [
+        1,
+        32,
+        24
+      ]
+    },
+    "outputs": {
+      "logits": [
+        11
+      ]
+    },
+    "sha256": "a4c32f7814473632b672fc707b1b1059fca4fd49acc01313364c52073f7514f6",
+    "npz_sha256": "62f402eda2736247207b7359d61a4eb3e77e9672c2f2fda2baa80bbb9b3f3758"
+  },
+  "r5_inner": {
+    "schema": "NoteScope/Occlusion-1",
+    "inputs": {
+      "signals": [
+        5,
+        49
+      ]
+    },
+    "outputs": {
+      "logits": [
+        5
+      ]
+    },
+    "sha256": "4f9f88066b01013066649dee7ff07b23ac9420e457f15c5be2383fe6cb4de1f2",
+    "npz_sha256": "83e17cde312ddaaa2d9e12f1f7b93b47621dc86026b678754bed8d951c0e984f"
+  },
+  "r5_link": {
+    "schema": "NoteScope/Occlusion-1",
+    "inputs": {
+      "signals": [
+        5,
+        49
+      ]
+    },
+    "outputs": {
+      "logits": [
+        5
+      ]
+    },
+    "sha256": "c95f5a4302c1ec94847f878cb4dc29f0ef568ca4d86e7373a5444c924ad0dbec",
+    "npz_sha256": "4b64a6dcd5356a61f66d23787cf3660dc7d3008f12397deba8c87ed2664f36dc"
+  },
+  "small2": {
+    "schema": "NoteScope/SmallText-6",
+    "inputs": {
+      "chip": [
+        20,
+        36,
+        3
+      ]
+    },
+    "outputs": {
+      "logits": [
+        2
+      ]
+    },
+    "sha256": "0e07c9e849ede6389b09b6452ece9a843fea1e808ec6839ec4df749c576c75fe",
+    "npz_sha256": "7414c0a43911578b8eaf362fa63958efb7c34b06869f18ebb9e16b2e4ec332ed"
+  },
+  "star1": {
+    "schema": "NoteScope/CenterNumber6",
+    "inputs": {
+      "display": [
+        48,
+        128,
+        3
+      ]
+    },
+    "outputs": {
+      "characters": [
+        7,
+        12
+      ],
+      "width": [
+        4
+      ]
+    },
+    "sha256": "412d8ed095857431ecee94cef1658269fbefa512c3108ed9bcfb6e6bc919d057",
+    "npz_sha256": "c4d22efd2d639cf058736f04f79399ec0dced6657df185d69854caf1690b577d"
+  },
+  "style1": {
+    "schema": "NoteScope/Shape-6",
+    "inputs": {
+      "chip": [
+        28,
+        60,
+        3
+      ]
+    },
+    "outputs": {
+      "logits": [
+        5
+      ]
+    },
+    "sha256": "bf55a5111d5151a6629e6e260be73362ba0e386e526e8c833a1fc324cc8900f5",
+    "npz_sha256": "be40aa51d9c54bf70f4ef9a887a69ba6dc0a328cee321820bf5aefadc038ef0b"
+  },
+  "track1": {
+    "schema": "NoteScope/Track-6",
+    "inputs": {
+      "signals": [
+        5,
+        98
+      ]
+    },
+    "outputs": {
+      "logits": [
+        5
+      ]
+    },
+    "sha256": "fb27cbd8cd2ddcd1edc69cdc43523814aa8103f24889791b29797bf7c8b19e8f",
+    "npz_sha256": "871a328f2ecef0e7f7c88b11cff8e22f89a0ccb6ff66e7c97c8dcd0851b04807"
+  },
+  "track2": {
+    "schema": "NoteScope/Fusion-6",
+    "inputs": {
+      "signals": [
+        5,
+        121
+      ]
+    },
+    "outputs": {
+      "logits": [
+        5
+      ]
+    },
+    "sha256": "4fb36b72a8e5b6a58f544999f350871633d1c7b8b98135ed564e71b81ca4d3cf",
+    "npz_sha256": "275e0982890a40a6dc9bbd27dee4b9227b6f9f0c58e5daebf5a00fe2e793b83c"
+  },
+  "track3": {
+    "schema": "NoteScope/StarMargin-6",
+    "inputs": {
+      "signals": [
+        5,
+        143
+      ]
+    },
+    "outputs": {
+      "logits": [
+        5
+      ]
+    },
+    "sha256": "ece1b83ef374ce786d5173b7b3fd0dd35a89c250d7f4853a2d5784d5062c41c8",
+    "npz_sha256": "fc97b67299e22848de0cae3df6d3dfe432f422f47a1f8ce037fe4f6362876a42"
+  },
+  "track4": {
+    "schema": "NoteScope/Trace-4",
+    "inputs": {
+      "profile": [
+        5,
+        261
+      ],
+      "trace": [
+        5,
+        20,
+        20
+      ]
+    },
+    "outputs": {
+      "logits": [
+        5
+      ]
+    },
+    "sha256": "61c0c463a1097f0bcd4cf8e35405298946e0ead8e38eeed56f34e19bc7eea6cd",
+    "npz_sha256": "23640d998200d9f097b7f16a89f5fb70273c19191779c2417903db9d454cde70"
+  },
+  "visual2": {
+    "schema": "NoteScope/NativeGlyph-6",
+    "inputs": {
+      "frames": [
+        18,
+        40,
+        64,
+        3
+      ],
+      "context": [
+        18,
+        9
+      ]
+    },
+    "outputs": {
+      "grade": [
+        6
+      ],
+      "letters": [
+        18,
+        6
+      ],
+      "location": [
+        18
+      ]
+    },
+    "sha256": "925d449935687563114fb1b77ddc66e77874e5a951f1cc772ef4b7960f0428fd",
+    "npz_sha256": "5373ba91e235d9605d28b7c68680713fc7447e568f63af26015010ae7e3e144c"
+  },
+  "visual3": {
+    "schema": "NoteScope/NativeGlyph-6",
+    "inputs": {
+      "frames": [
+        18,
+        40,
+        64,
+        3
+      ],
+      "context": [
+        18,
+        9
+      ]
+    },
+    "outputs": {
+      "grade": [
+        6
+      ],
+      "letters": [
+        18,
+        6
+      ],
+      "location": [
+        18
+      ]
+    },
+    "sha256": "ae19138aecffcd7d47941e7682a8caa8ae347b481dd2944b69d39dc46241dd64",
+    "npz_sha256": "11ad76a2f104ecaa0b0709fbf83c0d05111474f05588d57d5d0798cc4714d1a7"
+  }
+}

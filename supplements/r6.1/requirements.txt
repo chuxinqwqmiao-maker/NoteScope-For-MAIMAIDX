@@ -1,0 +1,4 @@
+# Runtime and optional handcam reader, 64-bit Python 3.10+
+numpy>=1.24
+onnxruntime>=1.17
+opencv-python>=4.8

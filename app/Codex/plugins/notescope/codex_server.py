@@ -8,7 +8,7 @@ if os.name=='posix' and (ROOT/'runtime.json').is_file():
     if not all(Path(b).is_absolute() and os.pathsep not in b for b in bins):
         raise ValueError('无效的工具搜索目录，请重新安装插件。')
     os.environ['PATH']=os.pathsep.join([*bins,os.environ.get('PATH','')])
-import server,model_review as model,calibrate,detector,practice_db,neural
+import server,model_review as model,calibrate,detector,practice_db,neural,r61_review
 import workflow,dx_scan,run_usage,practice_delivery,session_store
 VERSION=server.SERVICE_VERSION
 from server import tool,field,s,arr,V,T,C,MIX
@@ -28,7 +28,7 @@ def execute(name,x):
         return dict(version=VERSION,platform='Codex',theme='circle',vision='AI 直接分析和训练采集先用 notescope_vision，分别调用 notescope_analyze_by_ai 和 notescope_practice。独立测试先用 notescope_ready。',local_judgement=True,execution='local_python',ocr='local_rapidocr_or_dx',training='separate_local_studio',
                     workflow=VERSION,display_version='v'+VERSION,default_workflow='hybrid',default_review_scope='focused',usage_reporting='per_turn',restartable=True,work_roles=['sources','layout','judge'],default_token_budget=session_store.default_budget('Codex'),token_budget_enabled=False,focused_limits={'notes':4,'pages':None,'splits':None},
                     chart_download=True,chart_cache=True,inline_replay=True,test_chart_checks=True,test_argument_retry=True,local_export_wait=True,sync_binding=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(analyzeByAI='vision_only',practice='local_first',hybrid='local_first',test='onnx_only'),weights_path=str(detector.default_path()),
-                    separate_api=False,calibration='conversation_final',weights_found=detector.default_path().is_file(),studio=str(server.HOME/'studio.py'),video_search=bool(server.music_source.downloader()),tools=[t['name'] for t in server.tools],
+                    separate_api=False,calibration='conversation_final',weights_found=detector.default_path().is_file(),r61=r61_review.status(),studio=str(server.HOME/'studio.py'),video_search=bool(server.music_source.downloader()),tools=[t['name'] for t in server.tools],
                     binaries={k:bool(shutil.which(k)) for k in ('ffmpeg','ffprobe','node')}),None
     if name=='notescope_library':return practice_db.stats(),None
     if name=='notescope_ready':

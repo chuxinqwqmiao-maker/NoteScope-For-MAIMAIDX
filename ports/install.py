@@ -1,4 +1,4 @@
-"""Install the NoteScope v1.0.0 plugins on macOS or Linux, in the current account.
+"""Install the NoteScope v1.0.1 plugins on macOS or Linux, in the current account.
 SPDX-License-Identifier: AGPL-3.0-only
 """
 import argparse
@@ -14,7 +14,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 APP = ROOT / 'app'
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 USER = Path.home().resolve() / '.notescope'
 PY_ENV = USER / 'runtime' / ('v' + VERSION)
 PYTHON = PY_ENV / 'bin/python'
@@ -34,6 +34,7 @@ def verify_files():
     import manage_models
     files = pack_open.verified_files()
     manage_models.verify(ROOT/'models')
+    manage_models.verify_supplement()
     require(all(name in files for name in (
         'ports/install.py', 'ports/requirements.txt', 'app/Codex/setup_codex.py',
         'app/DSH/dsh/setup_dsh.py', 'app/DSH/dsh/command.mjs',
@@ -80,7 +81,8 @@ def runtime(args):
     sp.run([str(PYTHON), '-I', '-c', 'import cv2, onnxruntime, PIL, numpy; from rapidocr_onnxruntime import RapidOCR'], check=True)
     os.execv(str(PYTHON), [str(PYTHON), '-I', '-B', '-X', 'utf8', str(__file__),
                            action, args.client, '--profile', args.profile, '--in-runtime',
-                           *(['--models'] if args.models else [])])
+                           *(['--models'] if args.models else []),
+                           *(['--r61'] if args.r61 else [])])
 
 
 def materialize(files, paths):
@@ -152,7 +154,7 @@ def codex_run(action, files, paths):
 
 
 def menu():
-    print('NoteScope v1.0.0  |  macOS · Linux\n'
+    print('NoteScope v1.0.1  |  macOS · Linux\n'
           '1  安装 Codex     2  安装 DSH Web     3  两端都安装\n'
           '4  安装 DSH 桌面版（已有桌面环境）      0  退出')
     choice = input('请选择数字，直接回车退出  ').strip()
@@ -164,6 +166,8 @@ def menu():
     print('将安装到 ' + str(USER) + '，首次安装需要联网下载 Python 依赖。')
     if input('同时启用随包的 14 个 ONNX 和 DX 参数？不会覆盖已有的其他权重。输入 Y 启用  ').strip().upper() == 'Y':
         values.append('--models')
+        if input('再启用 R6.1 待核建议？它不改分数。输入 Y 启用  ').strip().upper() == 'Y':
+            values.append('--r61')
     return values
 
 
@@ -174,6 +178,7 @@ def main():
     p.add_argument('--profile', choices=('web', 'desktop', 'tui'), default='web',
                    help='DSH 的配置，默认 web')
     p.add_argument('--models', action='store_true', help='安装时启用随包模型，遇到不同文件即停止')
+    p.add_argument('--r61', action='store_true', help='搭配 --models 启用 R6.1 待核建议')
     p.add_argument('--in-runtime', action='store_true', help=argparse.SUPPRESS)
     values = sys.argv[1:]
     if not values:
@@ -181,9 +186,10 @@ def main():
     args = p.parse_args(values)
     require(sys.version_info >= (3, 10) and sys.maxsize > 2**32, '需要 64 位 Python 3.10 或更新版本。')
     require(not args.models or args.action == 'install', '--models 只适用于 install。')
+    require(not args.r61 or args.models, '--r61 需要同时指定 --models。')
     files = verify_files()
     if args.action == 'verify':
-        print('发行文件、14 个 ONNX 和 DX 参数校验通过。未安装插件。')
+        print('发行文件、14 个基础网络、15 个 R6.1 网络和 DX 参数校验通过。未安装插件。')
         return
     require(sys.platform in ('darwin', 'linux'), '这是 macOS 和 Linux 入口。Windows 请用 .cmd 安装。')
     require(args.client, '请选择 codex / dsh / both。')
@@ -209,6 +215,8 @@ def main():
                     manage_models.verify(target)
                 except (OSError, ValueError):
                     raise ValueError('已有不同的模型，文件已保留。请去掉 --models 后安装插件。') from None
+        if args.r61:
+            manage_models.check_word_destination()
         if not args.in_runtime:
             runtime(args)
         require(Path(sys.prefix).resolve() == PY_ENV and Path(sys.executable) == PYTHON,
@@ -216,6 +224,8 @@ def main():
         manage_models.preflight()
         if args.models:
             print(manage_models.deploy(), flush=True)
+        if args.r61:
+            print(manage_models.deploy_words(), flush=True)
         if any(os.getenv(k) for k in ('NOTESCOPE_JUDGE_MODEL', 'NOTESCOPE_DX_MODEL')):
             print('检测到自定义模型路径，运行时环境变量优先。')
         elif not (USER/'models/judge.onnx').is_file():

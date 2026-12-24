@@ -98,6 +98,21 @@ def activation(folder, env):
     before = {p.name: p.stat().st_mtime_ns for p in where.iterdir()}
     child(script, ['enable'], folder, env, b'Y\n')
     assert before == {p.name: p.stat().st_mtime_ns for p in where.iterdir()}
+    word = folder/'.notescope/r6.1'
+    child(script, ['enable-r61'], folder, env, b'n\n')
+    assert not word.exists()
+    child(script, ['enable-r61'], folder, env, b'Y\n')
+    manager.verify_words(word)
+    stamps = {f.name:f.stat().st_mtime_ns for f in word.iterdir()}
+    child(script, ['enable-r61'], folder, env, b'Y\n')
+    assert stamps == {f.name:f.stat().st_mtime_ns for f in word.iterdir()}
+    (word/'local-only').write_text('keep',encoding='ascii')
+    child(script, ['enable-r61'], folder, env, b'Y\n', expect=1)
+    assert (word/'local-only').read_text('ascii') == 'keep'
+    word.rename(folder/'original-word')
+    child(script, ['enable-r61'], folder, env, b'Y\n')
+    manager.verify_words(word)
+    assert before == {p.name:p.stat().st_mtime_ns for p in where.iterdir()}
     marker = where/'judge.bundle.json'
     marker.write_text('existing file to preserve', encoding='ascii')
     child(script, ['enable'], folder, env, b'Y\n', expect=1)
@@ -113,14 +128,19 @@ def main():
     if not __debug__:
         sys.exit('Run without -O to check all assertions.')
     manager.verify(ROOT/'models')
+    manager.verify_supplement()
     tables()
     with tempfile.TemporaryDirectory(prefix='notescope-kit-') as tmp:
         home = Path(tmp).resolve()
         env = isolated(home, ROOT/'models')
         env.update(YOLO_CONFIG_DIR=str(home/'yolo'), YOLO_OFFLINE='true', YOLO_AUTOINSTALL='false',
                    WANDB_MODE='disabled', TORCH_HOME=str(home/'torch'), CUDA_VISIBLE_DEVICES='')
+        env['NOTESCOPE_R61_MODELS']=str(home/'.notescope/r6.1')
         example_checks(home, env)
         activation(home, env)
+        public=ROOT/'supplements/r6.1'
+        child(public/'test_r61.py', [], home, env)
+        print('R6.1 CPU, geometry, masked inputs, two-view agreement and file protection passed.')
         for client in ('Codex', 'DSH'):
             output = child(ROOT/'tests/media.py', [client], ROOT/'app'/client, env)
             print(output.strip())

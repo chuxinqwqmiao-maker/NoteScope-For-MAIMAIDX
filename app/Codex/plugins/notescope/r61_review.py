@@ -1,0 +1,488 @@
+# SPDX-License-Identifier: MIT
+"""Optional visual2 + visual3 word evidence for a completed v1.0.x independent review.
+The stamp and screen coordinates follow NoteScope app/ (MIT).
+No HUD templates, score reconstruction, feedback loop, or edits to existing reviews.
+"""
+
+from __future__ import annotations
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import math
+import os
+
+GRADES = ("CRITICAL_PERFECT", "PERFECT", "GREAT", "GOOD", "MISS")
+WEIGHTS = {
+    "visual2": "925d449935687563114fb1b77ddc66e77874e5a951f1cc772ef4b7960f0428fd",
+    "visual3": "ae19138aecffcd7d47941e7682a8caa8ae347b481dd2944b69d39dc46241dd64",
+}
+
+JUDGE_SHA = "0d7afa2c37570522bbdf2c53cb444561a9a1fe09d47fe7fe2b12e9e02a0e5611"
+OFFSETS = tuple(k / 25.0 for k in range(-4, 14))
+PENDING = "UNCERTAIN"
+
+
+def location():
+    override = os.environ.get("NOTESCOPE_R61_MODELS", "").strip()
+    if override.lower() in {"off", "0", "disabled"}:
+        return None
+    return (
+        Path(override).expanduser().absolute()
+        if override
+        else Path.home().resolve() / ".notescope" / "r6.1"
+    )
+
+
+def payload(name, directory):
+    if name not in WEIGHTS:
+        raise ValueError("Unexpected auxiliary model")
+    path = directory / (name + ".onnx")
+    if (
+        path.is_symlink()
+        or not path.is_file()
+        or path.resolve() != path.absolute()
+        or path.stat().st_size > 2_000_000
+    ):
+        raise ValueError("Missing or redirected R6.1 network")
+    data = path.read_bytes()
+    if sha256(data).hexdigest() != WEIGHTS[name]:
+        raise ValueError("R6.1 model digest mismatch")
+    return data
+
+
+def status():
+    result = dict(version="R6.1", scope="word_suggestions", state="inactive", networks=0)
+    try:
+        d = location()
+        if d is None:
+            result["state"] = "disabled"
+        elif d.exists():
+            for name in WEIGHTS:
+                payload(name, d)
+            result.update(state="enabled", networks=len(WEIGHTS))
+    except (OSError, RuntimeError, ValueError):
+        result["state"] = "model_mismatch"
+    return result
+
+
+class Network:
+    """Read only fixed, hash-checked ONNX bytes from the selected model directory."""
+
+    def __init__(self, name, directory):
+        import onnxruntime as ort
+
+        opt = ort.SessionOptions()
+        opt.intra_op_num_threads = 2
+        opt.inter_op_num_threads = 1
+        self.session = ort.InferenceSession(
+            payload(name, directory), sess_options=opt, providers=["CPUExecutionProvider"]
+        )
+
+    def __call__(self, **inputs):
+        import numpy as np
+
+        keys = ("grade", "letters", "location")
+        values = self.session.run(list(keys), inputs)
+        if not all(np.isfinite(x).all() for x in values):
+            raise ValueError("Nonfinite output")
+        return dict(zip(keys, values, strict=True))
+
+
+def assist(video, folder, project, guard=lambda: None):
+    """Keep suggestions separate from all primary events, scores, reports and training data."""
+    base = project.get("model_review") or {}
+    if base.get("mode") != "test" or project.get("clip") or project.get("scene") != "handcam":
+        return None
+    s = status()
+    if s["state"] in ("disabled", "inactive"):
+        return None
+    if s["state"] != "enabled":
+        return s
+    if base.get("model_id") != JUDGE_SHA:
+        return dict(s, state="base_mismatch")
+    if not base.get("uncertain"):
+        return dict(s, state="no_pending", examined=0, suggestions=0, changes_applied=0)
+    try:
+        report = review(Path(video), Path(folder), location(), guard)
+        guard()
+        return dict(
+            s,
+            **{
+                k: report[k]
+                for k in (
+                    "rows",
+                    "examined",
+                    "pending_original",
+                    "suggestions",
+                    "changes_applied",
+                )
+            },
+            state="complete",
+        )
+    except InterruptedError:
+        raise
+    except Exception as exc:
+        return dict(s, state="skipped", reason=type(exc).__name__)
+
+
+def brief(record):
+    if not isinstance(record, dict) or record.get("state") not in {
+        "no_pending",
+        "complete",
+        "base_mismatch",
+        "model_mismatch",
+        "skipped",
+    }:
+        return None
+    result = dict(
+        version="R6.1", state=record["state"], scope="word_suggestions", changes_applied=0
+    )
+    for key in ("examined", "suggestions", "pending_original"):
+        n = record.get(key)
+        if type(n) is int and 0 <= n <= 1000000:
+            result[key] = n
+    return result
+
+
+def stamp(path):
+    length = path.stat().st_size
+    h = sha256(str(length).encode())
+    with path.open("rb") as handle:
+        for i in range(5):
+            handle.seek(max(0, length - 65536) * i // 4)
+            h.update(handle.read(65536))
+    return h.hexdigest()
+
+
+def read_project(video, folder):
+    if not video.is_file() or video.suffix.lower() not in {
+        ".mp4",
+        ".mov",
+        ".avi",
+        ".mkv",
+        ".m4v",
+        ".webm",
+    }:
+        raise ValueError("Expected a local video file")
+    p = json.loads((folder / "review.notescope.json").read_text("utf-8-sig"))
+    r = json.loads((folder / "inference.json").read_text("utf-8-sig"))
+    h = p.get("model_review") or {}
+    if not (
+        r.get("schema") == "NoteScope/Inference-1"
+        and r.get("method") == h.get("method") == "onnx_only"
+        and r.get("mode") == h.get("mode") == "test"
+        and r.get("model_id") == h.get("model_id") == JUDGE_SHA
+        and r.get("review_id")
+        and r["review_id"] == h.get("review_id")
+        and r.get("min_score") == 0.8
+        and r.get("ocr") is False
+        and r.get("visual_review") is False
+        and p.get("scene") == "handcam"
+        and not p.get("clip")
+    ):
+        raise ValueError("Need a matching full, unedited v1.0.x /ns test handcam project")
+    if not stamp(video) == r.get("source") == p.get("source_stamp"):
+        raise ValueError("Video stamp mismatch")
+    notes = p["notes"]
+    if not notes or len(r["rows"]) != len(notes) or len(notes) != r.get("total"):
+        raise ValueError("Incomplete chart")
+    seq = []
+    for row in r["rows"]:
+        idx = row["noteId"]
+        if type(idx) is not int or idx < 1 or idx > len(notes):
+            raise ValueError("Unknown note")
+        note = notes[idx - 1]
+        q = float(row["q"])
+        chart_time = float(p["offset"]) + float(note["t"]) + float(note["len"])
+        if (
+            not math.isfinite(q)
+            or not math.isfinite(chart_time)
+            or abs(q - chart_time) > 1.1e-5
+            or q < 0
+            or q > p["duration"] + 0.32
+            or row["kind"] != note["type"].upper()
+        ):
+            raise ValueError("Invalid timing or note kind")
+        pos = str(row["position"])
+        expected = note.get("zone") or ("?" if note["type"] == "touch" else str(note["k"]))
+        if expected != pos:
+            raise ValueError("Chart position mismatch")
+        seq.append(
+            dict(
+                id=idx,
+                q=q,
+                pos=pos,
+                kind=row["kind"],
+                tail=("slide" in row or row["kind"] == "SLIDE"),
+                part=note.get("part", ""),
+                raw=row["decision"]["grade"],
+                onset=row["decision"].get("onset"),
+            )
+        )
+    if len({n["id"] for n in seq}) != len(seq):
+        raise ValueError("Duplicate note")
+    seq.sort(key=lambda n: n["q"])
+    return seq, p, r
+
+
+def projection(project, raw):
+    import numpy as np
+    import cv2
+
+    quad = project.get("quad")
+    if not quad:
+        x, y, w, h = raw["area"]
+        quad = [x, y, x + w, y, x, y + h, x + w, y + h]
+    points = np.asarray(quad, np.float32).reshape(4, 2)
+    if (
+        not np.isfinite(points).all()
+        or abs(points).max() > 2
+        or not cv2.isContourConvex(points[[0, 1, 3, 2]])
+        or cv2.contourArea(points[[0, 1, 3, 2]]) < 0.002
+    ):
+        raise ValueError("Invalid playfield")
+    points *= np.float32([project["width"], project["height"]])
+    radius = 0.454
+    basis = np.float32([[-1, -1], [1, -1], [-1, 1], [1, 1]]) / (2 * radius)
+    transform = cv2.getPerspectiveTransform(basis, points)
+    maps = {}
+    y, x = np.mgrid[0:58, 0:80].astype("f")
+    x = ((x + 0.5) / 80 - 0.5) * 0.346
+    y = (y + 0.5 - 29) * 0.346 / 80
+    for key in range(1, 9):
+        angle = math.radians(((key - 0.5) * 45 + 180) % 360 - 180)
+        u = 0.5 + 0.348 * math.sin(angle)
+        v = 0.5 - 0.348 * math.cos(angle)
+        xx = u + np.cos(angle) * x - np.sin(angle) * y
+        yy = v + np.sin(angle) * x + np.cos(angle) * y
+        grid = ((np.stack([xx, yy], 2) - 0.5) / radius).astype("f")
+        maps[str(key)] = cv2.perspectiveTransform(grid, transform)
+    return maps
+
+
+def extract(video, project, raw, seq, indices, guard=lambda: None):
+    """One forward scan using native timestamps. Only retain 18 small BGR crops per target."""
+    import numpy as np
+    import cv2
+
+    maps = projection(project, raw)
+    frames = np.empty((len(indices), 18, 40, 64, 3), np.uint8)
+    times = np.empty((len(indices), 18), np.float64)
+    todo = sorted(
+        (seq[i]["q"] + dt, j, k) for j, i in enumerate(indices) for k, dt in enumerate(OFFSETS)
+    )
+    ptr = 0
+
+    def consume(frame, t, until):
+        import cv2
+
+        nonlocal ptr
+        while ptr < len(todo) and todo[ptr][0] <= until:
+            _, j, k = todo[ptr]
+            note = seq[indices[j]]
+            patch = cv2.remap(frame, maps[note["pos"]], None, cv2.INTER_LINEAR)
+            cv2.resize(patch, (64, 40), dst=frames[j, k], interpolation=cv2.INTER_AREA)
+            times[j, k] = t
+            ptr += 1
+
+    cap = cv2.VideoCapture(str(video.resolve()), cv2.CAP_FFMPEG)
+    try:
+        if not cap.isOpened():
+            raise ValueError("Cannot decode this local video")
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        if not 12 <= fps <= 65:
+            raise ValueError("Expected a source between 12 and 65 fps")
+        first = max(0, seq[0]["q"] - 1.15)
+        end = min(project["duration"] - 0.001, seq[-1]["q"] + 0.51)
+        prev = None
+        last = -1.0
+        count = 0
+        while cap.grab():
+            count += 1
+            if count % 8 == 0:
+                guard()
+            t = round(cap.get(cv2.CAP_PROP_POS_MSEC) * 0.001, 7)
+            if not math.isfinite(t):
+                raise ValueError("Invalid frame time")
+            if t < first or t <= last:
+                continue
+            if t > end:
+                break
+            if t < todo[ptr][0] - 0.25:
+                continue
+            ok, fr = cap.retrieve()
+            if not ok or fr.shape != (project["height"], project["width"], 3):
+                raise ValueError("Video dimensions or decode mismatch")
+            if prev is not None:
+                consume(prev, last, (last + t) * 0.5)
+            prev, last = fr, t
+            if ptr == len(todo):
+                break
+        if prev is None or last < todo[-1][0] - 0.18:
+            raise ValueError("Insufficient native frame timestamps")
+        consume(prev, last, float("inf"))
+    finally:
+        cap.release()
+    if not np.isfinite(times).all() or (np.diff(times, axis=1) < 0).any():
+        raise ValueError("Unusable frame timestamps")
+    return frames, times
+
+
+def neighbors(seq, i):
+    n = seq[i]
+    return [
+        seq[k]
+        for k in range(max(0, i - 36), min(len(seq), i + 37))
+        if k != i and seq[k]["pos"] == n["pos"]
+    ]
+
+
+def context(seq, indices, times):
+    import numpy as np
+
+    c = np.zeros((len(indices), 18, 9), np.float32)
+    for j, i in enumerate(indices):
+        n = seq[i]
+        same = [x for x in neighbors(seq, i) if x["tail"] == n["tail"]]
+        q = n["q"]
+        prev = min([q - x["q"] for x in same if x["q"] <= q] + [0.8])
+        nxt = min([x["q"] - q for x in same if x["q"] >= q] + [0.8])
+        c[j, :, 3:] = [
+            prev,
+            nxt,
+            int(n["tail"]),
+            int(n["kind"] == "TOUCH"),
+            int(n["kind"] == "HOLD" or n["part"] == "长按"),
+            int(n["part"] == "星头"),
+        ]
+        c[j, :, 0] = times[j] - q
+        c[j, :, 1] = np.r_[True, np.diff(times[j]) > 1e-5]
+        c[j, :, 2] = np.clip(c[j, :, 0] + c[j, :, 3], 0, 1)
+    return c
+
+
+def softmax(x):
+    import numpy as np
+
+    ex = np.exp(x - x.max(-1, keepdims=True))
+    return ex / ex.sum(-1, keepdims=True)
+
+
+def decisions(out, ctx):
+    votes = softmax(out["grade"])
+    letters = softmax(out["letters"])
+    weights = softmax(out["location"])
+    found = []
+    for i, x in enumerate(votes):
+        grade = int(x.argmax())
+        confidence = float(x[grade])
+        support = (ctx[i, :, 1] > 0.5) & (letters[i, :, grade] >= 0.80) & (weights[i] >= 0.035)
+        peak = float(ctx[i, weights[i].argmax(), 0])
+        if grade >= len(GRADES) or confidence < 0.95 or support.sum() < 2:
+            found.append(None)
+        else:
+            found.append((GRADES[grade], confidence, support, peak))
+    return found
+
+
+def candidate(seq, i, a, b, times):
+    """Suggestions only. No score, achievement, or training truth is inferred here."""
+    import numpy as np
+
+    n = seq[i]
+    if (
+        n["raw"] != PENDING
+        or n["kind"] == "TOUCH"
+        or n["tail"]
+        or n["pos"] not in "12345678"
+        or len(n["pos"]) != 1
+    ):
+        return {"reason": "outside_word_scope"}
+    if a is None or b is None or a[0] != b[0]:
+        return {"reason": "insufficient_agreement"}
+    if abs(a[3] - b[3]) > 0.105 or not np.any(a[2] & b[2]):
+        return {"reason": "different_peaks"}
+    grade = a[0]
+    hold = n["kind"] == "HOLD" or n["part"] == "长按"
+    lo, hi = ((-0.04, 0.32) if hold else (0.11, 0.395)) if grade == "MISS" else (-0.099, 0.232)
+    if not all(lo <= v[3] <= hi for v in (a, b)):
+        return {"reason": "outside_feedback_window"}
+    evidence = np.unique(times[a[2] | b[2]])
+    if len(evidence) < 2 or np.diff(evidence).min() > 0.112:
+        return {"reason": "insufficient_timestamps"}
+    for x in neighbors(seq, i):
+        if not x["tail"] and abs(x["q"] - n["q"]) < 0.208:
+            return {"reason": "same_key_overlap"}
+        if (
+            abs(x["q"] - n["q"]) < 0.35
+            and x["raw"] == grade
+            and x["onset"] is not None
+            and np.abs(evidence - float(x["onset"])).min() < 0.096
+        ):
+            return {"reason": "already_assigned"}
+    return dict(suggestion=grade, network_score=min(a[1], b[1]), times=evidence.tolist())
+
+
+def review(video, folder, directory=None, guard=lambda: None):
+    import numpy as np
+
+    guard()
+    if directory is None:
+        directory = Path(__file__).resolve().parent / "models"
+    seq, p, r = read_project(video, folder)
+    findings = {}
+    indices = []
+    for i, n in enumerate(seq):
+        if n["raw"] != PENDING:
+            continue
+        item = dict(noteId=n["id"], q=n["q"], original=n["raw"])
+        findings[i] = item
+        if n["tail"] or n["kind"] == "TOUCH" or n["pos"] not in tuple("12345678"):
+            item["reason"] = "outside_word_scope"
+        else:
+            indices.append(i)
+    if indices:
+        frames, times = extract(video, p, r, seq, indices, guard)
+        ctx = context(seq, indices, times)
+        nets = [Network(name, directory) for name in WEIGHTS]
+        for start in range(0, len(indices), 32):
+            guard()
+            section = slice(start, start + 32)
+            data = dict(frames=frames[section].astype(np.float32) / 255.0, context=ctx[section])
+            left, right = [decisions(m(**data), data["context"]) for m in nets]
+            for i, a, b, t in zip(indices[section], left, right, times[section], strict=True):
+                findings[i].update(candidate(seq, i, a, b, t))
+    return dict(
+        schema="NoteScope/R6.1-WordSuggestions-1",
+        mode="suggestions_only",
+        networks=["visual2", "visual3"],
+        pending_original=len(findings),
+        examined=len(indices),
+        suggestions=sum("suggestion" in x for x in findings.values()),
+        changes_applied=0,
+        rows=list(findings.values()),
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("video", type=Path)
+    parser.add_argument(
+        "project", type=Path, help="Folder with inference.json and review.notescope.json"
+    )
+    parser.add_argument("output", type=Path, help="New local JSON filename")
+    parser.add_argument(
+        "--models", type=Path, help="Directory containing visual2.onnx and visual3.onnx"
+    )
+    args = parser.parse_args()
+    if args.output.suffix.lower() != ".json" or args.output.exists():
+        parser.error("Use a new .json file")
+    report = review(args.video, args.project, args.models)
+    with args.output.open("x", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2, allow_nan=False)
+    print({k: v for k, v in report.items() if k != "rows"})
+
+
+if __name__ == "__main__":
+    main()
