@@ -1,0 +1,132 @@
+"""Native CLI integration test. Uses isolated homes, synthetic media, no logins.
+SPDX-License-Identifier: AGPL-3.0-only
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import pack
+
+
+def run(argv, home, env, ok=True, capture=False, data=None):
+    print('Testing', Path(argv[0]).name, *[str(a)[:60] for a in argv[1:4]], flush=True)
+    result = sp.run(argv, cwd=home, env=env, input=data, timeout=360,
+                    stdout=sp.PIPE if capture else None)
+    if (result.returncode == 0) != ok:
+        raise RuntimeError('Unexpected exit status ' + str(result.returncode) + ' for ' + str(argv[:2]))
+    return result.stdout
+
+
+def sandbox(home):
+    env = {k: v for k, v in os.environ.items() if k in (
+        'PATH', 'LANG', 'LC_ALL', 'LD_LIBRARY_PATH', 'TZ', 'SSL_CERT_FILE')}
+    for name in ('tmp', 'config', 'cache', 'codex', 'dsh'):
+        (home/name).mkdir(exist_ok=True)
+    models = home/'.notescope/models'
+    env.update(HOME=str(home), USERPROFILE=str(home), TMPDIR=str(home/'tmp'),
+               XDG_CONFIG_HOME=str(home/'config'), XDG_CACHE_HOME=str(home/'cache'),
+               CODEX_HOME=str(home/'codex'), DSH_HOME=str(home/'dsh'),
+               NOTESCOPE_TASK_HOME=str(home/'tasks'), NOTESCOPE_LIBRARY=str(home/'empty.db'),
+               NOTESCOPE_JUDGE_MODEL=str(models/'judge.onnx'), NOTESCOPE_DX_MODEL=str(models/'dx-simple.npz'),
+               NOTESCOPE_CHARTS=str(home/'charts'), NOTESCOPE_TEST='1', NOTESCOPE_DEVICE='cpu',
+               NOTESCOPE_PYTHON=sys.executable, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='2',
+               PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1', PIP_DISABLE_PIP_VERSION_CHECK='1',
+               CI='true', NO_COLOR='1')
+    return env
+
+
+def probe(home, env, client):
+    binaries = {k: shutil.which(k, path=env['PATH']) for k in ('codex', 'dsh')}
+    if client == 'codex':
+        config = json.loads(run([binaries['codex'], 'mcp', 'list', '--json'], home, env, capture=True))
+        target = next(m['transport'] for m in config if m['name'] == 'notescope' and m['enabled'])
+        bound = Path(target['cwd'])
+        cmd = [target['command'], *target['args']]
+    else:
+        profile = Path(env['DSH_HOME'])/'profiles/web'
+        bundle = profile/'node_modules/dsh-notescope'
+        text = (bundle/'cordis.patch.yml').read_text('utf8')
+        values = {k.strip(): v.strip() for k, v in (line.split(':', 1) for line in text.splitlines() if ':' in line)}
+        bound = Path(json.loads(values['cwd']))
+        cmd = [json.loads(values['command']), *json.loads(values['args'])]
+        assert (bundle/'command.mjs').read_bytes() == (bound/'command.mjs').read_bytes()
+    assert bound.is_relative_to(home) and Path(cmd[0]) == home/'.notescope/runtime/v1.0.0/bin/python'
+    calls = [('initialize', dict(protocolVersion='2025-06-18', capabilities={}, clientInfo={'name':'smoke','version':'1'})),
+             ('tools/list', {}), ('tools/call', dict(name='notescope_info', arguments={})),
+             ('tools/call', dict(name='notescope_vision', arguments={}))]
+    raw = ''.join(json.dumps(dict(jsonrpc='2.0', id=i, method=m, params=a))+'\n'
+                  for i, (m, a) in enumerate(calls, 1)).encode()
+    # Finder and GUI programs may not inherit a shell's PATH.
+    clean = dict(env, PATH='/usr/bin:/bin')
+    data = run(cmd, bound, clean, capture=True, data=raw)
+    result = [json.loads(line)['result'] for line in data.splitlines()]
+    info = json.loads(result[2]['content'][0]['text'])
+    assert info['platform'].lower() == client and info['version'] == '1.0.0'
+    assert len(result[1]['tools']) == 22 and result[3]['content'][1]['type'] == 'image'
+    assert info['weights_found'] and info['dx_enabled'] and all(info['binaries'][name] for name in ('ffmpeg', 'ffprobe', 'node'))
+    assert info['test_argument_retry'] and info['chart_cache'] and info['default_token_budget'] is None
+    script = ('import arcade; f=arcade.font(48,True); '
+              'assert bytes(f.getmask("舞"))!=bytes(f.getmask("萌")),f.getname(); print("CJK font",f.getname())')
+    run([cmd[0], '-B', '-c', script], bound, clean)
+    print(client, 'registered and working with a minimal PATH and the original folder moved', flush=True)
+
+
+def test(tmp):
+    system = 'macOS' if sys.platform == 'darwin' else 'Linux'
+    packages = tmp/'packages'
+    packages.mkdir()
+    archive = pack.create(packages, system)
+    folder = tmp/'下载 测试'
+    folder.mkdir()
+    # Use the OS extractor, including its handling of permission bits.
+    ext, entry = pack.FORMATS[system]
+    if ext == '.zip':
+        sp.run(['unzip', '-qq', archive], cwd=folder, check=True)
+    else:
+        sp.run(['tar', '-xzf', archive], cwd=folder, check=True)
+    kit = folder/(pack.PREFIX + system)
+    launcher = kit/entry
+    assert os.access(launcher, os.X_OK)
+    home = tmp/'测试 account'
+    home.mkdir()
+    env = sandbox(home)
+    run([launcher, 'verify'], home, env)
+    assert not (home/'.notescope').exists()
+    default = home/'.notescope/models'
+    default.mkdir(parents=True)
+    marker = default/'local-only'
+    marker.write_bytes(b'keep')
+    run([launcher, 'install', 'both', '--models'], home, env, ok=False)
+    assert marker.read_bytes() == b'keep' and not (home/'.notescope/runtime').exists()
+    default.rename(home/'original-models')
+    run([launcher, 'install', 'both', '--models'], home, env)
+    stamps = {p: p.stat().st_mtime_ns for p in default.iterdir()}
+    assert len(stamps) == 16
+    run([launcher, 'install', 'both', '--models'], home, env)
+    assert all(p.stat().st_mtime_ns == n for p, n in stamps.items())
+    moved = tmp/'移动后的安装文件'
+    kit.rename(moved)
+    launcher = moved/entry
+    run([launcher, 'check', 'both'], home, env)
+    for client in ('codex', 'dsh'):
+        probe(home, env, client)
+    py = home/'.notescope/runtime/v1.0.0/bin/python'
+    run([py, '-B', '-u', moved/'tests/check_open.py'], home, env)
+    run([launcher, 'remove', 'both'], home, env)
+    assert all(p.stat().st_mtime_ns == n for p, n in stamps.items())
+    assert not (home/'empty.db').exists()
+    assert not list((home/'.notescope/plugins').rglob('*.sqlite*'))
+    print(system, 'native install, repeat, check, move, media, remove and preservation passed.')
+
+
+if __name__ == '__main__':
+    if not __debug__ or sys.platform not in ('linux', 'darwin'):
+        sys.exit('Use normal Python on Linux or macOS.')
+    with tempfile.TemporaryDirectory(prefix='notescope-ports-') as tmp:
+        test(Path(tmp).resolve())
