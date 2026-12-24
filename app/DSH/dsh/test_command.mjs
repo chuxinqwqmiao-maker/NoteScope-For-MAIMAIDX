@@ -270,6 +270,16 @@ try {
   const tool=(name,a=desktop,args={})=>onTool({agent:a,name,arguments:args},async()=>({kind:'allow'}))
   const assistant=(turn,step,n,body=[])=>local('assistant/message',{turn,step,usage:{inputTokens:1,cacheReadTokens:n-2,outputTokens:1},message:{content:body}},8150+step)
   const ready={type:'tool-call',name:'mcp__notescope__notescope_ready',arguments:JSON.stringify({video:'D:/records/song.mp4'}),id:'ready'}
+  // Paths from Finder, Files and a terminal, including a space in the basename.
+  for(const file of ['/Volumes/Sample/Movies/手元 01.mp4','/tmp/notescope/Videos/test 02.mkv']){
+    for(const text of ['@"'+file+'" /ns test','/ns test "'+file+'"']){
+      const accepted=await enter({session:{}},5,1,[user(text)])
+      const guidance=accepted.messages[0].content.at(-1).text
+      assert.ok(guidance.includes('notescope_ready'))
+      assert.doesNotMatch(guidance,/token_budget=\d+/)
+      assert.ok(accepted.messages[0].content.some(block=>block.text?.includes(file)))
+    }
+  }
   const unrelated=user('这次 /ns test 为什么慢？')
   assert.deepEqual((await enter({session:{}},5,1,[unrelated])).messages,[unrelated])
   local('turn/start',{turn:5},8000)

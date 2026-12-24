@@ -1,16 +1,18 @@
 # NoteScope v1.0.0
 
-**这把掉在哪几颗？下一把该练哪段？** NoteScope 可以把一段舞萌 DX 手元做成带判定记录的视频和能点选的时间轴。点掉分最高的那根柱子，就能跳回失误前，看当时打的是子弹、扫键、轴交互，还是哪一条星星。支持 Windows，非官方工具。
+**这把掉在哪几颗？下一把该练哪段？** NoteScope 可以把一段舞萌 DX 手元做成带判定记录的视频和能点选的时间轴。点掉分最高的那根柱子，就能跳回失误前，看当时打的是子弹、扫键、轴交互，还是哪一条星星。支持 Windows、macOS 和 Linux。这是舞萌玩家制作的非官方工具。
 
-[第一次使用](#快速开始) · [四种模式](#选择分析模式) · [处理流程图](#从视频到复盘) · [核分示例](#如何计算达成率) · [看懂成片](#如何阅读复盘) · [训练原理](#模型是怎么训练的) · [历史评测](#如何看待模型成绩) · [本地训练](#用自己的视频训练) · [排查问题](#常见问题) · [隐私与许可](#隐私与许可)
+[第一次使用](#快速开始) · [macOS 和 Linux 安装](#macos-和-linux-安装) · [Windows 安装](#windows-安装) · [四种模式](#选择分析模式) · [处理流程图](#从视频到复盘) · [核分示例](#如何计算达成率) · [看懂成片](#如何阅读复盘) · [训练原理](#模型是怎么训练的) · [历史评测](#如何看待模型成绩) · [本地训练](#用自己的视频训练) · [排查问题](#常见问题) · [隐私与许可](#隐私与许可)
 
 > **先看版本和范围。** 这里是 v1.0.0 完整开放版。双端插件、运行模型、可继续训练的数值参数、训练代码、汇总统计与合成标注一起提供。无需原始数据库。[用浏览器离线阅读本页](README.html)。
 >
 > **手元中有他人或个人信息时，先做遮挡并检查声音。** 本地模型可以独立给出判定。用 Codex 或 DeepSeek 认歌、看谱或复核时，选出的画面会交给你选的 AI，搜谱和找音源时还会用到曲名、谱种和难度。看详情请读[数据与隐私](app/PRIVACY.md)。
 
-**[下载 Windows 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.0/NoteScope-v1.0.0-Open-Windows.zip) · [下载双端程序更新包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.0/NoteScope-v1.0.0-Windows.zip) · [文件校验值](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.0/SHA256SUMS.txt) · [版本记录](app/CHANGELOG.md)**
+**[Windows 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.0/NoteScope-v1.0.0-Open-Windows.zip) · [macOS 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.0/NoteScope-v1.0.0-Open-macOS.zip) · [Linux 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.0/NoteScope-v1.0.0-Open-Linux.tar.gz)**
 
-**装过旧版的玩家**　已有模型可以继续用。解压程序更新包，运行 `Codex/Install.cmd` 或 `DSH/Install-DSH.cmd`，重启客户端并新建对话。新旧包有同名版本，可以让 AI 调用 `notescope_info`，看到 `sync_binding=true`、`test_chart_checks=true` 和 `local_export_wait=true` 就是这次修订版。
+[Windows 程序更新包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.0/NoteScope-v1.0.0-Windows.zip) · [Windows 校验值](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.0/SHA256SUMS.txt) · [macOS 和 Linux 校验值](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.0/SHA256SUMS-macOS-Linux.txt) · [版本记录](app/CHANGELOG.md)
+
+**Windows 上装过旧版的玩家**　已有模型可以继续用。解压程序更新包，运行 `Codex/Install.cmd` 或 `DSH/Install-DSH.cmd`，重启客户端并新建对话。新旧包有同名版本，可以让 AI 调用 `notescope_info`，看到 `sync_binding=true`、`test_chart_checks=true` 和 `local_export_wait=true` 就是这次修订版。
 
 **找谱和对音**　确认曲名、谱种和难度后，程序会自动找公开谱面，核对各类音符数量，再存到电脑里。下次可以直接用。看图、查谱、校时没有固定次数上限。默认只统计 AI 用量，想限制这一次的消耗才在命令末尾加 `budget:N`。
 
@@ -38,11 +40,60 @@
 
 | 你想做什么 | 选择哪一份 | 解压后能做什么 |
 | --- | --- | --- |
-| 第一次在这台电脑上用本地模型判掉分 | `NoteScope-v1.0.0-Open-Windows.zip` | `app/` 有双端程序，`models/` 有判定模型，`training/` 有训练代码和数值参数，`data/` 有统计与合成样例 |
-| 只看代码、请 AI 看图，或已有自己的模型 | `NoteScope-v1.0.0-Windows.zip` | 双端源码、安装入口、回归与发布工具。模型另配 |
-| 只装一个客户端 | 解压上面任一包并进入对应客户端目录 | 完整版先进入 `app/`，程序更新包从根目录进入 `Codex/` 或 `DSH/` |
+| macOS 复盘 | `NoteScope-v1.0.0-Open-macOS.zip` | 用 `sh install.command` 选择安装 Codex 或 DSH，附公开模型与训练工具 |
+| Linux 复盘 | `NoteScope-v1.0.0-Open-Linux.tar.gz` | 用 `sh install.sh` 选择安装 Codex 或 DSH，附公开模型与训练工具 |
+| 第一次在 Windows 上用本地模型判掉分 | `NoteScope-v1.0.0-Open-Windows.zip` | `app/` 有双端程序，`models/` 有判定模型，`training/` 有训练代码和数值参数，`data/` 有统计与合成样例 |
+| Windows 上只看代码、请 AI 看图或已有模型 | `NoteScope-v1.0.0-Windows.zip` | 双端源码、安装入口、回归与发布工具。模型另配 |
+| Windows 上只装一个客户端 | 解压上面任一包并进入对应客户端目录 | 完整版先进入 `app/`，程序更新包从根目录进入 `Codex/` 或 `DSH/` |
 
-整个流程不需要原作者的训练库。自检使用合成音画，不用登录 Codex 或 DeepSeek，也不会启动真实视频任务。下载后先用 `Get-FileHash -Algorithm SHA256 文件名` 对照可信渠道给出的校验值，完整解压到长期保留的目录。对来源不明的模型和安装器不要直接运行。
+整个流程不需要原作者的训练库。自检使用合成音画，不用登录 Codex 或 DeepSeek，也不会启动真实视频任务。Windows 下载后先用 `Get-FileHash -Algorithm SHA256 文件名` 对照可信渠道给出的校验值，完整解压到长期保留的目录。对来源不明的模型和安装器不要直接运行。
+
+## macOS 和 Linux 安装
+
+先下载对应系统的完整包，解压到普通用户可写的目录，打开终端并进入解压后的文件夹。两个包都能安装 Codex、DeepSeek Harness（DSH）或两者。程序会把运行用的插件和 Python 依赖保存在当前用户目录。安装后可以移走下载目录，保留压缩包方便以后检查和卸载。
+
+**实际测试范围**　macOS 15 的 Apple 芯片环境和 Ubuntu 24.04 的 x86-64 环境，使用 Python 3.12、Codex CLI 0.171.0 和 DSH 0.3.0-rc.4 的 Web 配置。验证包括安装、重复安装、移动解压目录、两端各 22 个工具、中文画面、Simai 读谱、公开权重推理、合成视频混音导出和卸载。测试没用私人手元或付费模型。Intel Mac、Linux ARM 和 DSH 的桌面界面尚未实测。
+
+### 准备命令行工具
+
+- 准备 64 位 Python 3.12（含 `venv` 和 `pip`）、Node.js 24.22.3 或更新的 24.x 版本、含 libx264 和 AAC 的 FFmpeg 以及 ffprobe。确认 `node --version`、`ffmpeg -version`、`ffprobe -version` 在当前终端有输出。
+- macOS 已安装 Homebrew 时可用 `brew install python@3.12 node@24 ffmpeg`。若终端找不到 Node.js，在同一终端运行 `export PATH="$(brew --prefix node@24)/bin:$PATH"`。
+- Ubuntu 24.04 可用 `sudo apt install python3 python3-venv ffmpeg fonts-noto-cjk` 安装基础工具和中文字体。另按 [Node.js 安装说明](https://nodejs.org/en/download) 准备上面指定的版本。
+- 只安装你使用的客户端。已有对应命令可以跳过。使用 [Codex 插件](https://developers.openai.com/plugins/build/plugins) 前检查 `codex --version` 和 `codex plugin --help`。使用 [DSH Web](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/README.md) 前检查 `dsh --version` 和 `pnpm --version`。下面是本次测试用的版本，在用户可写的 npm 环境中运行需要的那一行。
+
+```sh
+npm install -g @openai/codex@0.171.0
+npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
+```
+
+### 选择一个插件或两端都装
+
+在下载目录用 `shasum -a 256 NoteScope-v1.0.0-Open-macOS.zip` 或 `sha256sum NoteScope-v1.0.0-Open-Linux.tar.gz` 对照发布页的 `SHA256SUMS-macOS-Linux.txt`。下面的命令从解压后的目录运行。直接执行第一列的命令会显示中文菜单。
+
+| 系统 | 安装 Codex 并启用模型 | 安装 DSH Web 并启用模型 |
+| --- | --- | --- |
+| macOS · `sh install.command` | `sh install.command install codex --models` | `sh install.command install dsh --models` |
+| Linux · `sh install.sh` | `sh install.sh install codex --models` | `sh install.sh install dsh --models` |
+
+- 想两端都装，把 `codex` 或 `dsh` 换成 `both`。只装插件、继续用自己的模型时去掉 `--models`。不要用 `sudo` 启动 NoteScope。安装器首次联网下载 Python 依赖，随后用合成样例自检，再注册插件。指定解释器时可设置 `NOTESCOPE_PYTHON` 为 Python 的绝对路径。
+- DSH 默认安装到 `web`。这套命令适合在当前电脑运行的 DSH Web，远程服务器的 DSH 无法直接读取你电脑里的视频。已安装且初始化 DSH 桌面版时，先退出桌面版，使用它提供的命令行，加 `--profile desktop`。已有的 `tui` 配置可选 `--profile tui`。检查和卸载时要选择同一个配置。
+- 重启对应客户端，新建对话。选能看图的模型，附上手元。DSH 输入 `/ns test`。Codex 可以说“用 NoteScope 跑独立测试，帮我找谱、校时、复盘并导出网页和视频”。未启用本地权重时可用 `/ns analyzeByAI`。
+- 安装器只启用经过清单验证的公开模型。在 `~/.notescope/models` 找到另一套文件时会保留并停止。已有 `NOTESCOPE_JUDGE_MODEL` 或 `NOTESCOPE_DX_MODEL` 时这些变量优先。各插件安装到 `~/.notescope/plugins`，独立 Python 环境在 `~/.notescope/runtime/v1.0.0`。安装器不更改系统 Python。
+
+### 检查和卸载
+
+| 目的 | macOS | Linux |
+| --- | --- | --- |
+| 只检查发行文件，不安装 | `sh install.command verify` | `sh install.sh verify` |
+| 检查已安装的 Codex | `sh install.command check codex` | `sh install.sh check codex` |
+| 检查已安装的 DSH Web | `sh install.command check dsh` | `sh install.sh check dsh` |
+| 移除已注册的两端插件 | `sh install.command remove both` | `sh install.sh remove both` |
+
+只移除一端时把 `both` 改为 `codex` 或 `dsh`。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。程序只自动安装运行所需的 Python 包。需要扩展文字识别或其他可选组件时，使用 `~/.notescope/runtime/v1.0.0/bin/python -m pip` 管理同一个环境。
+
+**从源码使用**　当前主分支可用 `sh ports/install.sh` 打开同一菜单，两个平台完整包在根目录额外放了各自的入口。原 `v1.0.0` 标签保留 Windows 首发时的代码。下载 macOS 和 Linux 版时请选择发布页里带系统名的文件。
+
+## Windows 安装
 
 ### 准备环境
 
@@ -60,7 +111,7 @@ python -m pip install -r .\app\Codex\requirements.txt
 python -B -X utf8 .\app\quickcheck.py
 ```
 
-上面只装 Pillow 和 NumPy。自检会合成一秒带声音的视频，检查编码、读回与两端工具。还可以双击 [Check-Windows.cmd](app/Check-Windows.cmd)。继续安装本地识别、画面校正与可选检索依赖。
+上面只装 Pillow 和 NumPy。自检会合成一秒带声音的视频，检查编码、读回与两端工具。还可以双击 `Check-Windows.cmd`。继续安装本地识别、画面校正与可选检索依赖。
 
 ```powershell
 python -m pip install -r .\app\Codex\plugins\notescope\requirements-c.txt yt-dlp
@@ -69,7 +120,7 @@ python -B -X utf8 .\manage_models.py check
 
 ### 验证与启用本地模型
 
-1. `python manage_models.py verify` 只核验 16 个运行文件的文件集合、摘要与模型绑定。`check` 还会在两个插件里运行合成推理。需要完整回归可用 `python manage_models.py check --full`。双击 [Check-Models.cmd](Check-Models.cmd) 也可执行常规检查。
+1. `python manage_models.py verify` 只核验 16 个运行文件的文件集合、摘要与模型绑定。`check` 还会在两个插件里运行合成推理。需要完整回归可用 `python manage_models.py check --full`。双击 `Check-Models.cmd` 也可执行常规检查。
 2. 临时使用时，可在同一个 PowerShell 进程中设置下面两个变量，让从它启动的程序读取当前模型。已启动的桌面客户端不一定继承新值。
 
 ```powershell
@@ -77,15 +128,15 @@ $env:NOTESCOPE_JUDGE_MODEL = (Resolve-Path .\models\judge.onnx).Path
 $env:NOTESCOPE_DX_MODEL = (Resolve-Path .\models\dx-simple.npz).Path
 ```
 
-3. 如决定在本机启用，可运行 `python manage_models.py enable` 或双击 [Enable-Models.cmd](Enable-Models.cmd)。检查通过后输入 `Y` 才会向 `%USERPROFILE%\.notescope\models` 复制文件。已有不同内容会停止并保留原目录。旧模型仍需使用时，请选独立路径。显式环境变量优先。
+3. 如决定在本机启用，可运行 `python manage_models.py enable` 或双击 `Enable-Models.cmd`。检查通过后输入 `Y` 才会向 `%USERPROFILE%\.notescope\models` 复制文件。已有不同内容会停止并保留原目录。旧模型仍需使用时，请选独立路径。显式环境变量优先。
 4. `judge.bundle.json` 把主检测器和 13 个辅助 ONNX 绑定为一套。`dx-simple.npz` 供 DX 辅助分析单独加载。无需导入旧库，也无需将 `training/parameters` 复制到模型目录。
 
 ### 安装客户端
 
 | 客户端 | 操作 | 第一次分析 |
 | --- | --- | --- |
-| Codex | 确认 `codex` 可用，运行 [Install.cmd](app/Codex/Install.cmd)。可在 Codex 目录执行 `python setup_codex.py check` | 重启并新建对话，附上视频，发送“用 NoteScope 直接分析这段手元，自动核对谱面，加入并对齐参考音乐，导出复盘” |
-| DSH | 先初始化桌面配置，从托盘退出，确认 `dsh` 可用，运行 [Install-DSH.cmd](app/DSH/Install-DSH.cmd)，选 1 安装，选 4 检查 | 重启并新建对话，附上视频，发送 `/ns analyzeByAI --music` |
+| Codex | 确认 `codex` 可用，运行 `Install.cmd`。可在 Codex 目录执行 `python setup_codex.py check` | 重启并新建对话，附上视频，发送“用 NoteScope 直接分析这段手元，自动核对谱面，加入并对齐参考音乐，导出复盘” |
+| DSH | 先初始化桌面配置，从托盘退出，确认 `dsh` 可用，运行 `Install-DSH.cmd`，选 1 安装，选 4 检查 | 重启并新建对话，附上视频，发送 `/ns analyzeByAI --music` |
 
 任选一端即可。两个客户端分别安装，各有入口和运行配置。安装器首次运行可能调用 pip，更新前保留旧配置与自改源码。用 `notescope_info` 或客户端帮助确认加载的版本为 **v1.0.0**。Codex 由 `ns` 技能调用工具，直接说需求即可。下文的斜杠命令适用于 DSH。
 
@@ -268,6 +319,8 @@ flowchart TD
 
 ### 训练数据从哪里来
 
+这里列的是随包发布的权重。表里的来源条数和样本量属于对应模型的训练记录。判定字检测器最后一个阶段用了 13 条手元、3,759 张图，多帧判定网络用了 11,307 组样本。各网络可以使用同一条手元，不能把各行的来源条数相加。后续实验的训练数据及候选权重未纳入这一版。
+
 1. **取得有权使用的素材。** 覆盖不同机位、屏幕位置、画质、帧率、反光、遮挡、手速和谱面配置。原片留在自己的私有目录。记录同场次关系，转码、裁切和左右画面仍算同一来源。
 2. **把片段对应到具体音符。** 查谱和校时后，按预期键位取图，查看临近帧与相邻音符。若同一段 FAST 字持续了几帧，要先确认它是哪次按键触发的。顶屏分数和五档计数可提示哪里值得再看。
 3. **区分检测标注与时序标注。** 等级字检测在 180×140 小图上框出完整新字，记录 `[左, 上, 右, 下]` 像素坐标。导出时换算成 YOLO 的类别编号、归一化中心和宽高。只有能确认无独立等级字的图才能作为背景负样本。看不清的字不能一概当背景。方向、出现时刻、特效阶段和星星路径则需要额外的序列标签。
@@ -404,7 +457,9 @@ python -B -X utf8 .\app\quickcheck.py --models $out
 
 ### 本机构建和回归
 
-在完整开放包的 `app/` 目录运行以下命令。测试使用临时目录隔离任务、训练库、模型路径与两个客户端的配置。`pack_release.py` 从清单构建**纯源码**发行件，不收集模型、私人数据或本机工程。
+macOS 和 Linux 的源码与入口位于 [ports](ports/)。从主分支根目录运行 `python3 ports/pack.py 新目录` 可以构建两份完整包，打包只读取 `MANIFEST.sha256` 校验通过的文件。`python3 ports/check_unix.py` 在 macOS 或 Linux 的临时用户目录中测试当前平台的解压、真实命令行注册、中文渲染、模型推理、视频导出和卸载。需要两端命令行，测试期间会联网安装 Python 运行依赖，不登录 AI 账户。
+
+Windows 上可在完整开放包的 `app/` 目录运行以下命令。测试使用临时目录隔离任务、训练库、模型路径与两个客户端的配置。`pack_release.py` 从清单构建**纯源码**发行件，不收集模型、私人数据或本机工程。
 
 ```powershell
 python -B -X utf8 runall.py --client both --no-logs

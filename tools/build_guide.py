@@ -135,7 +135,7 @@ def render():
     for i,t in enumerate(tokens):
         if t.type == 'heading_open' and t.tag in ('h2','h3'):
             title = tokens[i+1].content
-            anchor = re.sub(r'[^\w\u4e00-\u9fff-]+','-',title).strip('-')
+            anchor = re.sub(r'[^\w\u4e00-\u9fff-]+','-',title).strip('-').lower()
             if anchor in seen:
                 raise ValueError(anchor)
             seen.add(anchor)
@@ -204,7 +204,7 @@ def build():
 <style>{STYLE}</style></head><body id="top">
 <header><i class="ring" aria-hidden="true"></i>NoteScope<span>v1.0.0</span><a href="models/">模型目录</a><a href="README.md">Markdown</a></header>
 <div class="wrap"><nav aria-label="目录"><p>使用与训练指南</p>{nav}
-<footer>完整开放版 · Windows<br>页面和图表可离线阅读。</footer></nav>
+<footer>Windows · macOS · Linux<br>页面和图表可离线阅读。</footer></nav>
 <main>{body}<a class="to-top" href="#top">回到顶部 ↑</a></main></div>
 </body></html>
 """
