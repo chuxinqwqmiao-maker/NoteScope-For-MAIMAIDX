@@ -57,6 +57,8 @@ jobs:
           py="$RUNNER_TEMP/preflight/bin/python"
           "$py" -m pip install -q -r ports/requirements.txt
           "$py" -u tests/check_open.py
+      - name: Run the R6.1 CPU checks on isolated synthetic inputs
+        run: '"$RUNNER_TEMP/preflight/bin/python" -B -u supplements/r6.1/test_r61.py'
       - name: Build, unpack and register both plugins in disposable profiles
         run: python -u ports/check_unix.py
       - name: Regression checks for Codex and DSH

@@ -532,6 +532,11 @@ def checked_test_viewer(folder, title):
             result[key] = str(file)
         else:
             result["warning"] = "部分观看文件已移动或不属于本次导出，已跳过。"
+    if record.get("r61"):
+        import r61_review
+        summary = r61_review.brief(record["r61"])
+        if summary:
+            result["r61"] = summary
     return result
 
 
@@ -610,6 +615,16 @@ def write_page(folder, project, start, duration, visible, fps=30):
         subtitle=f"{project['difficulty']}  ·  {visible} / {len(project['notes'])} NOTES",
         events=items,
     )
+    extra = project.get("r61_word")
+    if extra and extra.get("state") != "no_pending":
+        import r61_review
+        data["r61"] = r61_review.brief(extra)
+        hints = {row["noteId"]: row["suggestion"] for row in extra.get("rows", [])
+                 if row.get("original") == "UNCERTAIN" and row.get("suggestion") in r61_review.GRADES}
+        for item in items:
+            if item.get("pending") and item.get("note") in hints:
+                item["r61"] = hints[item["note"]]
+                item["detail"] = "R6.1 建议 " + item["r61"] + "，待核，不计分。 " + (item["detail"] or "")
     license_text = (core.HOME / "Orbit-OFL.txt").read_text("utf8").replace("--", "–")
     html = (core.HOME / "player.html").read_text("utf8")
     import appearance

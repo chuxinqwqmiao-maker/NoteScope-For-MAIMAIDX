@@ -1,0 +1,219 @@
+{
+  "grades": [
+    "CRITICAL_PERFECT",
+    "PERFECT",
+    "GREAT",
+    "GOOD",
+    "MISS"
+  ],
+  "recordings": {
+    "clips_scanned": 54,
+    "ever_trained": 42,
+    "training_recordings": 40,
+    "training_songs": 24,
+    "validation_recordings": 6,
+    "historical_holdout": 3,
+    "regression": 2,
+    "blind": 3,
+    "track4_recordings": 21
+  },
+  "models": {
+    "letter1": {
+      "unit": "chips",
+      "training": 36523,
+      "seed": 65791,
+      "epochs": 23
+    },
+    "num1": {
+      "unit": "digit_examples",
+      "training": 7074,
+      "seed": 62811,
+      "epoch": 27
+    },
+    "r5_counter": {
+      "unit": "digit_examples",
+      "training": 4869,
+      "epochs": 50,
+      "selected": 25
+    },
+    "r5_display": {
+      "unit": "digit_examples",
+      "training": 6699,
+      "epochs": 38,
+      "selected": 38
+    },
+    "r5_inner": {
+      "unit": "cluster_targets",
+      "training": 2000,
+      "epochs": 56,
+      "selected": 12
+    },
+    "r5_link": {
+      "unit": "masked_targets",
+      "training": 1862,
+      "epochs": 62,
+      "selected": 16
+    },
+    "small2": {
+      "unit": "chips",
+      "training": 19339,
+      "seed": 63676,
+      "epochs": 24
+    },
+    "star1": {
+      "unit": "center_frames",
+      "training": 677,
+      "seed": 63991,
+      "epochs": 55
+    },
+    "style1": {
+      "unit": "chips",
+      "training": 12784,
+      "seed": 65877,
+      "epochs": 32
+    },
+    "track1": {
+      "unit": "mask_variants",
+      "targets": 2590,
+      "training": 8347,
+      "members": [
+        {
+          "width": 48,
+          "seed": 61731,
+          "chosen": 4
+        },
+        {
+          "width": 64,
+          "seed": 61732,
+          "chosen": 10
+        },
+        {
+          "width": 40,
+          "seed": 61733,
+          "chosen": 4
+        },
+        {
+          "width": 56,
+          "seed": 61734,
+          "chosen": 10
+        }
+      ]
+    },
+    "track2": {
+      "unit": "mask_variants",
+      "targets": 2590,
+      "training": 16494,
+      "members": [
+        {
+          "width": 48,
+          "seed": 61731,
+          "chosen": 4
+        },
+        {
+          "width": 64,
+          "seed": 61732,
+          "chosen": 4
+        },
+        {
+          "width": 40,
+          "seed": 61733,
+          "chosen": 8
+        },
+        {
+          "width": 56,
+          "seed": 61734,
+          "chosen": 4
+        }
+      ]
+    },
+    "track3": {
+      "unit": "mask_variants",
+      "targets": 1806,
+      "training": 11726,
+      "members": [
+        {
+          "width": 48,
+          "seed": 62371,
+          "chosen": 6
+        },
+        {
+          "width": 64,
+          "seed": 62372,
+          "chosen": 8
+        },
+        {
+          "width": 40,
+          "seed": 62373,
+          "chosen": 8
+        },
+        {
+          "width": 56,
+          "seed": 62374,
+          "chosen": 10
+        }
+      ]
+    },
+    "track4": {
+      "unit": "mask_variants",
+      "targets": 2590,
+      "training": 10916,
+      "validation": 1188,
+      "members": [
+        {
+          "width": 56,
+          "seed": 65177,
+          "chosen": 2
+        },
+        {
+          "width": 72,
+          "seed": 65197,
+          "chosen": 2
+        },
+        {
+          "width": 48,
+          "seed": 65212,
+          "chosen": 2
+        },
+        {
+          "width": 64,
+          "seed": 65215,
+          "chosen": 2
+        }
+      ]
+    },
+    "visual2": {
+      "unit": "verified_notes",
+      "recordings": 40,
+      "training": 5901,
+      "grades": [
+        2751,
+        2051,
+        911,
+        103,
+        85
+      ],
+      "validation": 594,
+      "epochs": 23,
+      "chosen": 17,
+      "seed": 67095,
+      "occlusion": 0.44
+    },
+    "visual3": {
+      "unit": "verified_notes",
+      "recordings": 40,
+      "training": 5906,
+      "grades": [
+        2751,
+        2051,
+        912,
+        105,
+        87
+      ],
+      "validation": 594,
+      "epochs": 26,
+      "chosen": 25,
+      "seed": 67231,
+      "occlusion": 0.47
+    }
+  }
+}

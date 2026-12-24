@@ -22,7 +22,8 @@ with tempfile.TemporaryDirectory(prefix='仅合成信号-') as tmp:
  wav(raw,np.r_[np.zeros(4000),tone[:-4000]]+.12*np.sin(2*np.pi*910*t))
  sp.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=400x400:duration=6:rate=30','-i',raw,'-c:a','aac','-c:v','libx264',vid],check=True)
  info=call('info')[0]
- assert info['version']=='1.0.0' and info['test_chart_checks'] and info['test_argument_retry']
+ assert info['version']=='1.0.1' and info['test_chart_checks'] and info['test_argument_retry']
+ assert info['r61']==dict(version='R6.1',scope='word_suggestions',state='enabled',networks=2)
  assert info['local_export_wait'] and info['sync_binding']
  assert call('ready')[0]['ready']
  m=core.probe(vid)
@@ -38,12 +39,12 @@ with tempfile.TemporaryDirectory(prefix='仅合成信号-') as tmp:
  with patch.object(sight,'layout',return_value=geom),patch.object(sight,'describe',return_value={'code':'OK','layout':'handcam'}):
   ready,_=call('ready',video=str(vid))
   synced,_=call('chart',test_id=ready['test_id'],scene='handcam',video=str(vid),chart=str(chart),
-                offset=local['offset'],start=.8,seconds=2.2,chart_type='dx')
+                offset=local['offset'],start=0.,seconds=6.,scope='full',chart_type='dx')
   assert set(synced['test_args'])=={'video','sync_id'}
   ret,img=call('test',**synced['test_args'],reference=str(ref),audio_offset=mix['offset'],require_music=True)
   assert ret['method']=='onnx_only' and not img
   assert ret['render_args']['review_id']==ret['review_id']
-  opts=dict(ret['render_args'],output_dir=str(folder),chart_type='dx',note_total=4)
+  opts=dict(ret['render_args'],output_dir=str(folder),chart_type='dx',note_total=4,scope='full')
   pre,_=call('render',**opts,preview=True)
   assert pre.get('audio')=='reference_preview'
   job,_=call('render',**opts)
@@ -56,6 +57,12 @@ with tempfile.TemporaryDirectory(prefix='仅合成信号-') as tmp:
  assert video.stat().st_size>1000 and (dest/'review.html').is_file()
  import zipfile
  viewer=out['viewer']
+ assert not out['clip'], 'expected full handcam review'
+ extra=out.get('r61')
+ assert extra and extra['state']=='complete' and extra['examined']>0 and extra['changes_applied']==0,extra
+ assert extra==viewer['r61'] and extra['pending_original']==len(inf['uncertain'])==len(out['model_review']['uncertain'])
+ assert 'r61' not in inf and 'r61_word' not in core.load_json(dest/'review.notescope.json')
+ assert 'R6.1 待核建议' in Path(viewer['html']).read_text('utf8')
  if info['platform']=='DSH':
   assert out['next_action']=='present'
   paths=[part['path'] for part in out['present_args']['files']]
@@ -82,4 +89,4 @@ with tempfile.TemporaryDirectory(prefix='仅合成信号-') as tmp:
  sec=np.arange(len(pcm))/16000
  bands=[float(abs(np.dot(pcm,np.exp(-2j*np.pi*f*sec)))/len(pcm)) for f in (910,1500)]
  assert min(bands)>.002,bands
- print(json.dumps(dict(host=info['platform'],four_notes=True,sync_binding=True,method=ret['method'],audio=out['audio'],offset=mix['offset'],packets=out['audio_check']['verified_aac_packets'],present_both_tones=True,video=True,html=True,no_db=True,seconds=round(time.monotonic()-t0,1))))
+ print(json.dumps(dict(host=info['platform'],four_notes=True,r61_words=extra['examined'],unchanged=True,sync_binding=True,method=ret['method'],audio=out['audio'],offset=mix['offset'],packets=out['audio_check']['verified_aac_packets'],present_both_tones=True,video=True,html=True,no_db=True,seconds=round(time.monotonic()-t0,1))))

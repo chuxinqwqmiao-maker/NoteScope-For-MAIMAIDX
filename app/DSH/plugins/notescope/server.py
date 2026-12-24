@@ -235,6 +235,7 @@ def status(ident,wait_seconds=0):
   if (out.get('model_review') or {}).get('mode')=='test':
    import recap
    viewer=out['viewer']=recap.checked_test_viewer(d,project_data['title'])
+   if viewer.get('r61'):out['r61']=viewer['r61']
    labels=dict(video='完整复盘视频',html='交互复盘网页（与同名 MP4 放在一起）',summary='掉分总结图',zip='观看包（MP4 和网页）')
    files=[dict(path=viewer[k],description=label) for k,label in labels.items() if k in viewer]
    out['files'].extend(f['path'] for f in files)

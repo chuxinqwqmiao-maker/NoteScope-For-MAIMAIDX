@@ -354,6 +354,12 @@ def compose():
  test=probe(out)
  if abs(test['duration']-dur)>.16 or ((meta['audio'] or task.get('mix')) and not test['audio']) or (test['width'],test['height'])!=(1920,1080):raise ValueError('时长、音轨或分辨率检查失败')
  guard()
+ extra=None
+ if (proj.get('model_review') or {}).get('mode')=='test':
+  import r61_review
+  extra=r61_review.assist(meta['video'],path,proj,guard)
+  if extra:proj['r61_word']=extra
+ guard()
  shutil.move(str(out),str(path/'NoteScope.mp4'))
  import recap
  recap.write_page(path,proj,start,dur,visible,fps)
@@ -361,6 +367,7 @@ def compose():
   guard()
   try:viewer=recap.write_test_viewer(path,proj['title'])
   except OSError as error:viewer=dict(warning='观看副本生成失败，仍可使用 review.html 和 NoteScope.mp4。'+type(error).__name__)
+  if extra:viewer['r61']=r61_review.brief(extra)
   (path/'viewer.json').write_text(json.dumps(viewer,ensure_ascii=False),'utf8')
  report('done',100)
 try:

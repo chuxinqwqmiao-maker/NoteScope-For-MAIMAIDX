@@ -1,0 +1,33 @@
+{
+  "protocol": "frozen full research pipeline, AI-read reference subset, no per-note human sign-off",
+  "release_scope": "two-network word suggestions only, no automatic grade changes",
+  "blind": {
+    "total_notes": 2622,
+    "drawn": 432,
+    "unknown": 76,
+    "readable": 356,
+    "loss_readable": 45,
+    "miss_readable": 9,
+    "raw": {
+      "same": 340,
+      "loss_same": 41,
+      "miss_same": 6,
+      "pending": 210
+    },
+    "r5": {
+      "same": 340,
+      "loss_same": 41,
+      "miss_same": 6,
+      "pending": 158
+    },
+    "r6": {
+      "same": 347,
+      "loss_same": 44,
+      "miss_same": 8,
+      "pending": 140,
+      "normal_only": 199,
+      "tracks_below_5_percent": 1,
+      "tracks_meeting_both": 0
+    }
+  }
+}

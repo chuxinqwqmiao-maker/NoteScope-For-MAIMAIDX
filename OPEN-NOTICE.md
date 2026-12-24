@@ -1,4 +1,4 @@
-# NoteScope v1.0.0 完整开放版声明
+# NoteScope v1.0.1 完整开放版声明
 
 本项目为独立开发的非官方复盘工具。此目录按 [GNU Affero General Public License 第 3 版](LICENSE) 提供。根目录的模型管理与校验程序、训练与转换程序、对应模型参数和公共数据说明采用 AGPL-3.0-only。应用和字体保留其各自的声明。
 
@@ -6,6 +6,7 @@
 | --- | --- |
 | [app/](app/) | NoteScope 双端应用源码保留 [MIT](app/LICENSE)。应用原有声明见 [app/NOTICE.md](app/NOTICE.md) |
 | `models/judge.onnx` 及对应数值参数 | 使用 Ultralytics YOLO11n 结构训练的五类模型。保留上游作者和许可信息，发布时重写部署元数据。[Ultralytics 许可说明](https://www.ultralytics.com/license)与[上游训练框架源码](https://github.com/ultralytics/ultralytics) |
+| [R6.1 模型和工具](supplements/r6.1/) | 15 份 ONNX、对应数值参数、结构、训练和重建程序按 AGPL-3.0-only 提供。`word_review.py` 和两端应用中的同一适配程序保留 [MIT](supplements/r6.1/APP-LICENSE)，`features.py` 中的原应用计数切片逻辑也保留该声明 |
 | 其他 ONNX、数值参数与训练工具 | NoteScope 的专用视觉网络、DX 简约反馈模型、重建及训练代码，随完整开放版提供 |
 | Nunito 与 NS Orbit Display | 应用目录内附 SIL Open Font License 1.1 许可文本与归属说明。NS Orbit Display 是改名后的 Dela Gothic 拉丁字符子集。合成标注图由代码使用 Nunito 绘制 |
 | 独立安装的工具 | Codex、DeepSeek Harness、Python、Node.js、FFmpeg、NumPy、Pillow、PyTorch、Ultralytics、ONNX Runtime 等由使用者另行安装，各组件按其自身条款提供 |

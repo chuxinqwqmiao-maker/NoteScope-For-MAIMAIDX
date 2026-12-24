@@ -56,7 +56,7 @@ def probe(home, env, client):
         bound = Path(json.loads(values['cwd']))
         cmd = [json.loads(values['command']), *json.loads(values['args'])]
         assert (bundle/'command.mjs').read_bytes() == (bound/'command.mjs').read_bytes()
-    assert bound.is_relative_to(home) and Path(cmd[0]) == home/'.notescope/runtime/v1.0.0/bin/python'
+    assert bound.is_relative_to(home) and Path(cmd[0]) == home/'.notescope/runtime/v1.0.1/bin/python'
     calls = [('initialize', dict(protocolVersion='2025-06-18', capabilities={}, clientInfo={'name':'smoke','version':'1'})),
              ('tools/list', {}), ('tools/call', dict(name='notescope_info', arguments={})),
              ('tools/call', dict(name='notescope_vision', arguments={}))]
@@ -67,9 +67,10 @@ def probe(home, env, client):
     data = run(cmd, bound, clean, capture=True, data=raw)
     result = [json.loads(line)['result'] for line in data.splitlines()]
     info = json.loads(result[2]['content'][0]['text'])
-    assert info['platform'].lower() == client and info['version'] == '1.0.0'
+    assert info['platform'].lower() == client and info['version'] == '1.0.1'
     assert len(result[1]['tools']) == 22 and result[3]['content'][1]['type'] == 'image'
     assert info['weights_found'] and info['dx_enabled'] and all(info['binaries'][name] for name in ('ffmpeg', 'ffprobe', 'node'))
+    assert info['r61']['state'] == 'enabled' and info['r61']['networks'] == 2
     assert info['test_argument_retry'] and info['chart_cache'] and info['default_token_budget'] is None
     script = ('import arcade; f=arcade.font(48,True); '
               'assert bytes(f.getmask("舞"))!=bytes(f.getmask("萌")),f.getname(); print("CJK font",f.getname())')
@@ -105,10 +106,18 @@ def test(tmp):
     run([launcher, 'install', 'both', '--models'], home, env, ok=False)
     assert marker.read_bytes() == b'keep' and not (home/'.notescope/runtime').exists()
     default.rename(home/'original-models')
-    run([launcher, 'install', 'both', '--models'], home, env)
+    word = home / '.notescope/r6.1'
+    word.mkdir()
+    (word/'keep').write_bytes(b'keep')
+    run([launcher, 'install', 'both', '--models', '--r61'], home, env, ok=False)
+    assert (word/'keep').read_bytes() == b'keep' and not default.exists()
+    word.rename(home/'original-word')
+    run([launcher, 'install', 'both', '--models', '--r61'], home, env)
     stamps = {p: p.stat().st_mtime_ns for p in default.iterdir()}
     assert len(stamps) == 16
-    run([launcher, 'install', 'both', '--models'], home, env)
+    assert {p.name for p in word.iterdir()} == {'visual2.onnx', 'visual3.onnx'}
+    stamps.update({p: p.stat().st_mtime_ns for p in word.iterdir()})
+    run([launcher, 'install', 'both', '--models', '--r61'], home, env)
     assert all(p.stat().st_mtime_ns == n for p, n in stamps.items())
     moved = tmp/'移动后的安装文件'
     kit.rename(moved)
@@ -116,7 +125,7 @@ def test(tmp):
     run([launcher, 'check', 'both'], home, env)
     for client in ('codex', 'dsh'):
         probe(home, env, client)
-    py = home/'.notescope/runtime/v1.0.0/bin/python'
+    py = home/'.notescope/runtime/v1.0.1/bin/python'
     run([py, '-B', '-u', moved/'tests/check_open.py'], home, env)
     run([launcher, 'remove', 'both'], home, env)
     assert all(p.stat().st_mtime_ns == n for p, n in stamps.items())

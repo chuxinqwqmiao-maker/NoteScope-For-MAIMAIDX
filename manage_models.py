@@ -15,7 +15,7 @@ MODELS = ROOT / 'models'
 HEADS = ('sequence', 'strip', 'feedback', 'timing', 'glyph', 'impact', 'arrival',
          'motion', 'bloom', 'contact', 'rim', 'strike', 'ribbon')
 FILES = {'judge.onnx', 'dx-simple.npz', 'judge.bundle.json'} | {'judge.'+k+'.onnx' for k in HEADS}
-VERSION = 'v1.0.0'
+VERSION = 'v1.0.1'
 
 
 def digest(p):
@@ -48,9 +48,77 @@ def verify(folder):
         require(meta[name] == expected[f], '模型组合不匹配 '+name)
 
 
+R61 = ROOT / 'supplements' / 'r6.1'
+R61_INDEX = '8aa8c1d5225599f9c806f25fb49e0e49497ac6d33a23a901d08cbae98f35f87d'
+R61_WORD = ('visual2', 'visual3')
+
+
+def r61_index():
+    index = R61 / 'networks.json'
+    require(index.resolve() == index and digest(index) == R61_INDEX, 'R6.1 网络清单校验失败')
+    return json.loads(index.read_text('utf8'))
+
+
+def verify_supplement():
+    info = r61_index()
+    require(len(info) == 15 and all(k in info for k in R61_WORD), 'R6.1 网络清单不完整')
+    for section, ext, field in (('models', '.onnx', 'sha256'), ('parameters', '.npz', 'npz_sha256')):
+        folder = R61 / section
+        require({x.name for x in folder.iterdir()} == {k+ext for k in info}, 'R6.1 文件有增减')
+        for key, spec in info.items():
+            path = folder / (key+ext)
+            require(path.resolve() == path and path.is_file() and digest(path) == spec[field],
+                    'R6.1 文件校验失败 '+path.name)
+
+
+def r61_destination():
+    return Path.home().resolve() / '.notescope' / 'r6.1'
+
+
+def verify_words(folder):
+    info = r61_index()
+    require(folder.resolve() == folder and folder.is_dir() and
+            {p.name for p in folder.iterdir()} == {k+'.onnx' for k in R61_WORD},
+            'R6.1 目录内已有不同文件，已保留。')
+    for k in R61_WORD:
+        p = folder / (k+'.onnx')
+        require(p.is_file() and p.resolve() == p and digest(p) == info[k]['sha256'],
+                'R6.1 原有权重不匹配，已保留。')
+
+
+def check_word_destination():
+    target = r61_destination()
+    require(target.resolve() == target and not target.is_symlink(), 'R6.1 目标目录不允许重定向')
+    if target.exists():
+        verify_words(target)
+
+
+def deploy_words():
+    verify_supplement()
+    check_location(destination())
+    verify(destination())
+    check_word_destination()
+    target = r61_destination()
+    if target.exists():
+        return '两套 R6.1 判定字模型已就绪，未重复写入。'
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix='notescope-word-') as tmp:
+        staged = Path(tmp) / 'r6.1'
+        staged.mkdir()
+        for name in R61_WORD:
+            file = name+'.onnx'
+            shutil.copyfile(R61/'models'/file, staged/file)
+        verify_words(staged)
+        check_word_destination()
+        require(not target.exists(), 'R6.1 目标已存在，取消启用')
+        staged.rename(target)
+    verify_words(target)
+    return 'R6.1 判定字建议已启用。重启客户端，新建会话使用 /ns test。'
+
+
 def preflight(full=False):
     verify(MODELS)
-    print('NoteScope '+VERSION+' · 已核验 14 个 ONNX、DX 参数和配套清单。', flush=True)
+    verify_supplement()
+    print('NoteScope '+VERSION+' · 14 个基础网络、15 个 R6.1 网络、DX 参数和清单已核验。', flush=True)
     cmd = [sys.executable, '-B', '-u', '-X', 'utf8', str(ROOT/'app/quickcheck.py'), '--models', str(MODELS)]
     if full:
         cmd.append('--full')
@@ -95,14 +163,27 @@ def deploy():
 
 def main():
     p = argparse.ArgumentParser(description='NoteScope '+VERSION+' 本机模型。默认只做自检。')
-    p.add_argument('action', nargs='?', choices=['check', 'enable', 'verify'], default='check')
+    p.add_argument('action', nargs='?', choices=['check', 'enable', 'enable-r61', 'verify'], default='check')
     p.add_argument('--full', action='store_true', help='再运行应用程序隔离回归')
     args = p.parse_args()
     if args.action == 'verify':
         verify(MODELS)
-        print('16 个运行文件校验通过。尚未调用推理。')
+        verify_supplement()
+        print('基础模型目录和 R6.1 模型、可编辑参数校验通过。尚未调用推理。')
         return
     preflight(args.full)
+    if args.action == 'enable-r61':
+        if not destination().is_dir():
+            raise ValueError('请先用 Enable-Models.cmd 或 python manage_models.py enable 启用基础模型。')
+        verify(destination())
+        check_word_destination()
+        print('准备在独立目录启用两套判定字模型。原判与待核数不会改变。')
+        print('目标目录 '+str(r61_destination()))
+        if input('启用 R6.1 待核建议？输入 Y 继续，其他输入取消。 ').strip().upper()=='Y':
+            print(deploy_words())
+        else:
+            print('已取消。')
+        return
     if args.action == 'enable':
         target = destination()
         print('准备将模型复制到 '+str(target))

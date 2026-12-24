@@ -282,6 +282,14 @@ body.cabinet{--ink:#251756;--hot:#f9228d;--fonts:Torus,RoundCN,"Microsoft YaHei"
  .cabinet #rows button{font-size:14px}
 }
 __ART_FONTS__
+
+#r61{margin:12px 0;padding:12px 15px;border:1px solid #c8c0fa;border-radius:14px;background:#f7f6ff;color:#2e215c}
+#r61[hidden]{display:none}
+#r61 summary{font-size:15px;font-weight:800;cursor:pointer;line-height:1.6}
+#r61 p{margin:6px 0 9px;color:#554880;line-height:1.6;font-size:14px}
+#r61-list{display:flex;gap:7px;flex-wrap:wrap;max-height:220px;overflow:auto}
+#r61-list button{white-space:normal;background:#fff;color:#32285e;border:1px solid #b4a9f9;min-height:38px;padding:6px 11px;border-radius:10px;font:inherit;font-size:14px;text-align:left}
+#r61-list button:hover,#r61-list button:focus-visible{border-color:#6542cb;outline:2px solid #937ee3}
 </style>
 __CABINET__
 <header>
@@ -300,6 +308,11 @@ __CABINET__
  <div class="metric clear"><span>FC/AP</span><span id="badge" role="img" hidden></span><strong id="clear-empty">—</strong></div>
 </div>
 <video controls playsinline src="NoteScope.mp4"></video><nav><label>选择视频<input type="file" hidden accept="video/*"></label><select id="speed"><option value=".25">0.25×</option><option value=".5" selected>0.5×</option><option value="1">1×</option></select><button id="repeat">循环关</button><button id="stop">停在判定帧</button></nav>
+<details id="r61" hidden>
+  <summary id="r61-summary">R6.1 待核建议</summary>
+  <p id="r61-help">两套判定字模型在至少两帧给出相同建议。点选时间回看，建议不计入掉分、连击或达成率。</p>
+  <div id="r61-list"></div>
+</details>
 <div id="loss-view" aria-label="达成率损失复盘">
  <div class="toolbar"><h2>达成率损失</h2><span id="loss-value"></span>
  <select id="window" aria-label="每柱时长"><option value="2">每 2 秒</option><option value="5" selected>每 5 秒</option><option value="10">每 10 秒</option></select>
@@ -438,6 +451,26 @@ function list(){
 }
 __RECAP_SCRIPT__
 const recap=createRecap(data,v,list,go,()=>{selected=null;q('#info').textContent='本段没有判定记录。'});
+
+if(data.r61){
+ const extra=data.r61,section=q('#r61'),hits=data.events.filter(m=>m.pending&&m.r61);
+ section.hidden=false;
+ q('#r61-summary').textContent='R6.1 待核建议 · '+(extra.state==='complete'?'检查 '+extra.examined+' 颗，当前片段有 '+hits.length+' 条建议':'本次已跳过');
+ if(!hits.length){
+   q('#r61-help').textContent=({
+     base_mismatch:'基础判定模型与 R6.1 不配套，已保留原判。',
+     model_mismatch:'辅助权重不完整或校验未通过，可用完整包重新检查。已保留原判。',
+     skipped:'未能读取本次手元的辅助证据，已保留原判。',
+   })[extra.state]||'当前片段没有两套模型都能确认的待核建议。';
+ }
+ for(const m of hits){
+   const button=document.createElement('button');
+   button.type='button';
+   button.textContent=m.label+' · #'+m.note+' · 可能是 '+m.r61;
+   button.onclick=()=>go(m);
+   q('#r61-list').append(button);
+ }
+}
 q('#sum').textContent=(data.review?.mode==='test'?'ONNX 独立测试 · 识别 '+data.review.recognized+' / '+data.review.total+' 颗 · 检出掉分 ':'手元分析 · 已核掉分 ')+data.stats.confirmed+' 个，待核 '+data.stats.pending+' 个。点击表格按类型筛选。';
 for(let [nt,r] of Object.entries(data.stats.byType)){
  const tr=document.createElement('tr');tr.dataset.kind=nt;

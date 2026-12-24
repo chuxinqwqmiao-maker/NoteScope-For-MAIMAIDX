@@ -1,4 +1,4 @@
-"""Build or verify the pinned complete NoteScope v1.0.0 distribution.
+"""Build or verify the pinned complete NoteScope v1.0.1 distribution.
 Only paths on this release's reviewed file list can be included.
 SPDX-License-Identifier: AGPL-3.0-only
 """
@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-FOLDER = 'NoteScope-v1.0.0-Open'
+FOLDER = 'NoteScope-v1.0.1-Open'
 LIST = 'MANIFEST.sha256'
 NAME = FOLDER+'-Windows.zip'
 
@@ -45,7 +45,20 @@ def verified_files():
                                    'README.html', 'training/parameters.py', 'models/judge.onnx',
                                    'models/judge.bundle.json', 'models/dx-simple.npz']),
           'Required item missing')
-    check(sum(name.endswith('.onnx') for name in items) == 14, 'Expected 14 ONNX files')
+    check(sum(n.startswith('models/') and n.endswith('.onnx') for n in items) == 14,
+          'Expected 14 base ONNX files')
+    check(sum(n.endswith('.onnx') for n in items) == 29, 'Expected 29 ONNX files in total')
+    index = 'supplements/r6.1/'
+    check(sum(n.startswith(index+'models/') and n.endswith('.onnx') for n in items) == 15,
+          'Expected 15 R6.1 networks')
+    check(sum(n.startswith(index+'parameters/') and n.endswith('.npz') for n in items) == 15,
+          'Expected 15 editable R6.1 networks')
+    check(all(index+n in items for n in ('README.md', 'networks.json', 'MANIFEST.sha256',
+          'test_r61.py', 'word_review.py', 'APP-LICENSE', 'LICENSE', 'r61.py', 'adapt.py')),
+          'Incomplete R6.1 release')
+    check(items['app/Codex/plugins/notescope/r61_review.py'] ==
+          items['app/DSH/plugins/notescope/r61_review.py'] == items[index+'word_review.py'],
+          'R6.1 runtime mismatch')
     check(sum(n.startswith('training/parameters/') and n.endswith('.npz') for n in items) == 14,
           'Expected 14 parameter files')
     return items
@@ -53,7 +66,7 @@ def verified_files():
 
 def write(output):
     files = verified_files()
-    print(len(files), 'verified release files, 14 ONNX models and DX parameters.')
+    print(len(files), 'verified release files, 14 + 15 ONNX models and DX parameters.')
     if output is None:
         return
     output = output.absolute()
