@@ -11,11 +11,11 @@ def market():
 def add(p):
     call('plugin','marketplace','add',str(p),'--json')
     call('plugin','add','notescope@notescope-local','--json')
-def verify():
+def verify(expected_python='python'):
     item=next((m for m in json.loads(call('mcp','list','--json')) if m['name']=='notescope' and m['enabled']),None)
     if not item:raise ValueError('未能找到已启用的 NoteScope。')
     cfg=item['transport'];folder=Path(cfg['cwd'])
-    if cfg['args']!=['-B','-X','utf8','codex_server.py'] or cfg['command']!='python':raise ValueError('未找到 NoteScope 三模式入口。')
+    if cfg['args']!=['-B','-X','utf8','codex_server.py'] or cfg['command']!=expected_python:raise ValueError('未找到 NoteScope 三模式入口。')
     tasks=[('tools/list',{}),('tools/call',dict(name='notescope_info',arguments={})),('tools/call',dict(name='notescope_vision',arguments={}))]
     request=''.join(json.dumps(dict(jsonrpc='2.0',id=i+1,method=k,params=q))+'\n' for i,(k,q) in enumerate(tasks))
     data=sp.check_output([cfg['command'],*cfg['args']],input=request.encode(),cwd=folder,timeout=45)
