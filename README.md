@@ -58,7 +58,7 @@
 
 - 准备 64 位 Python 3.12（含 `venv` 和 `pip`）、Node.js 24.22.3 或更新的 24.x 版本、含 libx264 和 AAC 的 FFmpeg 以及 ffprobe。确认 `node --version`、`ffmpeg -version`、`ffprobe -version` 在当前终端有输出。
 - macOS 已安装 Homebrew 时可用 `brew install python@3.12 node@24 ffmpeg`。若终端找不到 Node.js，在同一终端运行 `export PATH="$(brew --prefix node@24)/bin:$PATH"`。
-- Ubuntu 24.04 可用 `sudo apt install python3 python3-venv ffmpeg fonts-noto-cjk` 安装基础工具和中文字体。另按 [Node.js 安装说明](https://nodejs.org/en/download) 准备上面指定的版本。
+- Ubuntu 24.04 可用 `sudo apt install python3 python3-venv ffmpeg fonts-noto-cjk libgl1 libglib2.0-0t64` 安装基础工具和中文字体。另按 [Node.js 安装说明](https://nodejs.org/en/download) 准备上面指定的版本。
 - 只安装你使用的客户端。已有对应命令可以跳过。使用 [Codex 插件](https://developers.openai.com/plugins/build/plugins) 前检查 `codex --version` 和 `codex plugin --help`。使用 [DSH Web](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/README.md) 前检查 `dsh --version` 和 `pnpm --version`。下面是本次测试用的版本，在用户可写的 npm 环境中运行需要的那一行。
 
 ```sh
@@ -89,7 +89,7 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 | 检查已安装的 DSH Web | `sh install.command check dsh` | `sh install.sh check dsh` |
 | 移除已注册的两端插件 | `sh install.command remove both` | `sh install.sh remove both` |
 
-只移除一端时把 `both` 改为 `codex` 或 `dsh`。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。程序只自动安装运行所需的 Python 包。需要扩展文字识别或其他可选组件时，使用 `~/.notescope/runtime/v1.0.0/bin/python -m pip` 管理同一个环境。
+只移除一端时把 `both` 改为 `codex` 或 `dsh`。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。安装器已包含本地判定和辅助读字所需的 ONNX Runtime、OpenCV 与 RapidOCR。需要其他可选组件时，使用 `~/.notescope/runtime/v1.0.0/bin/python -m pip` 管理同一个环境。
 
 **从源码使用**　当前主分支可用 `sh ports/install.sh` 打开同一菜单，两个平台完整包在根目录额外放了各自的入口。原 `v1.0.0` 标签保留 Windows 首发时的代码。下载 macOS 和 Linux 版时请选择发布页里带系统名的文件。
 

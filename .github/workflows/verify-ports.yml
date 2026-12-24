@@ -36,7 +36,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             sudo apt-get update -qq
-            sudo apt-get install --no-install-recommends -y -qq ffmpeg fonts-noto-cjk
+            sudo apt-get install --no-install-recommends -y -qq ffmpeg fonts-noto-cjk libgl1 libglib2.0-0t64
           else
             command -v ffmpeg >/dev/null || brew install ffmpeg
           fi
@@ -55,8 +55,12 @@ jobs:
           python pack_open.py
           python -m venv "$RUNNER_TEMP/preflight"
           py="$RUNNER_TEMP/preflight/bin/python"
-          "$py" -m pip install -q "Pillow>=10.1" "numpy>=1.24" "onnxruntime>=1.17" opencv-python-headless
+          "$py" -m pip install -q -r ports/requirements.txt
           "$py" -u tests/check_open.py
       - name: Build, unpack and register both plugins in disposable profiles
-        if: ${{ !cancelled() && hashFiles('ports/check_unix.py') != '' }}
         run: python -u ports/check_unix.py
+      - name: Regression checks for Codex and DSH
+        env:
+          NOTESCOPE_DEVICE: cpu
+          NOTESCOPE_TEST: '1'
+        run: '"$RUNNER_TEMP/preflight/bin/python" -B -u app/runall.py --client both --no-logs'
