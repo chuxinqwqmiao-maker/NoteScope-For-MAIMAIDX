@@ -77,7 +77,7 @@ def runtime(args):
     if action == 'install':
         sp.run([str(PYTHON), '-I', '-m', 'pip', 'install', '--disable-pip-version-check',
                 '-q', '-r', str(HERE/'requirements.txt')], check=True)
-    sp.run([str(PYTHON), '-I', '-c', 'import cv2, onnxruntime, PIL, numpy'], check=True)
+    sp.run([str(PYTHON), '-I', '-c', 'import cv2, onnxruntime, PIL, numpy; from rapidocr_onnxruntime import RapidOCR'], check=True)
     os.execv(str(PYTHON), [str(PYTHON), '-I', '-B', '-X', 'utf8', str(__file__),
                            action, args.client, '--profile', args.profile, '--in-runtime',
                            *(['--models'] if args.models else [])])

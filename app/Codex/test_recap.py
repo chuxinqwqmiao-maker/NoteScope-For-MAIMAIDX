@@ -292,14 +292,37 @@ def check_share():
             raise AssertionError("preserve an existing review")
         target.unlink()
         from unittest.mock import patch
+        # The caller and the status request may use different spellings
+        # of the same export root (Finder, symlinked parent, relative path).
+        sub = folder / "child"
+        sub.mkdir()
+        alias = sub / ".."
+        if sys.platform != "win32":
+            alias = folder / "root-alias"
+            alias.symlink_to(folder, target_is_directory=True)
         with patch.object(recap, "_save_summary", side_effect=ImportError):
-            viewer = recap.write_test_viewer(folder, song)
+            viewer = recap.write_test_viewer(alias, song)
+        for name in ("video", "html", "zip"):
+            assert Path(viewer[name]).is_absolute()
+            assert Path(viewer[name]) == Path(viewer[name]).resolve(strict=True)
         assert "summary_warning" in viewer and "summary" not in viewer
         assert Path(viewer["video"]).read_bytes() == b"test-only"
         assert Path(viewer["html"]).read_bytes() == html.encode()
         manifest = folder / "viewer.json"
         manifest.write_text(json.dumps(viewer), "utf8")
         assert recap.checked_test_viewer(folder, song) == viewer
+        assert recap.checked_test_viewer(alias, song) == viewer
+        if sys.platform != "win32":
+            html_path = Path(viewer["html"])
+            saved = html_path.rename(html_path.with_suffix(".original"))
+            try:
+                html_path.symlink_to(folder / "training.sqlite3")
+                safe = recap.checked_test_viewer(alias, song)
+                assert "html" not in safe and "warning" in safe
+            finally:
+                if html_path.is_symlink():
+                    html_path.unlink()
+                saved.rename(html_path)
         for key, wrong in (("html", folder / "review.html"), ("zip", folder / "NoteScope.mp4"),
                            ("video", folder.parent / "other.mp4"), ("summary", folder / "job.json")):
             manifest.write_text(json.dumps({**viewer, key: str(wrong), "project": "private"}), "utf8")

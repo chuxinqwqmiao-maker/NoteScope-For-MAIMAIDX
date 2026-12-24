@@ -538,6 +538,10 @@ def checked_test_viewer(folder, title):
 def write_test_viewer(folder, title):
     """Keep the editable project separate. Only HTML and MP4 belong in the viewing ZIP."""
     import shutil
+    # macOS exposes temporary folders under both /var and /private/var.
+    # Store the same canonical export root the reader uses. Keep rejecting
+    # redirected files and nested symlinks in checked_test_viewer.
+    folder = folder.resolve(strict=True)
     stem, page, source = review_files(folder, title)
     viewer = folder / stem
     viewer.mkdir()
