@@ -7,7 +7,7 @@ import {join} from 'node:path'
 
 export const name = 'notescope-command'
 export const inject = ['commands','tools','agents']
-const parallel = '先 notescope_vision、notescope_inspect 核实曲目、难度、片段和达成率区域。notescope_scan 已知达成率区域必传 score_region（排除连击数），若从 0% 起加则同时传 score_mode=accumulate，在本机扫描八键和分数，同时先用 notescope_chart 传 video、title、chart_type、difficulty 自动下载核验并缓存公开谱面，再用返回的 chart、level 查可用音源、校正圆屏与音源和 Note 时间、用 notescope_chart 的 preedit=true 预编辑。带 scan_id 低频查询，ready 后带入分析。扫描失败说明原因，改用会话视觉。'
+const parallel = '先 notescope_vision、notescope_inspect 核实曲目、难度、片段和达成率区域。notescope_scan 已知达成率区域必传 score_region（排除连击数），若从 0% 起加则同时传 score_mode=accumulate，在本机扫描八键和分数，同时先用 notescope_chart 传 video、title、chart_type、difficulty 自动查国服，缺谱再查日服，核验后缓存，再用返回的 chart、level 查可用音源、校正圆屏与音源和 Note 时间、用 notescope_chart 的 preedit=true 预编辑。带 scan_id 低频查询，ready 后带入分析。扫描失败说明原因，改用会话视觉。'
 const hybrid = parallel+' 用 notescope_analyze_by_ai 合并两路。'
 const resume = '调用 notescope_vision 和 notescope_resume，使用原片、工程目录和用户指定的 decisions_file 或 note_ids，保留原工程和混音。'
 const focused = ' 启动传 review_scope=focused 和 chain=true，已知百分比区域传 score_region。整曲 scope=full 也仅按需复核，note_ids 仅传用户指定编号。禁止全曲遍历、另用 read_image 或脚本拆图、反复请求同一页。未审不得报为正常。'
@@ -17,7 +17,7 @@ const delivery=' practice 的 finish 可填实读结算 actual、score_source=re
 const practice = parallel+' 用 notescope_practice 采集。仅给复核页清晰的单个等级字标类别、frame 和紧框，含普通 PERFECT 与 CRITICAL_PERFECT。清晰等级字需确认 fresh=true，禁止将普通 PERFECT 写成 NORMAL。顶屏从零累加的途中分数不能当结算或换算扣分，无法确认传 unreadable。不要自动训练或替换权重。'
 const analyze = 'AI 直接分析。不调用 ready、test、OCR 或训练，不入库。用 notescope_vision 和 notescope_inspect 核实画面、曲目与难度，先用 notescope_chart 传 video、title、chart_type、difficulty 自动下载核验并缓存谱面，再用返回的 chart、level 带 check_sync=true、vision_id 核对首中尾判定线时刻。用 notescope_analyze_by_ai 启动。'
 const evidence = ' 核实本键新星簇，粉 GREAT、绿 GOOD，报 effect=pink 或 green。TAP 快慢只表方向，绝赞本颗新快慢至少已落，配黄星报 PERFECT 和 effect=yellow。遮挡查灯、残星与顶屏，排除同键残留和 TAP 与绝赞串判。星簇快慢不标框。滑尾实读 slide_text，灰色 TOO LATE 记 MISS，不带方向也不标框。弧条 slide_shape=wifi，直条 normal，快慢不定级，另读 GREAT/GOOD 小字。stack_ids 各自核实，多条确实一起掉分分别传 stacked=true，一根 WiFi 只计一次。非滑尾延迟 MISS 查 F4–8 原字，同键同类共用一处时只报一次 shared_miss=true，归属不清留 UNCERTAIN。不得仅凭分数或连击推断。'
-const test = '独立测试。第一步只调用一次 notescope_ready，传 video。直接查看随结果内嵌的图，不用 read_image。确认手元、曲名、谱种、完整难度后，传 video、test_id、scene、title、chart_type(dx/standard)、difficulty 给 notescope_chart，省略 chart 即自动联网下载、核验和缓存公开谱面，已验缓存可复用。用户指定文件时传 chart、level。图未显示仅用同一 video、test_id 调 notescope_chart，传 replay=overview 或 sync。直接看首中尾校时图，沿用返回的 chart、level。不得用脚本下载、遍历目录、另行拆图或 OCR。无可靠匹配时核实本地候选，缺谱或校时证据不足则说明并停止。把 ready 的 meter_ref 传给 music_search 和 test 统计耗时。确认校时后把 test_args 里的 video、sync_id 和 audio_args 里的 reference_id、require_music 合并，附上任务与计量编号调用 notescope_test。校时值已由本机保管，不传 test_id，勿追加谱面字段、offset、anchors 或 mirror。只有 NS_TEST_ARGUMENTS 表示尚未启动，可保留原编号更正参数，成功后不得重复推理。禁止补判、改模式或入库。推理失败或已暂停立即停止。成功后用 render_args，按实际整曲或片段补 scope 和本机新目录 output_dir，先 preview=true 再 preview=false。两次参数一致，勿自行补判或补填结算。预览已返回图片时直接检查图，不另读文件。正式导出 running 时仅用 notescope_status 传 job 至终态，由本地脚本等待，勿另用 wait_agent、cua_run_code、文件工具、task 或 info 等待。正式导出 done 后，按返回的 present_args 只调用一次 present 展示本轮观看文件。随后直接答复，缺项说明，不再调用任何工具，不查询资源、目录、插件或用量，不列出工程和原片。报告覆盖率、待核数，覆盖率不能当作准确率。'
+const test = '独立测试。第一步只调用一次 notescope_ready，传 video。直接查看随结果内嵌的图，不用 read_image。核实手元、完整曲名（保留标点）、谱种与难度。直接用插件查谱，勿手工搜索或原样反复重试。difficulty 只填难度名。传 video、test_id、scene、title、chart_type(dx/standard)、difficulty 给 notescope_chart，省略 chart 就会复用已验缓存或自动查国服，缺少该曲、谱种或难度才查日服，核验后缓存。用户指定文件时传 chart、level。图未显示仅用同一 video、test_id 调 notescope_chart，传 replay=overview 或 sync。直接看首中尾校时图，沿用返回的 chart、level。不得用脚本下载、遍历目录、另行拆图或 OCR。无可靠匹配时核实本地候选，缺谱或校时证据不足则说明并停止。把 ready 的 meter_ref 传给 music_search 和 test 统计耗时。确认校时后把 test_args 里的 video、sync_id 和 audio_args 里的 reference_id、require_music 合并，附上任务与计量编号调用 notescope_test。校时值已由本机保管，不传 test_id，勿追加谱面字段、offset、anchors 或 mirror。只有 NS_TEST_ARGUMENTS 表示尚未启动，可保留原编号更正参数，成功后不得重复推理。禁止补判、改模式或入库。推理失败或已暂停立即停止。成功后用 render_args，按实际整曲或片段补 scope 和本机新目录 output_dir，先 preview=true 再 preview=false。两次参数一致，勿自行补判或补填结算。预览已返回图片时直接检查图，不另读文件。正式导出 running 时仅用 notescope_status 传 job 至终态，由本地脚本等待，勿另用 wait_agent、cua_run_code、文件工具、task 或 info 等待。正式导出 done 后，按返回的 present_args 只调用一次 present 展示本轮观看文件。随后直接答复，缺项说明，不再调用任何工具，不查询资源、目录、插件或用量，不列出工程和原片。报告覆盖率、待核数，覆盖率不能当作准确率。'
 
 // DSH commits usage on assistant/message. command/done only acknowledges queueing.
 const usageRoot=()=>join(process.env.DSH_HOME || join(homedir(),'.dsh'),'notescope','usage')
@@ -218,7 +218,7 @@ function plainTest(message) {
   return {budget:parsed.budget,music,original}
 }
 
-function bindTest(ctx,sessions,children) {
+function bindTest(ctx,sessions,children,mobile) {
   // This guard is independent of tools.register and the optional subagent service.
   // Never rely exclusively on a tools/pre-execute callback to obtain the live agent.
   ctx.on?.('agent/pre-step',async ({agent,turn,step},next)=>{
@@ -243,7 +243,7 @@ function bindTest(ctx,sessions,children) {
     const id=validId(msg.id)?msg.id:randomUUID()
     const instruction=test+' 本轮 notescope_ready 和 notescope_test 均传 usage_id='+id+
       '。启动测试传 task_id='+id +budgetPrompt(args.budget)+'。仅启动一次推理。'+
-      (args.original?originalAudio:args.music?explicitMusic:autoMusic)+feedback+
+      (mobile?mobile.audio:args.original?originalAudio:args.music?explicitMusic:autoMusic)+feedback+
       ' 按交付要求用同一 review_id 和 mode=test 预览及导出。报告覆盖率、待核数和 usage.stages 各环节耗时、输入、缓存、输出、合计 token。空值写未知。'
     state.pending.set(msg.id,{id,task:id,budget:args.budget,agent,delegate:false,fullReview:false,mode:'test'})
     state.latest=id
@@ -301,10 +301,10 @@ function ownedCalls(data) {
 function parseArgs(call) {
   try {return (typeof call.arguments==='string'?JSON.parse(call.arguments):call.arguments)??{}}catch{return {}}
 }
-function usageTracker(ctx,children) {
+function usageTracker(ctx,children,mobile) {
   // A single set of plugin-scoped listeners, even when many commands are queued.
   const sessions=new WeakMap()
-  bindTest(ctx,sessions,children)
+  bindTest(ctx,sessions,children,mobile)
   ctx.on?.('session/event',(session,{type,data,time})=>{
     const child=children.get(session?.id)
     if(child && type==='assistant/message'){
@@ -440,19 +440,25 @@ function usageTracker(ctx,children) {
   }
 }
 
-export function apply(ctx) {
+export function apply(ctx,{mobile}={}) {
   const children=new Map()
-  const tracker=usageTracker(ctx,children)
+  const tracker=usageTracker(ctx,children,mobile)
   let workers=false
-  try {workers=registerWorkers(ctx,tracker,children)} catch {workers=false}
+  if(!mobile)try {workers=registerWorkers(ctx,tracker,children)} catch {workers=false}
   ctx.commands.register({
     definitionId: 'dsh-notescope/ns',
     name: 'ns',
     description: 'NoteScope 舞萌 DX 并行复盘、AI 直读、采集、独立测试和改判',
-    input: {hint: '[analyzeByAI|practice|test|resume|usage [UUID]|status|stop|help] [--music|--original] [--fast-late] [--full-review] [--solo] <视频附件或本地路径> [budget:N]', attachments: true},
+    input: {hint: mobile?'[doctor|test|analyzeByAI|practice|resume|usage|status|stop|help] <附件或 Ubuntu 文件路径> [budget:N]':'[analyzeByAI|practice|test|resume|usage [UUID]|status|stop|help] [--music|--original] [--fast-late] [--full-review] [--solo] <视频附件或本地路径> [budget:N]', attachments: true},
     handler({agent,rawInput,attachments=[],signal}) {
       if (signal?.aborted) return {kind:'error',text:'已取消'}
       const input=(rawInput??'').trim()
+      if(mobile){
+        if(/^doctor$/i.test(input))return mobile.doctor()
+        if(/^help$/i.test(input))return {kind:'success',text:mobile.help}
+        if(!/^(?:usage|status|stop)\b/i.test(input)&&!mobile.ready())return mobile.doctor()
+        if(/(?:^|\s)--music(?:\s|$)/i.test(input))return {kind:'error',text:'手机版默认保留手元原声。需要混音时，请在请求中指定你提供的本地音频文件。'}
+      }
       const state=tracker(agent.session)
       const control=/^(help|usage|status|stop)(?:\s+(.*))?$/i.exec(input)
       if (control && attachments.length) return {kind:'error',text:'/ns 状态、停止、帮助与统计命令不接收视频附件。'}
@@ -536,7 +542,7 @@ export function apply(ctx) {
       const music=flag || (!original &&
         /(?:加|叠|对齐|混|补|配|带上).{0,20}(?:音源|音乐|谱面确认|音轨)|(?:谱面确认|音源).{0,12}(?:对齐|混音|叠加)/.test(request))
       if (!video && !attachments.length) return {
-        kind:'error',text:'请给 /ns、/ns test、/ns resume、/ns analyzeByAI 或 /ns practice 附上视频或输入路径。加 --music 可要求混入谱面确认音源。'
+        kind:'error',text:mobile?'请附上手元，或填写 DSHA 的 Ubuntu 能读取的本地路径。可先运行 /ns doctor。':'请给 /ns、/ns test、/ns resume、/ns analyzeByAI 或 /ns practice 附上视频或输入路径。加 --music 可要求混入谱面确认音源。'
       }
       const review=mode==='test'?'':(fullReview?full:focused)+
         (mode==='resume'?'':fastLate?' 仅显示快慢，启动传 judge_display=fast_late。':' 启动传 judge_display=auto。')+
@@ -551,7 +557,7 @@ export function apply(ctx) {
         (savedMode==='test'?'恢复已结束推理的独立测试，只用 notescope_task action=resume 恢复已完成的本地判定，不补判，按原参数导出。':
         '先视觉自检。仅用 notescope_task action=resume 和新 vision_id、chain=true 恢复此任务。沿用原模式、窗口、判定与音轨，扫描恢复后仅补齐缺少的准备工作。禁止重新启动同一复核。聚焦阶段直接提交图片内的 VERIFY 数字和本页决定。每页只调用一次 notescope_verify。禁止读文件、执行脚本、read_image 和拆图。证据不足留 UNCERTAIN。采集模式必须核对自动导出及入库回执。'+check+evidence+(savedMode==='practice'?delivery:'')):
         ({practice,test,hybrid,resume,analyzeByAI:analyze})[mode]+review+
-        (music?explicitMusic:original?originalAudio:['test','practice'].includes(mode)?autoMusic:'')+feedback+
+        (mobile?mobile.audio:music?explicitMusic:original?originalAudio:['test','practice'].includes(mode)?autoMusic:'')+feedback+
         (mode==='test'?'':' 导出全曲时仅填实读 achievement、max_combo 及 combo 徽章，未读到时省略。')+
         ' 完成后用同一 review_id、相同参数和 mode='+(['hybrid','resume'].includes(mode)?'analyzeByAI':mode)+
         (mode==='practice'?delivery:' 按用户交付要求用 notescope_render 预览后正式导出，低频查询 notescope_status。仅复核时跳过导出。')+

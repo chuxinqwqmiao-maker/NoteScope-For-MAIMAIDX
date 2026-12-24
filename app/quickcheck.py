@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.0.1'
+VERSION = '1.0.1.1'
 
 
 def require(ok, message):
@@ -85,7 +85,8 @@ def verify_adapter(name, env, weights):
     start, tools, state, vision = [json.loads(v)['result'] for v in raw.splitlines()]
     info = json.loads(state['content'][0]['text'])
     require(start['serverInfo']['version'] == info['version'] == VERSION
-            and info['display_version'] == 'v'+VERSION and info['platform'] == name,
+            and info['display_version'] == 'v'+VERSION and info['platform'] == name
+            and info.get('chart_regions') == ['cn','jp'],
             name+' 清单和服务版本不一致')
     names = {k['name'] for k in tools['tools']}
     required = {'notescope_chart', 'notescope_music_search', 'notescope_music_verify',

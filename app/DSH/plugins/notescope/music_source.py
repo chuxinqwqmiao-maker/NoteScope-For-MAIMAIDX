@@ -68,10 +68,13 @@ def chart_catalog():
     return ()
 
 
-def catalog():
+def catalog(fetch=None, *, refresh=False, remember=True):
     global cache
-    if not cache or time.monotonic()-cache[0]>3600:
-        cache=time.monotonic(),json.loads(get(CAT,22000000))['songs']
+    if not remember or refresh or not cache or time.monotonic()-cache[0]>3600:
+        songs=json.loads((fetch or get)(CAT,22000000))['songs']
+        if not isinstance(songs,list) or not songs:raise ValueError('曲库没有返回歌曲列表')
+        if not remember:return songs
+        cache=time.monotonic(),songs
         store_facts(cache[1])
     return cache[1]
 def downloader():

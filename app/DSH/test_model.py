@@ -14,7 +14,9 @@ def blocked(n,**x):
 def test():
     info,_=call('info')
     assert info['default_token_budget'] is None and info['token_budget_enabled'] is False
-    version=json.loads((Path(__file__).resolve().parent/'dsh'/'package.json').read_text('utf-8-sig'))['version']
+    manifest=json.loads((Path(__file__).resolve().parent/'dsh'/'package.json').read_text('utf-8-sig'))
+    version=manifest.get('notescopeVersion',manifest['version'])
+    assert manifest['version'].replace('+','.')==version
     assert info['version']==info['workflow']==ds.server.SERVICE_VERSION==version
     verdict=next(t for t in ds.server.tools if t['name']=='notescope_verify')['inputSchema']['properties']['decisions']['items']
     assert set(verdict['properties']['text_issue']['enum'])==set(ds.calibrate.TEXT_ISSUES)

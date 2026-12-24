@@ -144,6 +144,9 @@ def main():
         for client in ('Codex', 'DSH'):
             output = child(ROOT/'tests/media.py', [client], ROOT/'app'/client, env)
             print(output.strip())
+        # Exercise the portable bridges in throwaway profiles without a cloud account.
+        print(child(ROOT/'app/clients/tests/verify.py', ['--models', ROOT, '--media'],
+                    ROOT, env, timeout=540).strip())
         if args.training:
             for script, argv in [('tests/training_checks.py', []),
                                  ('training/parameters.py', []),

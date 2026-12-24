@@ -373,6 +373,7 @@ def chart_info(project, catalog=()):
         song, kind = explicit, family or "standard"
     mix = project.get("mix") or {}
     identity = mix.get("identity") if isinstance(mix,dict) else None
+    region = ""
     for info in (project.get("review_chart"),identity):
         if not isinstance(info,dict) or not title or text(info.get("title")) != title:
             continue
@@ -390,13 +391,15 @@ def chart_info(project, catalog=()):
                 or (song and known_id and song!=known_id)):
             continue
         kind,rank = chart,name
+        if info is project.get("review_chart") and info.get("region") in ("cn", "jp"):
+            region = info["region"]
         song = song or known_id
         if not level or not info.get("level") or level == str(info["level"]):
             level = level or str(info.get("level") or "")
             value = value or constant(info.get("level_value"))
 
     hits = set()
-    if title and total and (not song or not value or not kind or not rank):
+    if region != "jp" and title and total and (not song or not value or not kind or not rank):
         for row in catalog:
             if not isinstance(row,dict) or text(row.get("title"))!=title:
                 continue
@@ -439,7 +442,7 @@ def chart_info(project, catalog=()):
         chart_id = song + (10000 if kind == "dx" else 0)
     return dict(title=project.get("title"), chart_type=kind, difficulty=rank,chart_id=chart_id,
                 level=level, level_value=value, song_id=song,
-                note_total=total, counts=dict(counts))
+                note_total=total, counts=dict(counts), **({"region":region} if region else {}))
 
 
 def review_stem(title):
