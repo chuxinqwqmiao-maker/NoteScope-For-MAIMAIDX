@@ -48,7 +48,7 @@
 
 [模型、训练原理和局限](supplements/r6.1/README.md) · [网络接口与摘要](supplements/r6.1/networks.json) · [汇总评测](supplements/r6.1/evaluation.json) · [可编辑参数](supplements/r6.1/parameters/) · [升级前的 v1.0.0](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.0)
 
-**Windows 上装过旧版的玩家**　已有模型可以继续用。解压程序更新包，运行 `Codex/Install.cmd` 或 `DSH/Install-DSH.cmd`，重启客户端并新建对话。新旧包有同名版本，可以让 AI 调用 `notescope_info`，看到 `sync_binding=true`、`test_chart_checks=true` 和 `local_export_wait=true` 就是这次修订版。
+**Windows 上装过旧版的玩家**　已有模型可以继续用。解压程序更新包，运行 `Codex/Install.cmd` 或 `DSH/Install-DSH.cmd`，重启客户端并新建对话。请 AI 调用 `notescope_info`，确认版本为 `1.0.1.1` 且 `chart_regions` 包含 `cn` 和 `jp`。若仍显示旧版，先核对本次安装的客户端和插件目录。
 
 **找谱和对音**　确认曲名、谱种和难度后，程序会自动找公开谱面，核对各类音符数量，再存到电脑里。下次可以直接用。看图、查谱、校时没有固定次数上限。默认只统计 AI 用量，想限制这一次的消耗才在命令末尾加 `budget:N`。
 
