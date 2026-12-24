@@ -115,7 +115,11 @@ def start_job(meta,p,args,preview=False,mix=None,manual=False):
  import recap
  p['review_chart']=recap.chart_info(p,music_source.chart_catalog())
  ident=uuid.uuid4().hex[:12];d=base/('NoteScope-'+ident)
- d.mkdir(parents=True,exist_ok=False);save(p,d)
+ d.mkdir(parents=True,exist_ok=False)
+ # Use the same path as the viewer manifest and ZIP, even when a
+ # system temporary directory or a user-selected parent is a symlink.
+ d=d.resolve(strict=True)
+ save(p,d)
  if p.get('model_review',{}).get('review_id') and not manual:
   import calibrate
   current=model_review.get(p['model_review']['review_id'])

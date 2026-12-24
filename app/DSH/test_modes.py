@@ -13,7 +13,10 @@ def expect_error(code,action,**args):
     else:raise AssertionError(code)
 
 def finish(key,args,tmp,mode):
-    opts=dict(args,review_id=key,mode=mode,output_dir=str(tmp))
+    # Exercise aliases on every OS, including machines without symlink privileges.
+    sub=tmp/'output alias'
+    sub.mkdir(exist_ok=True)
+    opts=dict(args,review_id=key,mode=mode,output_dir=str(sub/'..'))
     blocked('render',**dict(opts,mode='practice' if mode=='test' else 'test'))
     blocked('render',**dict(opts,seconds=.75))
     result,img=call('render',**opts,preview=True)
@@ -22,6 +25,8 @@ def finish(key,args,tmp,mode):
     server.jobs[result['job']][0].wait(timeout=90)
     result,_=call('status',job=result['job'])
     assert result['state']=='done',result
+    export=Path(result['folder'])
+    assert export==export.resolve(strict=True) and export.parent==tmp.resolve(strict=True)
     files=[Path(f) for f in result['files']]
     assert all(f.is_file() and f.stat().st_size for f in files)
     assert ('inference.json' if mode=='test' else 'collection.json') in {f.name for f in files}
