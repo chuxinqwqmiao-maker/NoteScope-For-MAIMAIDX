@@ -1,0 +1,62 @@
+name: Verify macOS and Linux packages
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    name: ${{ matrix.os }} / Codex + DSH
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONUTF8: '1'
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install FFmpeg and CJK fonts
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y -qq ffmpeg fonts-noto-cjk
+          else
+            command -v ffmpeg >/dev/null || brew install ffmpeg
+          fi
+          uname -sm
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
+      - name: Prepare local CLIs (no login)
+        run: |
+          node -v
+          npm install -g --no-fund --no-audit @openai/codex@0.171.0 @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
+          codex --version
+          dsh --version
+          pnpm --version
+      - name: Verify public weights and both adapters with synthetic media
+        run: |
+          python pack_open.py
+          python -m venv "$RUNNER_TEMP/preflight"
+          py="$RUNNER_TEMP/preflight/bin/python"
+          "$py" -m pip install -q "Pillow>=10.1" "numpy>=1.24" "onnxruntime>=1.17" opencv-python-headless
+          "$py" -u tests/check_open.py
+      - name: Build, unpack and register both plugins in disposable profiles
+        if: ${{ !cancelled() && hashFiles('ports/check_unix.py') != '' }}
+        run: python -u ports/check_unix.py
