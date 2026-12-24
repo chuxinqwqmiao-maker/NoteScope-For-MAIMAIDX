@@ -23,7 +23,12 @@ FORMATS = {'macOS': ('.zip', 'install.command'), 'Linux': ('.tar.gz', 'install.s
 def contents(system):
     checked = pack_open.verified_files()
     checked.pop(pack_open.LIST)
-    for name in (*[n for n in checked if n.lower().endswith('.cmd')], 'install.sh', 'install.command'):
+    # The diagnostic launcher is input data for the portable client builder.
+    # Keep it non-executable so the builder also works from an unpacked POSIX kit.
+    diagnostic = 'app/clients/check/Check-Codex.cmd'
+    pack_open.check(diagnostic in checked, 'Missing portable chart-check source')
+    launchers = [n for n in checked if n.lower().endswith('.cmd') and n != diagnostic]
+    for name in (*launchers, 'install.sh', 'install.command'):
         checked.pop(name, None)
     launcher = FORMATS[system][1]
     checked[launcher] = checked['ports/install.sh']

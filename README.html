@@ -118,7 +118,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 <p><strong>模型训练记录</strong>　截至本轮冻结，54 条手元中历轮共有 42 条入训。最新的判定字网络用了 40 条、24 首曲目、5,906 颗核读标注。遮挡轨迹网络从 2,590 颗真实音符构造 10,916 种遮挡情形。</p>
 <p><strong>完整实验的盲测</strong>　3 条新手元抽样 432 颗，排除 76 颗看不清的音符。可读样本同档从 340/356 增至 347/356（97.47%），掉分同档从 41/45 增至 44/45，全曲待核从 158/2,622 降至 140/2,622（5.34%）。标签由 AI 逐帧核读，尚未人工逐颗签核。完整实验使用另行校准的局内读数，公开插件只给判定字建议。这组成绩不能当作插件的整曲准确率。</p>
 <p><a href="supplements/r6.1/README.md">模型、训练原理和局限</a> · <a href="supplements/r6.1/networks.json">网络接口与摘要</a> · <a href="supplements/r6.1/evaluation.json">汇总评测</a> · <a href="supplements/r6.1/parameters/">可编辑参数</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.0">升级前的 v1.0.0</a></p>
-<p><strong>Windows 上装过旧版的玩家</strong>　已有模型可以继续用。解压程序更新包，运行 <code>Codex/Install.cmd</code> 或 <code>DSH/Install-DSH.cmd</code>，重启客户端并新建对话。新旧包有同名版本，可以让 AI 调用 <code>notescope_info</code>，看到 <code>sync_binding=true</code>、<code>test_chart_checks=true</code> 和 <code>local_export_wait=true</code> 就是这次修订版。</p>
+<p><strong>Windows 上装过旧版的玩家</strong>　已有模型可以继续用。解压程序更新包，运行 <code>Codex/Install.cmd</code> 或 <code>DSH/Install-DSH.cmd</code>，重启客户端并新建对话。请 AI 调用 <code>notescope_info</code>，确认版本为 <code>1.0.1.1</code> 且 <code>chart_regions</code> 包含 <code>cn</code> 和 <code>jp</code>。若仍显示旧版，先核对本次安装的客户端和插件目录。</p>
 <p><strong>找谱和对音</strong>　确认曲名、谱种和难度后，程序会自动找公开谱面，核对各类音符数量，再存到电脑里。下次可以直接用。看图、查谱、校时没有固定次数上限。默认只统计 AI 用量，想限制这一次的消耗才在命令末尾加 <code>budget:N</code>。</p>
 <h2 id="快速开始">快速开始</h2>
 <h3 id="装好后-第一把怎么复盘">装好后，第一把怎么复盘</h3>
