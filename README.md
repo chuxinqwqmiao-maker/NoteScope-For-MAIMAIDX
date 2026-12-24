@@ -14,7 +14,7 @@
 
 ## v1.0.1.1 · 日服查谱与更多客户端
 
-**国服没有这张谱时，NoteScope 会接着查日服。** 例如《LAMIA》的 DX MASTER 直接在国服找到，999 颗。《ヤミナベ!!!!》的 DX MASTER 转到日服，1,006 颗。输入方式和以前一样，曲名里的感叹号和副标题要保留。已有 v1.0.1 模型可以继续用。
+**国服没有这张谱时，NoteScope 会接着查日服。** 例如《LAMIA》的 DX MASTER 直接在国服找到，999 颗。《ヤミナベ!!!!》的 DX MASTER 转到日服，1,006 颗。输入方式和以前一样，曲名里的感叹号和副标题要保留。已有 v1.0.1 模型可以继续用。[查看本次更新海报](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.1/NoteScope-v1.0.1.1-Update.jpg)
 
 | 使用场景 | 下载与安装 |
 | --- | --- |
@@ -89,7 +89,7 @@
 
 先下载对应系统的完整包，解压到普通用户可写的目录，打开终端并进入解压后的文件夹。两个包都能安装 Codex、DeepSeek Harness（DSH）或两者。程序会把运行用的插件和 Python 依赖保存在当前用户目录。安装后可以移走下载目录，保留压缩包方便以后检查和卸载。
 
-**实际测试范围**　macOS 15 的 Apple 芯片环境和 Ubuntu 24.04 的 x86-64 环境，使用 Python 3.12、Codex CLI 0.171.0 和 DSH 0.3.0-rc.4 的 Web 配置。验证包括安装、重复安装、移动解压目录、两端各 22 个工具、中文画面、Simai 读谱、公开权重推理、合成视频混音导出和卸载。测试没用私人手元或付费模型。Intel Mac、Linux ARM 和 DSH 的桌面界面尚未实测。
+**实际测试范围**　macOS 15 的 Apple 芯片环境和 Ubuntu 24.04 的 x86-64 环境，使用 Python 3.12、Codex CLI 0.171.0 和 DSH 0.3.0-rc.4 的 Web 配置。验证包括安装、重复安装、移动解压目录、两端各 22 个工具、中文画面、Simai 读谱、公开权重推理、合成视频混音导出和卸载。测试没用私人手元或付费模型。其他环境的验证情况及运行日志见[本次发布记录](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.1)。
 
 ### 准备命令行工具
 

@@ -26,4 +26,4 @@
 | TRAE | `python setup.py config trae` | [手动添加 MCP 服务器](https://docs.trae.cn/ide_add-mcp-servers) |
 | Antigravity 手动接入 | `python setup.py config antigravity` | [仅手动配置 MCP](https://antigravity.google/docs/mcp/)，已安装插件时跳过 |
 
-工具未提供逐轮 token 回报时，仅列实际耗时。指定 token 上限的任务需要使用可计量客户端。客户端可能向会话模型发送手元样帧，详情见 [隐私与许可说明](NOTICE.md)。
+工具未提供逐轮 token 回报时，仅列实际耗时。指定 token 上限的任务需要使用可计量客户端。客户端可能向会话模型发送手元样帧，详情见 [隐私与许可说明](../NOTICE.md)。

@@ -17,4 +17,4 @@
 - `/ns test` 先核对取景和谱面，再用本地 ONNX 测试。需要能看图和调用工具的会话模型。默认保留原声，预览版不自动叠加外部音乐。可先用短片试机。长片推理、导出耗电且占存储，请留足空间。
 - `/ns analyzeByAI` 使用会话视觉，`/ns practice` 会写本机训练库。手机端不启动额外协作智能体。未指定预算时仅计量，限制用量时才在指令末尾加 `budget:数字`。注意可用性取决于 DSH 的用量回报。
 - `/ns doctor` 不需要手元或会话模型推理。查谱卡住时，单独请助手调用 `notescope_info` 并传 `check_chart=true`。只分享这个自检结果，不要分享原片和任务目录。
-- 缺少工具时先重启 Web，确认没有其他同名插件。模型和虚拟环境保存在个人目录的 `.notescope` 下。禁用本插件不会删除它们。详见 [DSHA 插件说明](https://github.com/DSH-APP/DSHA/blob/main/docs/plugins.md) 和 [隐私与许可说明](NOTICE.md)。
+- 缺少工具时先重启 Web，确认没有其他同名插件。模型和虚拟环境保存在个人目录的 `.notescope` 下。禁用本插件不会删除它们。详见 [DSHA 插件说明](https://github.com/DSH-APP/DSHA/blob/main/docs/plugins.md) 和 [隐私与许可说明](../NOTICE.md)。

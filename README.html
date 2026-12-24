@@ -56,7 +56,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 <p><strong><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.1/NoteScope-v1.0.1.1-Open-Windows.zip">Windows 完整版</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.1/NoteScope-v1.0.1.1-Open-macOS.zip">macOS 完整版</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.1/NoteScope-v1.0.1.1-Open-Linux.tar.gz">Linux 完整版</a></strong></p>
 <p><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.1/NoteScope-v1.0.1.1-Models-R6.1.zip">只下载 R6.1 模型与源码</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.1/NoteScope-v1.0.1.1-Windows.zip">Windows 程序更新包</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.1/SHA256SUMS.txt">所有附件的 SHA-256</a> · <a href="app/CHANGELOG.md">版本记录</a></p>
 <h2 id="v1-0-1-1-日服查谱与更多客户端">v1.0.1.1 · 日服查谱与更多客户端</h2>
-<p><strong>国服没有这张谱时，NoteScope 会接着查日服。</strong> 例如《LAMIA》的 DX MASTER 直接在国服找到，999 颗。《ヤミナベ!!!!》的 DX MASTER 转到日服，1,006 颗。输入方式和以前一样，曲名里的感叹号和副标题要保留。已有 v1.0.1 模型可以继续用。</p>
+<p><strong>国服没有这张谱时，NoteScope 会接着查日服。</strong> 例如《LAMIA》的 DX MASTER 直接在国服找到，999 颗。《ヤミナベ!!!!》的 DX MASTER 转到日服，1,006 颗。输入方式和以前一样，曲名里的感叹号和副标题要保留。已有 v1.0.1 模型可以继续用。<a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.1/NoteScope-v1.0.1.1-Update.jpg">查看本次更新海报</a></p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -204,7 +204,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 <p>整个流程不需要原作者的训练库。自检使用合成音画，不用登录 Codex 或 DeepSeek，也不会启动真实视频任务。Windows 下载后先用 <code>Get-FileHash -Algorithm SHA256 文件名</code> 对照可信渠道给出的校验值，完整解压到长期保留的目录。对来源不明的模型和安装器不要直接运行。</p>
 <h2 id="macos-和-linux-安装">macOS 和 Linux 安装</h2>
 <p>先下载对应系统的完整包，解压到普通用户可写的目录，打开终端并进入解压后的文件夹。两个包都能安装 Codex、DeepSeek Harness（DSH）或两者。程序会把运行用的插件和 Python 依赖保存在当前用户目录。安装后可以移走下载目录，保留压缩包方便以后检查和卸载。</p>
-<p><strong>实际测试范围</strong>　macOS 15 的 Apple 芯片环境和 Ubuntu 24.04 的 x86-64 环境，使用 Python 3.12、Codex CLI 0.171.0 和 DSH 0.3.0-rc.4 的 Web 配置。验证包括安装、重复安装、移动解压目录、两端各 22 个工具、中文画面、Simai 读谱、公开权重推理、合成视频混音导出和卸载。测试没用私人手元或付费模型。Intel Mac、Linux ARM 和 DSH 的桌面界面尚未实测。</p>
+<p><strong>实际测试范围</strong>　macOS 15 的 Apple 芯片环境和 Ubuntu 24.04 的 x86-64 环境，使用 Python 3.12、Codex CLI 0.171.0 和 DSH 0.3.0-rc.4 的 Web 配置。验证包括安装、重复安装、移动解压目录、两端各 22 个工具、中文画面、Simai 读谱、公开权重推理、合成视频混音导出和卸载。测试没用私人手元或付费模型。其他环境的验证情况及运行日志见<a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.1">本次发布记录</a>。</p>
 <h3 id="准备命令行工具">准备命令行工具</h3>
 <ul>
 <li>准备 64 位 Python 3.12（含 <code>venv</code> 和 <code>pip</code>）、Node.js 24.22.3 或更新的 24.x 版本、含 libx264 和 AAC 的 FFmpeg 以及 ffprobe。确认 <code>node --version</code>、<code>ffmpeg -version</code>、<code>ffprobe -version</code> 在当前终端有输出。</li>

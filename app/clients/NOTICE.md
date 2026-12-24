@@ -1,6 +1,6 @@
 # NoteScope 客户端预览包
 
-NoteScope 程序和适配代码采用 [MIT 许可](LICENSE)。[Nunito](https://github.com/googlefonts/nunito) 与由 [Dela Gothic](https://github.com/syakuzen/DelaGothic) 拉丁子集改名的 NS Orbit Display 采用 SIL Open Font License 1.1。随包提供 [Nunito 许可](engine/Nunito-OFL.txt) 和 [Orbit 许可](engine/Orbit-OFL.txt)。
+NoteScope 程序和适配代码采用 [MIT 许可](../LICENSE)。[Nunito](https://github.com/googlefonts/nunito) 与由 [Dela Gothic](https://github.com/syakuzen/DelaGothic) 拉丁子集改名的 NS Orbit Display 采用 SIL Open Font License 1.1。随包提供 [Nunito 许可](../Codex/plugins/notescope/Nunito-OFL.txt) 和 [Orbit 许可](../Codex/plugins/notescope/Orbit-OFL.txt)。
 
 包内只含应用、字体、配置、文档与公开模型的校验值。模型和对应源码另见[开放版声明](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/blob/v1.0.1.1/OPEN-NOTICE.md)。模型遵循 AGPL-3.0-only。Python、FFmpeg、Node.js、DSH、Antigravity、ONNX Runtime 等另行安装。
 
