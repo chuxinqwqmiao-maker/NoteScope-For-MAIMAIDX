@@ -285,6 +285,7 @@ __ART_FONTS__
 
 #r61{margin:12px 0;padding:12px 15px;border:1px solid #c8c0fa;border-radius:14px;background:#f7f6ff;color:#2e215c}
 #r61[hidden]{display:none}
+#quality:not([hidden]){margin:12px 0;padding:12px 16px;border:1px solid #ffb335;border-radius:14px;background:#fff7de;color:#693409;line-height:1.55;font-size:15px;font-weight:700;overflow-wrap:anywhere}
 #r61 summary{font-size:15px;font-weight:800;cursor:pointer;line-height:1.6}
 #r61 p{margin:6px 0 9px;color:#554880;line-height:1.6;font-size:14px}
 #r61-list{display:flex;gap:7px;flex-wrap:wrap;max-height:220px;overflow:auto}
@@ -308,6 +309,7 @@ __CABINET__
  <div class="metric clear"><span>FC/AP</span><span id="badge" role="img" hidden></span><strong id="clear-empty">—</strong></div>
 </div>
 <video controls playsinline src="NoteScope.mp4"></video><nav><label>选择视频<input type="file" hidden accept="video/*"></label><select id="speed"><option value=".25">0.25×</option><option value=".5" selected>0.5×</option><option value="1">1×</option></select><button id="repeat">循环关</button><button id="stop">停在判定帧</button></nav>
+<div id="quality" role="status" hidden></div>
 <details id="r61" hidden>
   <summary id="r61-summary">R6.1 待核建议</summary>
   <p id="r61-help">两套判定字模型在至少两帧给出相同建议。点选时间回看，建议不计入掉分、连击或达成率。</p>
@@ -452,12 +454,25 @@ function list(){
 __RECAP_SCRIPT__
 const recap=createRecap(data,v,list,go,()=>{selected=null;q('#info').textContent='本段没有判定记录。'});
 
+if(data.review?.mode==='test' && data.review.low_coverage){
+ const r=data.review,check=r.sampling?.dual_review;
+ const explain=({uncertain_geometry:'未定位到可靠的实体按键区域。',unverified_sync:'无法确认两路画面同步。',no_bezel:'未取得按键灯反馈。',unavailable:'没有可用的第二路按键证据。',secondary_error:'第二路画面读取失败。'})[check?.state];
+ const message=check?.state==='complete'?(check.recovered?'实体手元复查补充了 '+check.recovered+' 颗判定。':'实体手元复查未找到足够的新证据。'):explain;
+ const mark=q('#quality');mark.hidden=false;
+ mark.textContent='判定覆盖率 '+(r.coverage*100).toFixed(1)+'% · 已判 '+r.recognized+' / '+r.total+' 颗，仍有 '+(r.total-r.recognized)+' 颗待核。'+(r.sampling?.hidden_letters?'多数按键没有读到判定字。':'')+(message||'')+'当前只能统计已确认的掉分，无法估算完整达成率。';
+}
 if(data.r61){
  const extra=data.r61,section=q('#r61'),hits=data.events.filter(m=>m.pending&&m.r61);
  section.hidden=false;
  q('#r61-summary').textContent='R6.1 待核建议 · '+(extra.state==='complete'?'检查 '+extra.examined+' 颗，当前片段有 '+hits.length+' 条建议':'本次已跳过');
  if(!hits.length){
    q('#r61-help').textContent=({
+     missing_project:'未找到本次导出的工程文件。请保留完整工程目录。',
+     missing_inference:'未找到本次推理明细。请保留完整工程目录。',
+     unsupported_scene:'当前布局无法复查判定字。',
+     evidence_mismatch:'谱面、时间范围或判定记录未通过一致性检查。',
+     video_unavailable:'未能读取原视频或可靠的时间戳。',
+   })[extra.reason]||({
      base_mismatch:'基础判定模型与 R6.1 不配套，已保留原判。',
      model_mismatch:'辅助权重不完整或校验未通过，可用完整包重新检查。已保留原判。',
      skipped:'未能读取本次手元的辅助证据，已保留原判。',

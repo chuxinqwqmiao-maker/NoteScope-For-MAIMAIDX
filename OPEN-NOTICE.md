@@ -1,4 +1,4 @@
-# NoteScope v1.0.1.1 完整开放版声明
+# NoteScope v1.0.1.2 完整开放版声明
 
 本项目为独立开发的非官方复盘工具。此目录按 [GNU Affero General Public License 第 3 版](LICENSE) 提供。根目录的模型管理与校验程序、训练与转换程序、对应模型参数和公共数据说明采用 AGPL-3.0-only。应用和字体保留其各自的声明。
 
@@ -17,6 +17,10 @@
 
 如分发或提供修改版服务，请阅读[完整许可条款](LICENSE)，尤其留意对应源码与远程网络交互相关条款。发行校验值用于检查文件一致性，不能代替对来源和许可的确认。
 
-## v1.0.1.1 客户端与查谱数据
+## 双画面检查工具
 
-本版沿用 v1.0.1 的全部公开数值权重。新增的 DSHA、Antigravity 和通用 MCP 适配代码及查谱自检工具位于 [app/clients](app/clients/README.md)，采用 [MIT 许可](app/LICENSE)。预览包本身不含权重。模型与训练部分仍遵循原有许可。自动查谱涉及的 SEGA 日本曲目表、落雪曲库、arcade-songs、Simai 谱面及其本地缓存不随发行包提供，详见[第三方声明](app/NOTICE.md)和[隐私说明](app/PRIVACY.md)。
+[本地检查工具](tools/dual_check/)及双端判定程序使用 [MIT 许可](app/LICENSE)。工具不附玩家文件、示范录像或权重，默认只输出本机统计摘要。辅助模型包更新了用于复核的程序和校验清单，数值权重没有变化。
+
+## 客户端与查谱数据
+
+本版沿用 v1.0.1 的全部公开数值权重。DSHA、Antigravity 和通用 MCP 适配代码及查谱自检工具位于 [app/clients](app/clients/README.md)，采用 [MIT 许可](app/LICENSE)。预览包本身不含权重。模型与训练部分仍遵循原有许可。自动查谱涉及的 SEGA 日本曲目表、落雪曲库、arcade-songs、Simai 谱面及其本地缓存不随发行包提供，详见[第三方声明](app/NOTICE.md)和[隐私说明](app/PRIVACY.md)。

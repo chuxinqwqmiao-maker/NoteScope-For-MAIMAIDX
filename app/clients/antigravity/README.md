@@ -5,7 +5,7 @@
 ## 本机准备
 
 1. `python setup.py install` 将 Python 依赖装入个人目录下的 `.notescope/clients-venv`。已有可用 Python 环境可以跳过。若使用自定义解释器，将 `NOTESCOPE_PYTHON` 指向它。
-2. `python setup.py check` 检查工具和模型文件。已启用官方基础模型时直接复用。缺权重时从 [v1.0.1.1 发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.1) 取得 `NoteScope-v1.0.1.1-Open-Windows.zip` 并执行 `python setup.py models "公开包的完整路径"`，或指定完整公开版解压目录。仅提取已核验的通用权重，不执行包内程序。可加 `--r61` 启用两套判定字辅助网络。遇到不同模型将保留原文件。
+2. `python setup.py check` 检查工具和模型文件。已启用官方基础模型时直接复用。缺权重时从 [v1.0.1.2 发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.2) 取得 `NoteScope-v1.0.1.2-Open-Windows.zip` 并执行 `python setup.py models "公开包的完整路径"`，或指定完整公开版解压目录。仅提取已核验的通用权重，不执行包内程序。可加 `--r61` 启用两套判定字辅助网络。遇到不同模型将保留原文件。
 3. 客户端若看不到 Node.js，请先检查图形界面的 PATH，并完全退出后重开客户端。自检里的 weights_found 仅表示找到基础文件，实际推理由 ready 验证。
 
 ## Google Antigravity

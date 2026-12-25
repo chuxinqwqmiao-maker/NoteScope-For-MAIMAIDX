@@ -506,6 +506,9 @@ def stage(im,proj,n,seconds,e,patch,stats=None):
     from core import clip_baseline
     initial=clip_baseline(proj)
     live=remaining_text(stats,101. if initial is None else initial) if stats and proj.get('notes') else '—'
+    review=proj.get('model_review') or {}
+    sparse=review.get('mode')=='test' and review.get('low_coverage')
+    if sparse:live='—'
     if appearance.enabled():
         stage=_resource_stage().copy()
         d=ImageDraw.Draw(stage)
@@ -560,6 +563,10 @@ def stage(im,proj,n,seconds,e,patch,stats=None):
         else:
             heavy(d,301,129,label,16,light[g],bound=125)
         txt(d,464,129,e['position'],18,white,'rm',60 if e.get('slide_route') else 94)
+    elif sparse:
+        txt(d,244,26,'判定覆盖率  ·  达成率暂不可估算',18,'#ffd7f3','mm',412)
+        txt(d,244,74,f"{review['coverage']*100:.1f}%",47,lemon,'mm',377,1)
+        txt(d,244,124,f"已判 {review['recognized']} / {review['total']} 颗  ·  待核 {proj['statistics']['pending']} 颗",17,white,'mm',366)
     else:
         caption='片段达成率估算' if proj.get('clip') else '实时达成率'
         formula='·101%- （已识别）' if initial is None else '·起始值- （已识别）'
@@ -607,7 +614,8 @@ def panel(template,proj,events,n,seconds,active,patch=None):
         label='已记 %d · 待核 %d'%(stats['confirmed'],proj['statistics']['pending'])
     txt(d,25,602,label,18,'#9a2473','lm',235)
     if not n:
-        txt(d,255,749,'暂未检出掉分' if neural else '暂无已核实的掉分',22,muted,'mm')
+        sparse=neural and proj['model_review'].get('low_coverage')
+        txt(d,255,749,'判定证据不足' if sparse else '暂未检出掉分' if neural else '暂无已核实的掉分',22,muted,'mm')
         txt(d,255,790,'判定出现后将在这里记录',16,muted,'mm')
     for j,e in enumerate(reversed(events[max(0,n-4):n])):
         g=group(e)

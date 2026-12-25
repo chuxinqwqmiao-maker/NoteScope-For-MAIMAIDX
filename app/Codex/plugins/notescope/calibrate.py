@@ -283,6 +283,10 @@ def next_page(j):
         j['closed']=True
         return status(j),None
     rows=j['queue'][:8]
+    if j.get('inference'):
+        # Open just this page, even when a full chart has been requested.
+        import focused
+        focused.materialize(j,rows)
     supplemental(j,rows)
     if 'verify_code' not in j:j['verify_code']=mr.pin()
     im=Image.new('RGB',(1320,58+math.ceil(len(rows)/2)*204),'#211542')

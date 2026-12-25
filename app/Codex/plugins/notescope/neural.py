@@ -151,11 +151,8 @@ def _single_detector(j,net,mr,fps,rows):
                 j['final'][i]=pending(i,'延迟 MISS 证据不足或冲突')
     resolve_stacks(j,fps)
 
-def run(j,x):
-    import model_review as mr
-    net=load(x)
-    try:fps=float(Fraction(j['m'].get('fps') or '0'))
-    except (ValueError,ZeroDivisionError):fps=0
+def _evaluate(j,x,net,mr,fps):
+    """Run one view through all temporal, overlap and contact checks."""
     rows=j['rows']
     j.update(model_id=net.model_id,provider=getattr(net,'provider',None),signals={},final={},closed=False,training=False)
     if getattr(net,'temporal',None):
@@ -185,6 +182,19 @@ def run(j,x):
         recent[key]=(i,r['q'],stamp)
     for i in duplicates:j['final'][i]=pending(i,'同位置连打可能重复')
     if j.get('temporal_models'):sequence_review._apply_impact(j,fps)
+    if j.get('sampling',{}).get('word_probes'):
+        j['sampling']['word_confirmed']=sum(v.get('source')=='word_track' for v in j['final'].values())
+
+def run(j,x,*,project=None,view=None):
+    import model_review as mr
+    net=load(x)
+    try:fps=float(Fraction(j['m'].get('fps') or '0'))
+    except (ValueError,ZeroDivisionError):fps=0
+    _evaluate(j,x,net,mr,fps)
+    if j.get('scene')=='dual' and j.get('temporal_models'):
+        import dual_review
+        dual_review.recover(j,project,view,x,net,mr,_evaluate,fps)
+    rows=j['rows']
     for r in rows:
         i=r['i']
         v=j['final'][i]
@@ -199,21 +209,27 @@ def run(j,x):
                 e.update(effect=v['effect'],memo='ONNX 判定线和按键灯')
             if v.get('direction') in ('FAST','LATE'):
                 e['direction']=v['direction']
+            if v.get('view')=='handcam':
+                e.update(evidence_view='handcam',memo='ONNX 实体手元复查 · '+e['memo'])
             slide_review.decorate(e,r,v)
             j['marks'][i]=dict(event=e,rect=r['rect'],rotation=r['a'])
     j.update(at=len(rows),closed=True)
     response=summary(j)
     response['pending_count']=len(j['pending'])
+    notice='仅 ONNX 推理。覆盖率不是准确率，待核未计分。用相同参数和 review_id 预览、导出。'
+    if response['low_coverage']:
+        notice='至少一半音符待核，无法可靠估算达成率。请说明已识别数和主要待核原因，不能把未检出掉分解释为全准。'+notice
     if len(j['pending'])>16:
         response['uncertain']=response['uncertain'][:16]
         response['uncertain_truncated']=True
-    return dict(**response,state='done',marks=len(j['marks']),notice='仅 ONNX 推理。覆盖率不是准确率，待核未计分。用相同参数和 review_id 预览、导出。'),None
+    return dict(**response,state='done',marks=len(j['marks']),notice=notice),None
 
 def summary(j):
     total=len(j['rows'])
     recognized=total-len(j['pending'])
     return dict(method=METHOD,mode='test',provider=j.get('provider'),temporal_models=j.get('temporal_models'),sampling=j.get('sampling'),review_id=j['id'],model_id=j['model_id'],reviewed=total,
                 recognized=recognized,total=total,coverage=round(recognized/total,5),window=j['window'],
+                low_coverage=recognized*2<=total,
                 grades=dict(Counter(v['grade'] for v in j['final'].values())),uncertain=sorted(j['pending']),
                 reasons=dict(Counter(j['final'][i]['reason'] for i in j['pending'])))
 
@@ -235,10 +251,12 @@ def decision_source(v):
     """Explain the terminal decision path. Pending rows have no assumed grade."""
     if v['grade']=='UNCERTAIN':
         return '待核，未计分'
+    if v.get('view')=='handcam':
+        return '实体手元复查 · '+decision_source({k:value for k,value in v.items() if k!='view'})
     method=v.get('source') or ('delayed' if v.get('late_miss') else 'detector')
     return {
         'detector':'判定字样', 'delayed':'延迟 MISS', 'sequence':'连续帧判定字样',
-        'feedback':'判定线与按键灯', 'contact':'接触反馈', 'motion':'击打动作与反馈',
+        'word_track':'多帧文字框与字形', 'feedback':'判定线与按键灯', 'contact':'接触反馈', 'motion':'击打动作与反馈',
         'rim':'外圈反馈', 'arrival':'到达判定线', 'strip':'滑尾判定条',
         'early_strip':'提前滑尾判定条', 'native':'原片判定字样', 'branch_strip':'分支滑尾判定条',
         'bloom':'命中特效', 'impact':'击打时序',

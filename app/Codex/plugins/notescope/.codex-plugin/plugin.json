@@ -1,6 +1,6 @@
 {
   "name": "notescope",
-  "version": "1.0.1.1",
+  "version": "1.0.1.2",
   "description": "本地分析舞萌 DX 手元，按谱面核对掉分，生成带圆屏特写、判定和 Note 条的手元分析视频。",
   "requires_local_executor": true,
   "mcpServers": "./.mcp.json",
