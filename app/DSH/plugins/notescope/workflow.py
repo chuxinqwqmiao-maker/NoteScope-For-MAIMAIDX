@@ -97,7 +97,7 @@ def reopen(j,ids,why):
     target=set(ids)
     rows=[r for r in j['rows'] if r['i'] in target]
     if not rows or len(target)!=len(rows):raise ValueError('没有可复核的有效编号')
-    if j.get('focused') or j.get('source_folder'):
+    if not j.get('inference') and (j.get('focused') or j.get('source_folder')):
         focused.materialize(j,rows)
     j.update(closed=False,queue=rows)
     for r in rows:
@@ -205,6 +205,66 @@ def reconcile(j,x):
     data['frame_times']=times
     return data,server.picture(server.sheet(j['m'],times,region,390 if region else 320,3))
 
+def _review_samples(r, old, source, view):
+    """Project long model sequences onto the visual review page without changing the export."""
+    times=old['times']
+    if len(times)<=8:return old
+    lo,hi=source['window']
+    if (source.get('schema')!='NoteScope/Inference-1' or len(times)>96
+            or old['noteId']!=r['i'] or old['kind']!=r['kind'] or old['position']!=r['label']
+            or not math.isclose(old['q'],r['q'],rel_tol=0,abs_tol=1e-5)
+            or not all(type(t) in (int,float) and lo<=t<hi and abs(t-r['q'])<1.5 for t in times)
+            or times!=sorted(times)):
+        raise ValueError('连续帧与原谱面、区间或判定时刻不符')
+    vote=old['decision']
+    frame=vote.get('frame')
+    if vote.get('noteId')!=r['i'] or (frame is not None and
+            (type(frame)!=int or not 1<=frame<=len(times))):
+        raise ValueError('连续帧判定编号无效')
+    if vote.get('view')=='handcam':
+        side=source.get('sampling',{}).get('dual_review',{})
+        quad=side.get('quad') or []
+        if (view['scene']!='dual' or side.get('state')!='complete' or
+                side.get('area')!=view['ring'] or len(quad)!=8 or
+                not all(type(t) in (int,float) and -.3<=t<=1.3 for t in quad)):
+            raise ValueError('实体手元复查与原工程取景不符')
+        r.update(review_area=core.box(side['area']),quad=quad)
+    center=(old.get('sequence') or {}).get('center')
+    if center is not None:
+        if len(center)!=3 or not (0<=center[0]<=1 and 0<=center[1]<=1 and -180<=center[2]<=180):
+            raise ValueError('连续帧判定位置无效')
+        r['u'],r['v'],r['a']=center
+    r['rect']=list(core.box(old['rect']))
+    r['native_page']=source.get('sampling',{}).get('source')=='native_pts'
+    # F1–3 are the primary evidence. F4–8 are reserved for delayed MISS.
+    # Preserve the exact timestamp of an existing vote, even on a long slide.
+    chosen=[]
+    targets=[r['q']+dt for dt in (-.035,.06,.155)]
+    late=frame and vote['grade']=='MISS' and times[frame-1]>r['q']+.18
+    if frame and not late:
+        chosen.append(frame)
+        targets.remove(min(targets,key=lambda t:abs(t-times[frame-1])))
+    for t in targets:
+        used={times[k-1] for k in chosen}
+        remaining=[k for k in range(1,len(times)+1) if k not in chosen]
+        chosen.append(min(remaining,key=lambda k:(times[k-1] in used,abs(times[k-1]-t))))
+    chosen.sort()
+    more=[frame] if late and frame not in chosen else []
+    for dt in (.19,.25,.31,.37,.43):
+        used={times[k-1] for k in chosen+more}
+        remaining=[k for k in range(chosen[-1]+1,len(times)+1)
+                   if times[k-1]>r['q']+.18 and times[k-1] not in used]
+        if not remaining or len(more)>=5:break
+        more.append(min(remaining,key=lambda k:abs(times[k-1]-r['q']-dt)))
+    chosen+=sorted(more)
+    mapping={k:index for index,k in enumerate(chosen,1)}
+    decision=dict(vote)
+    if frame:decision['frame']=mapping[frame]
+    if 'track' in vote:decision['track']=[mapping[k] for k in vote['track'] if k in mapping]
+    hits=[dict(hit,frame=mapping[hit['frame']]) for hit in old.get('detections',[])
+          if hit.get('frame') in mapping]
+    return dict(old,times=[times[k-1] for k in chosen],decision=decision,detections=hits)
+
 def resume(x,host):
     import model_review as mr,server,studio,calibrate,sight
     mr.require(x)
@@ -224,7 +284,7 @@ def resume(x,host):
     if 'centers' in p['model_review']:args['centers']=p['model_review']['centers']
     rows=mr.make_rows(m,p,view,args)
     data={r['noteId']:r for r in source['rows']}
-    if set(data)!={r['i'] for r in rows}:raise ValueError('复核数据缺少音符')
+    if len(data)!=len(source['rows']) or set(data)!={r['i'] for r in rows}:raise ValueError('复核数据缺少音符或编号重复')
     key=uuid.uuid4().hex
     j=dict(id=key,m=m,rows=rows,at=len(rows),marks={},pending=set(),area=view['capture'] or view['ring'],source=dx.sig(m),
            bind=mr.binding(m,p,view),window=(a,b),host=host,mode_name='analyzeByAI',stamp=p['source_stamp'],reasons={},
@@ -247,6 +307,7 @@ def resume(x,host):
     j.update(source_folder=folder,inference=inference,verified_ids=set(),score_region=x.get('score_region') or j.get('score_region') or p.get('model_review',{}).get('score_region'))
     for r in rows:
         i=r['i'];old=data[i]
+        if inference:old=_review_samples(r,old,source,view)
         if not 3<=len(old['times'])<=8:raise ValueError('复核帧数无效')
         r['times']=old['times']
         for key in ('miss_hint','miss_change','slide_hints'):

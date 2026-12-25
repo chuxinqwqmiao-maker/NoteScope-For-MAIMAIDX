@@ -7,7 +7,7 @@
 1. 在 DSHA 插件管理中选择本地导入，选本包 ZIP，启用后按提示重启 Web。若已有同名 NoteScope 版本，先备份，避免多份插件同时注册 /ns。
 2. 发送 `/ns doctor` 检查安装状态。下方命令在 DSHA 的 Ubuntu 终端里执行。路径请使用 doctor 给出的实际路径，或者另行解压本包并进入含 setup.py 的目录。无需给手机开 Root。
 3. 缺少 Python、FFmpeg 和中文字体时，在 Ubuntu 内运行 `apt update` 和 `apt install python3 python3-venv ffmpeg fonts-noto-cjk`。运行 `python3 setup.py install` 将 Python 依赖安装到个人目录中的独立环境。网络或 ARM64 软件包不可用时会报告失败，插件不会自行运行安装脚本。
-4. 将 [v1.0.1.1 完整公开版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.1) 的 `NoteScope-v1.0.1.1-Open-Windows.zip` 导入 DSHA 可读的目录。这里只取跨平台数值模型，忽略其中的 Windows 程序。执行 `python3 setup.py models "/实际路径/NoteScope-v1.0.1.1-Open-Windows.zip"`。也可指定完整解压目录。追加 `--r61` 可启用两套判定字辅助网络。已有不同权重会保留。
+4. 将 [v1.0.1.2 完整公开版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.2) 的 `NoteScope-v1.0.1.2-Open-Windows.zip` 导入 DSHA 可读的目录。这里只取跨平台数值模型，忽略其中的 Windows 程序。执行 `python3 setup.py models "/实际路径/NoteScope-v1.0.1.2-Open-Windows.zip"`。也可指定完整解压目录。追加 `--r61` 可启用两套判定字辅助网络。已有不同权重会保留。
 5. 重启 Web，重新进入会话并发送 `/ns doctor`。看到 MCP 已连接和找到权重后，附上视频并发 `/ns test`，或发 `/ns test "/Ubuntu 内能打开的路径/手元.mp4"`。不要直接传 Windows 盘符或 Android 的 content:// 地址。
 
 ## 手机上的使用方式

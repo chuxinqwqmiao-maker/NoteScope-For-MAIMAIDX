@@ -1,4 +1,4 @@
-"""Build or verify the pinned complete NoteScope v1.0.1.1 distribution.
+"""Build or verify the pinned complete NoteScope v1.0.1.2 distribution.
 Only paths on this release's reviewed file list can be included.
 SPDX-License-Identifier: AGPL-3.0-only
 """
@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-FOLDER = 'NoteScope-v1.0.1.1-Open'
+FOLDER = 'NoteScope-v1.0.1.2-Open'
 LIST = 'MANIFEST.sha256'
 NAME = FOLDER+'-Windows.zip'
 
@@ -61,6 +61,12 @@ def verified_files():
           'R6.1 runtime mismatch')
     check(sum(n.startswith('training/parameters/') and n.endswith('.npz') for n in items) == 14,
           'Expected 14 parameter files')
+    for path in ('dual_review.py', 'r61_review.py'):
+        check(items['app/Codex/plugins/notescope/'+path] == items['app/DSH/plugins/notescope/'+path],
+              'Inconsistent dual review module '+path)
+    check(all('tools/dual_check/'+n in items for n in (
+            'build_check.py','check.py','Check.cmd','README.md','NoteScope-Check-Review.html'))
+          and 'tests/verify_dual_synthetic.py' in items, 'Missing dual review checks')
     return items
 
 

@@ -12,8 +12,10 @@ function createRecap(data, video, renderRows, playMark, clearMark) {
     if (label !== undefined) node.textContent = label;
     return node;
   };
+  const sparse = data.review?.mode === 'test' && data.review.low_coverage;
   const round = n => n.toFixed(4);
   const loss = r => {
+    if (sparse && !r.drops) return r.pending ? '待核，损失未知' : '未检出';
     if (r.unknown && !r.hi) return '扣分未知';
     const spread = r.hi - r.lo > eps ? '–' + round(r.hi) + '%' : '';
     return round(r.lo) + '%' + spread + (r.unknown ? ' + 未知' : '');
@@ -116,7 +118,7 @@ function createRecap(data, video, renderRows, playMark, clearMark) {
     }
     $('#filter').value = grades.size > 1 ? 'multi' : [...grades][0] || '';
     $('#grade-stats').textContent = title() + ' · ' + (grades.has('待核') ?
-      total.pending + ' 颗待核' : total.drops + ' 颗掉分');
+      total.pending + ' 颗待核' : (sparse?'检出 ':'') + total.drops + ' 颗掉分');
   }
   function updateTable() {
     const byGrade = data.events.filter(m=>includeGrade(m) && inZone(m,zone) && (!cfg || m.cfg === cfg));
@@ -133,7 +135,7 @@ function createRecap(data, video, renderRows, playMark, clearMark) {
     const picked = sum(marks.filter(matches));
     const detail = current() ? ' · '+current() : '';
     $('#sum').textContent=(data.review?.mode==='test'?'ONNX 独立测试 · 识别 '+data.review.recognized+' / '+data.review.total+' 颗 · ':'') +
-      title()+detail+' · 掉分 '+picked.drops+' 颗，待核 '+picked.pending+' 颗。点表格切换音符类型。';
+      title()+detail+(sparse?' · 检出掉分 ':' · 掉分 ')+picked.drops+' 颗，待核 '+picked.pending+' 颗。点表格切换音符类型。';
   }
   function refresh() {
     cfg = ''; zone = null;
@@ -344,7 +346,7 @@ function createRecap(data, video, renderRows, playMark, clearMark) {
     $('#weak-intro').textContent = '掉分颗数 ÷ 非待核颗数，至少 12 颗且掉分 ≥ 3 颗';
     $('#hot').replaceChildren(...top.map(b=>choice(b,top[0].lo)));
     $('#weak').replaceChildren(...weak.map(b=>choice(b,1)));
-    if (!top.length) $('#hot').textContent = total.unknown ? '扣分数值未知，未列出集中段。' : '没有可计的掉分。';
+    if (!top.length) $('#hot').textContent = total.unknown || sparse ? '扣分数值未知，未列出集中段。' : '没有可计的掉分。';
     if (!weak.length) $('#weak').textContent = '没有配置达到样本门槛，暂不判断薄弱项。';
     const ordered = configs.slice().sort(byLoss);
     $('#all-cfg').replaceChildren(...ordered.map(b=>choice(b,ordered[0].lo,true)));
@@ -427,7 +429,7 @@ function createRecap(data, video, renderRows, playMark, clearMark) {
     const h = data.hud || {};
     const result = Number.isFinite(h.achievement) ? h.achievement.toFixed(4)+'%' : '—';
     const metrics = [
-      ['Achievement', result, ink],
+      sparse ? ['判定覆盖率，达成率未知', (data.review.coverage*100).toFixed(1)+'%', ink] : ['Achievement', result, ink],
       [grades.size || $('#kind').value ? '所选达成率损失' : '达成率损失',valueText(total),pink],
       ['记录到的掉分',total.drops + ' 颗',ink],
       ['本局待核 · 另列',data.stats.pending + ' 颗',purple]
@@ -486,7 +488,7 @@ function createRecap(data, video, renderRows, playMark, clearMark) {
       box(x,688,772,386,25,white);
       text(title,x+28,739,32);
       text(note,x+28,778,21,muted,false,'left',720);
-      if (!values.length) text(i?'暂未达到配置分析门槛':'没有可计损失的片段',x+30,877,27,muted);
+      if (!values.length) text(sparse?'可用证据不足，暂不排名':i?'暂未达到配置分析门槛':'没有可计损失的片段',x+30,877,27,muted);
       values.forEach((b,j)=>{
         const y=827+j*85;
         box(x+28,y-27,42,36,9,i?'#eee9ff':'#ffe6f1');
@@ -502,7 +504,7 @@ function createRecap(data, video, renderRows, playMark, clearMark) {
     const cueText = (local && weak.length ?
         '先练「'+weak[0].cfg+'」的 '+span(practiceSpot(weak[0]))+'。另看 '+span(local.spot)+' 的「'+local.b.cfg+'」，该段掉分 '+local.spot.drops+' 颗。'
         : advice()) || (top.length ? '先回看 '+span(top[0])+' 的集中掉分段。' : '可按时间回看判定原帧。');
-    text(total.drops ? cueText : total.pending ? '当前范围仍有待核项。' : '当前筛选没有匹配的掉分。',61,1129,28,ink,true,'left',1550);
+    text(sparse ? '至少一半音符待核，仅列出已检出的掉分。请结合原片复查。' : total.drops ? cueText : total.pending ? '当前范围仍有待核项。' : '当前筛选没有匹配的掉分。',61,1129,28,ink,true,'left',1550);
     const offset = start > .001 ? '视频起点对应原片 '+clock(start)+'。' : '';
     const gross = total.unknown ? '有 '+total.unknown+' 颗缺少扣分依据。' : '';
     text(offset+gross+'实色表示已知损失下限，斜纹补到上限。仅统计本次检出的判定，待核项另列。',61,1175,22,muted,false,'left',1550);
@@ -530,7 +532,7 @@ function createRecap(data, video, renderRows, playMark, clearMark) {
         '候选重叠或读数不全时，请在复核页回看对应区间。';
       text(line,92,1429,26,purple,true,'left',1470);
     }
-    cv.setAttribute('aria-label',data.title+'，'+status+'，掉分 '+total.drops+' 颗，待核 '+total.pending+' 颗');
+    cv.setAttribute('aria-label',data.title+'，'+status+(sparse?'，达成率未知，检出掉分 ':'，掉分 ')+total.drops+' 颗，待核 '+total.pending+' 颗');
   }
   const ready=Promise.all([
     ...Object.values(assets).map(img=>img.decode().catch(()=>{})),

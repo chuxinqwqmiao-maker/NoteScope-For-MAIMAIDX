@@ -260,6 +260,8 @@ def status(ident,wait_seconds=0):
    if HOST=='DSH' and files:
     out.update(next_action='present',present_args=dict(files=files),
                instruction='正式成片和观看文件已在本机核验。现在只调用一次 present，参数原样使用 present_args。展示后立即答复，无需再次查询或验收。直接使用本结果的 statistics、audio_check、usage.stages。用量是导出时快照，缺项写未知。不要调用 info、资源列表、目录、脚本或其他工具。')
+   if out['model_review'].get('low_coverage'):
+    out['instruction']+=' 答复先报已判数、总数和主要待核原因。至少一半音符待核，达成率暂不可估算，未检出掉分不能解释为全准。'
  return out,None
 def check_test_arguments(x,invalid,missing):
  # The only recoverable test error. This runs before probe, task creation and ONNX.

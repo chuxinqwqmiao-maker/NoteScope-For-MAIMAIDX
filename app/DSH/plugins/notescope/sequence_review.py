@@ -673,11 +673,16 @@ def _read_notes(j, batch, net, mr, spans, fps, predict, delayed):
                 result[2]['votes'][4] > .10):
             unresolved.append(r)
     _observe_native(j, batch, images, net, mr, spans, fps, predict)
+    if j.get('scene')=='dual' or j.get('dual_second_pass'):
+        import dual_review
+        dual_review.read_hidden_words(j,batch,images,net,spans,fps,predict)
     if not unresolved:
         return
     times, late = mr.late_frames(j['m'], j['area'], unresolved, j['window'])
     for r in unresolved:
         i = r['i']
+        if j['final'][i].get('source')=='word_track':
+            continue
         stamps = times.get(i, [])
         hits = [dict(hit, frame=k+4) for k in range(len(stamps)) for hit in predict(net, late[i, k])]
         v = delayed(dict(r, late_times=stamps), hits, fps)
@@ -1839,7 +1844,7 @@ def _observe_feedback(j, notes, net, reader, spans, fps):
             arrows = timing[idx]
             trace['timing'] = arrows.argmax(1).tolist()
             trace['timing_strength'] = [round(float(x),4)for x in arrows.max(1)]
-            if active['grade'] in ('PERFECT','GREAT','GOOD'):
+            if active['grade'] in ('PERFECT','GREAT','GOOD') and active.get('source')!='word_track':
                 k = active['track'][0]-1
                 direction = _timing(arrows,k,stamps,r['q'])
                 if direction:
@@ -2407,7 +2412,10 @@ def _apply_impact(j, fps):
     _moving_edges(j, lanes, spans, hidden)
     _inner_contacts(j, lanes, spans, fps)
     for row in j['rows']:
-        (row.get('sequence_trace') or {}).pop('_glyph', None)
+        glyph = (row.get('sequence_trace') or {}).pop('_glyph', None)
+        if j.get('dual_second_pass') and glyph is not None:
+            import dual_review
+            dual_review.check_words(row,j['final'][row['i']],glyph)
         (row.get('sequence_trace') or {}).pop('_strike', None)
         row.pop('_clock', None)
         row.pop('_native', None)

@@ -136,6 +136,33 @@ def score_picture(j,times):
     return server.picture(server.sheet(j['m'],times,region,288 if region else 480,len(times)))
 
 
+def _inference_tiles(j,rows,mr):
+    """Reopen remapped frames by PTS and camera, never by their old page number."""
+    import calibrate, timeline_frames as timeline
+    groups={}
+    for r in rows:
+        area=tuple(r.get('review_area',j['area']))
+        key=(area,tuple(r.get('quad') or ()),bool(r.get('native_page')))
+        groups.setdefault(key,[]).append(r)
+    for (area,_,native),group in groups.items():
+        if not native:
+            calibrate.capture(j,mr.frames(j['m'],area,group),group)
+            continue
+        for batch in timeline.batches(group):
+            clips=[dict(r,times=list(r['times'])) for r in batch]
+            lo=min(min(r['times']) for r in clips)
+            hi=max(max(r['times']) for r in clips)
+            window=(max(j['window'][0],lo-.08),min(j['window'][1],hi+.08))
+            # The saved perspective belongs to this view. A new motion fit on a
+            # fraction of a second would change the location of the evidence.
+            sample=dict(j,area=area,scene='dual',temporal_models={},window=window,
+                        rows=[dict(clips[0],q=lo),dict(clips[-1],q=hi)])
+            with timeline.Sampler(sample,mr) as reader:
+                images=reader.frames(j['m'],area,clips)
+            if any(abs(t-s)>.002 for r,c in zip(batch,clips) for t,s in zip(r['times'],c['times'])):
+                raise ValueError('复核原帧时间与推理记录不符，请使用同一份原片')
+            calibrate.capture(j,images,batch)
+
 def materialize(j,rows):
     """Retrieve just the current evidence, reusing an existing review where possible."""
     import calibrate, model_review as mr, miss_review
@@ -144,7 +171,7 @@ def materialize(j,rows):
     for r in rows:
         i=r['i']
         files=[calibrate.tile(j,i,k+1) for k in range(len(r['times']))]
-        if folder:
+        if folder and 'native_page' not in r:
             for dest in files+[calibrate.tile(j,i,'dx'),calibrate.tile(j,i,'key')]:
                 src=Path(folder)/'frames'/dest.name
                 if dest==calibrate.tile(j,i,'dx'):src=src.with_suffix('.jpg')
@@ -152,8 +179,7 @@ def materialize(j,rows):
         if not all(path.is_file() for path in files):todo.append(r)
     if todo:
         if j.get('inference'):
-            imgs=mr.frames(j['m'],j['area'],todo)
-            calibrate.capture(j,imgs,todo)
+            _inference_tiles(j,todo,mr)
         else:mr.capture_batch(j,todo)
     miss_review.group(j['rows'])
 

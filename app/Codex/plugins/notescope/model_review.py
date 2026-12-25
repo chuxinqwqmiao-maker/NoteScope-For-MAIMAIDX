@@ -303,7 +303,7 @@ def start(m,p,x,mode='review'):
         if stopped(job):raise ValueError('NS_TASK_STOPPED')
     if mode=='test':
         import neural
-        result=neural.run(job,x)
+        result=neural.run(job,x,project=p,view=view)
     else:
         job.update(project=p,whole_chart=x.get('scope')=='full')
         calibrate.init(job,x)

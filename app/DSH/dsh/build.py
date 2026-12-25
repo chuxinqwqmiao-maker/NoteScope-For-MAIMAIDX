@@ -4,7 +4,7 @@ from pathlib import Path
 from setup_dsh import ROOT,SOURCES,VERSION
 dest=Path(sys.argv[1] if len(sys.argv)>1 else ROOT/'dist').resolve()
 dest.mkdir(parents=True,exist_ok=True)
-files=['test_practice_delivery.py','Install-DSH.cmd','test_model.py','test_slides.py','test_hotfix.py','test_gauge.py','test_stage_usage.py','test_independent.py','test_feedback.py','test_recap.py','test_sequence_review.py','test_effects.py','test_workflow.py','test_focus.py','test_task_store.py','test_restart.py','test_layout.py','test_beta.py','test_modes.py','test_analysis.py','requirements.txt','sample.csv','LICENSE']
+files=['test_practice_delivery.py','Install-DSH.cmd','test_model.py','test_slides.py','test_hotfix.py','test_gauge.py','test_stage_usage.py','test_independent.py','test_feedback.py','test_recap.py','test_sequence_review.py','test_dual_review.py','test_effects.py','test_workflow.py','test_focus.py','test_task_store.py','test_restart.py','test_layout.py','test_beta.py','test_modes.py','test_analysis.py','requirements.txt','sample.csv','LICENSE']
 files+=['dsh/'+n for n in ['setup_dsh.py','dsh_server.py','command.mjs','workers.mjs','test_command.mjs','test_workers.mjs','cordis.patch.yml','package.json','README.md','build.py']]
 files+=['plugins/notescope/'+n for n in SOURCES if n!='model_review.py']
 files+=['dsh/model_review.py']

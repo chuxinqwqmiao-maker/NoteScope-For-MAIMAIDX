@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.0.1.1'
+VERSION = '1.0.1.2'
 
 
 def require(ok, message):

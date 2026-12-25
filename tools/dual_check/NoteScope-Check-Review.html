@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>NoteScope · 待核排查</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(150deg,#fff1fb 20%,#f7f5ff 56%,#e4fbff);color:#20154c;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif;min-height:100vh}
+main{max-width:740px;padding:30px 18px;margin:auto}header,footer,div{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header{font-size:23px;font-weight:900}i{box-sizing:content-box;width:13px;height:13px;background:white;border-radius:100%;border:6px solid #00cbd4;box-shadow:0 0 0 3px #fff,0 0 0 7px #ed1475,0 0 0 9px #211750;position:relative;margin:10px}
+i:after{content:'';position:absolute;top:-14px;right:-12px;background:#fff052;width:10px;height:10px;border:2px solid;border-radius:100%}
+b{color:#a50d55}small,footer{font-size:14px;color:#635980}small{margin-left:auto}h1{font-size:clamp(25px,5vw,34px);margin:22px 0 0}p{margin:6px 0 18px}
+section{background:white;border-radius:24px;border:1px solid #ded8f2;padding:clamp(16px,4vw,26px);box-shadow:0 9px 0 #3524650b;margin:16px 0 24px}label{display:block;border:2px dashed #8770cf;background:#f6f3ff;border-radius:16px;padding:23px 12px;text-align:center;cursor:pointer}label:focus-within{outline:3px solid #ec2177}
+input{max-width:100%;font:inherit;font-size:14px}button,::file-selector-button{background:#39247c;color:white;font:inherit;font-weight:700;border:0;border-radius:25px;padding:9px 16px;cursor:pointer}button{background:#bf0d62}button:disabled{background:#aaa4be;cursor:default}
+#status{margin:14px 0;font-size:15px}textarea{resize:vertical;display:block;width:100%;font:15px/1.6 ui-monospace,"Microsoft YaHei",monospace;border-radius:14px;padding:14px;color:#231947;background:#fbfaff;border:1px solid #ded8f2;margin-bottom:14px}
+</style>
+</head>
+<body><main>
+<header><i aria-hidden="true"></i>NoteScope<small>本地检查 · 无需联网</small></header>
+<h1>哪些音符没判出来？</h1>
+<p>选一个独立测试导出的 <b>曲名-review.html</b>。有工程文件时，选 <b>inference.json</b> 能多查到逐颗证据。也支持 review.notescope.json。</p>
+<section>
+<label><input id="pick" type="file" accept=".json,.html" aria-label="选择复盘文件"></label>
+<p id="status" role="status">只读取你选的文件，无需提供原视频。检查时不会执行复盘网页中的代码。</p>
+<textarea id="report" readonly rows="12" aria-label="检查摘要" placeholder="结果会显示在这里。可以把摘要发给开发者排查。"></textarea>
+<div><button id="copy" disabled>复制摘要</button><small>不含文件名、路径、图片、曲名或账号</small></div>
+</section>
+<footer>覆盖率反映已判定的比例。待核可能来自遮挡、取景或校时偏差，单凭这个数字无法判断识别精度。</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const known=new Set(['连续帧无法确认判定字','未检出判定字','检测类别冲突','帧间判定冲突','同帧多处判定','判定后有效帧不足或置信度低','片段边界或帧率不足','两帧判定位置不一致','同位置连打可能重复','缺少两帧独立、相互一致的证据','两次观测太近，无法独立确认','帧率或同键间隔不足以分开两次判定','判定可能来自相邻击打','字形出现过晚，无法归属本颗','同键判定字未见分离','同键黄光未见本次独立击打','判定框与连续帧等级冲突','短判定缺少两个重合文字框','缺少清晰文字框或连续强证据','多条滑尾的判定可能重叠','滑尾帧率不足','判定条缺失或出现不同等级','滑尾判定条持续时间不足','滑尾判定条无法确认起点','判定条偏离滑尾时刻','绝赞滑尾仍需区分两种完美','滑尾形状未知、叠星或缺少判定条模型','同键时间重叠且没有独立切换点','缺少前后判定的独立切换点','普通键与绝赞连打的判定归属不清','连打中先出现另一条有效判定','同一条判定轨迹中出现不同等级','同帧判定框含有冲突类别']);
+function parse(raw) {
+  const t=raw.replace(/^\uFEFF/,'').trim();
+  if(t.startsWith('{'))return JSON.parse(t);
+  const marker='const data=', a=t.indexOf(marker), b=t.indexOf(',q=s=>document.querySelector(s)',a+marker.length);
+  if(a<0||b<a)throw Error();
+  return JSON.parse(t.slice(a+marker.length,b));
+}
+const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000;
+const flag=v=>v===true?'是':v===false?'否':'未知';
+function summary(file){
+ const m=file.review??file.model_review??file,s=m.sampling??{},models=m.temporal_models;
+ if(m.mode!=='test'||m.method!=='onnx_only'||!count(m.total)||m.total===0||!count(m.recognized)||m.recognized>m.total)throw Error();
+ const lines=['NoteScope · 独立测试摘要','已判 '+m.recognized+' / '+m.total+' 颗（'+(m.recognized/m.total*100).toFixed(1)+'%），待核 '+(m.total-m.recognized)+' 颗'];
+ if(['handcam','dual'].includes(file.scene))lines.push('布局 '+(file.scene==='dual'?'双画面':'单手元'));
+ if(typeof file.clip==='boolean'||typeof file.hud?.clip==='boolean')lines.push('按片段导出 '+flag(file.clip??file.hud.clip));
+ const keys=['sequence','timing','feedback','impact','glyph','motion','contact','rim','strike','strip','arrival','ribbon','bloom'];
+ const loaded=keys.filter(k=>models?.[k]);
+ const missing=keys.filter(k=>!models?.[k]);
+ lines.push('时序模型 '+(loaded.length?loaded.length+' / '+keys.length+(missing.length?'，未见 '+missing.join('、'):''):'未见加载记录'));
+ lines.push('主画面按键灯取样 '+flag(s.bezel)+'，多数按键未读到判定字 '+flag(s.hidden_letters));
+ if(count(s.word_probes)&&count(s.word_confirmed))lines.push('主画面追加文字检查 '+s.word_probes+' 颗，通过 '+s.word_confirmed+' 颗');
+ if(count(s.frames)&&Number.isFinite(s.max_gap))lines.push('源帧 '+s.frames+'，最大间隔 '+Math.round(s.max_gap*1000)+' ms');
+ if(Number.isFinite(s.letter_layout?.radius))lines.push('判定字半径 '+s.letter_layout.radius.toFixed(3));
+ if(Array.isArray(file.area)&&file.area.length===4&&file.area.every(n=>Number.isFinite(n)&&n>=0&&n<=1))lines.push('取景框 '+file.area.map(n=>n.toFixed(4)).join(', '));
+ const e=file.r61??file.r61_word;
+ if(e?.state==='complete'&&count(e.examined)&&count(e.suggestions))lines.push('R6.1 检查 '+e.examined+' 颗，建议 '+e.suggestions+' 颗');
+ else {
+  const reasons=new Map([['missing_project','缺工程文件'],['missing_inference','缺推理明细'],['unsupported_scene','布局不支持'],['evidence_mismatch','证据不匹配'],['video_unavailable','视频不可读']]);
+  const states=new Map([['skipped','已跳过'],['no_pending','无待核'],['model_mismatch','辅助模型不匹配'],['base_mismatch','主模型不匹配']]);
+  lines.push('R6.1 '+(reasons.get(e?.reason)??states.get(e?.state)??'本文件没有记录'));
+ }
+ const d=s.dual_review;
+ if(d&&count(d.recovered)){
+   const labels=new Map([['complete','已完成'],['not_needed','未触发'],['uncertain_geometry','机位不确定'],['unverified_sync','未确认同步'],['unavailable','第二路不可用'],['no_bezel','无按键灯取样'],['secondary_error','第二路读取失败']]);
+   lines.push('双画面复查 '+(labels.get(d.state)??'未知')+'，补充 '+d.recovered+' 颗');
+   if(d.state==='complete')lines.push('第二路按键灯取样 '+flag(d.sampling?.bezel)+'，多数按键未读到判定字 '+flag(d.sampling?.hidden_letters));
+   if(Array.isArray(d.checks))lines.push('同步检查 '+d.checks.filter(v=>v?.matched===true).length+' / 3 个时段通过');
+ }
+ const grades=['NORMAL','CRITICAL_PERFECT','PERFECT','GREAT','GOOD','MISS'].filter(k=>count(m.grades?.[k])&&m.grades[k]).map(k=>k+' '+m.grades[k]);
+ if(grades.length)lines.push('判定 '+grades.join('，'));
+ if(Array.isArray(file.rows)){
+   const rows=file.rows.filter(r=>['TAP','HOLD','BREAK'].includes(r?.kind)&&/^[1-8]$/.test(String(r.position))&&!r.slide&&Array.isArray(r.sequence?.votes)&&r.sequence.votes.length===6&&Number.isFinite(r.sequence.votes[5]));
+   if(rows.length)lines.push('按键中未读到判定字的高置信样本 '+rows.filter(r=>r.sequence.votes[5]>.85).length+' / '+rows.length);
+   const tracks=rows.filter(r=>Array.isArray(r.sequence.letter)&&r.sequence.letter.length===13);
+   if(tracks.length)lines.push('连续 13 帧均未读到判定字 '+tracks.filter(r=>r.sequence.letter.every(k=>k===5)).length+' / '+tracks.length);
+ }
+ const reasons=Object.entries(m.reasons??{}).filter(([k,n])=>count(n)&&n>0).sort((a,b)=>b[1]-a[1]);
+ let rest=0;
+ for(const [key,n] of reasons){if(known.has(key))lines.push('· '+key+' '+n+' 颗');else rest+=n;}
+ if(rest)lines.push('· 其他原因 '+rest+' 颗');
+ return lines.join('\n');
+}
+let readId=0;
+$('pick').onchange=async()=>{
+ const id=++readId, file=$('pick').files[0];$('copy').disabled=true;$('report').value='';
+ $('pick').value='';
+ if(!file)return;
+ if(file.size>48*1024*1024){$('status').textContent='文件过大，请改选复盘 HTML 或工程 JSON。';return;}
+ try{
+   const raw=await file.text();if(id!==readId)return;
+   $('report').value=summary(parse(raw));$('copy').disabled=false;
+   $('report').rows=Math.min(22,Math.max(12,$('report').value.split('\n').length+1));
+   $('status').textContent='已在本机读取。只需发送下方摘要。';
+ }catch{if(id===readId)$('status').textContent='未找到独立测试数据。请选解压后的复盘网页或对应的判定 JSON。';}
+};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('report').value);$('status').textContent='摘要已复制。';}catch{$('report').select();$('status').textContent='已选中摘要，请用系统复制功能。';}};
+</script>
+</body></html>

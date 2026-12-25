@@ -92,17 +92,22 @@ class Network:
 def assist(video, folder, project, guard=lambda: None):
     """Keep suggestions separate from all primary events, scores, reports and training data."""
     base = project.get("model_review") or {}
-    if base.get("mode") != "test" or project.get("clip") or project.get("scene") != "handcam":
+    if base.get("mode") != "test":
         return None
     s = status()
     if s["state"] in ("disabled", "inactive"):
         return None
     if s["state"] != "enabled":
         return s
+    if project.get("scene") not in ("handcam", "dual"):
+        return dict(s, state="skipped", reason="unsupported_scene")
     if base.get("model_id") != JUDGE_SHA:
         return dict(s, state="base_mismatch")
     if not base.get("uncertain"):
         return dict(s, state="no_pending", examined=0, suggestions=0, changes_applied=0)
+    for name, reason in (("review.notescope.json","missing_project"), ("inference.json","missing_inference")):
+        if not (Path(folder) / name).is_file():
+            return dict(s, state="skipped", reason=reason)
     try:
         report = review(Path(video), Path(folder), location(), guard)
         guard()
@@ -123,7 +128,18 @@ def assist(video, folder, project, guard=lambda: None):
     except InterruptedError:
         raise
     except Exception as exc:
-        return dict(s, state="skipped", reason=type(exc).__name__)
+        # Only disclose a fixed reason, never a source path, frame or exception text.
+        if isinstance(exc, (KeyError, TypeError, ValueError, IndexError)):
+            reason = "evidence_mismatch"
+        else:
+            reason = "review_unavailable"
+        if isinstance(exc, VideoError):
+            reason = "video_unavailable"
+        return dict(s, state="skipped", reason=reason)
+
+
+class VideoError(ValueError):
+    """The video or its timestamps cannot provide trustworthy auxiliary frames."""
 
 
 def brief(record):
@@ -142,6 +158,11 @@ def brief(record):
         n = record.get(key)
         if type(n) is int and 0 <= n <= 1000000:
             result[key] = n
+    if result["state"]=="skipped" and record.get("reason") in (
+        "missing_project","missing_inference","unsupported_scene","evidence_mismatch",
+        "review_unavailable","video_unavailable"
+    ):
+        result["reason"] = record["reason"]
     return result
 
 
@@ -164,7 +185,7 @@ def read_project(video, folder):
         ".m4v",
         ".webm",
     }:
-        raise ValueError("Expected a local video file")
+        raise VideoError("Expected a local video file")
     p = json.loads((folder / "review.notescope.json").read_text("utf-8-sig"))
     r = json.loads((folder / "inference.json").read_text("utf-8-sig"))
     h = p.get("model_review") or {}
@@ -178,19 +199,33 @@ def read_project(video, folder):
         and r.get("min_score") == 0.8
         and r.get("ocr") is False
         and r.get("visual_review") is False
-        and p.get("scene") == "handcam"
-        and not p.get("clip")
+        and p.get("scene") in ("handcam","dual")
     ):
-        raise ValueError("Need a matching full, unedited v1.0.x /ns test handcam project")
+        raise ValueError("Need a matching unedited v1.0.x /ns test project")
     if not stamp(video) == r.get("source") == p.get("source_stamp"):
         raise ValueError("Video stamp mismatch")
     notes = p["notes"]
-    if not notes or len(r["rows"]) != len(notes) or len(notes) != r.get("total"):
-        raise ValueError("Incomplete chart")
+    # An export can be marked as a clip even when it covers the entire chart.
+    # Prove complete coverage of exactly the bound interval, never accept a
+    # truncated inference file just because its row count happens to fit.
+    window = p.get("window", [0.,p["duration"]])
+    low,high = window
+    if (not 0 <= low < high <= p["duration"]+1e-6
+            or any(item.get("window",window)!=window for item in (h,r))
+            or (p.get("clip") and ("window" not in p or "window" not in r))):
+        raise ValueError("Review window mismatch")
+    if p["scene"]=="dual" and (not p.get("capture") or r.get("area")!=p["capture"]):
+        raise ValueError("Capture mismatch")
+    allowed = {i for i,n in enumerate(notes,1)
+               if low <= p["offset"]+n["t"]+n["len"] < high}
+    if (not allowed or len(r["rows"])!=len(allowed) or len(allowed)!=r.get("total")
+            or h.get("total",len(allowed))!=len(allowed)
+            or (not p.get("clip") and len(allowed)!=len(notes))):
+        raise ValueError("Incomplete chart window")
     seq = []
     for row in r["rows"]:
         idx = row["noteId"]
-        if type(idx) is not int or idx < 1 or idx > len(notes):
+        if type(idx) is not int or idx not in allowed:
             raise ValueError("Unknown note")
         note = notes[idx - 1]
         q = float(row["q"])
@@ -199,8 +234,7 @@ def read_project(video, folder):
             not math.isfinite(q)
             or not math.isfinite(chart_time)
             or abs(q - chart_time) > 1.1e-5
-            or q < 0
-            or q > p["duration"] + 0.32
+            or not low <= q < high
             or row["kind"] != note["type"].upper()
         ):
             raise ValueError("Invalid timing or note kind")
@@ -220,8 +254,12 @@ def read_project(video, folder):
                 onset=row["decision"].get("onset"),
             )
         )
-    if len({n["id"] for n in seq}) != len(seq):
+    if {n["id"] for n in seq} != allowed:
         raise ValueError("Duplicate note")
+    pending = {n["id"] for n in seq if n["raw"] == PENDING}
+    for record in (r,h):
+        if "uncertain" in record and sorted(pending)!=sorted(record["uncertain"]):
+            raise ValueError("Pending set mismatch")
     seq.sort(key=lambda n: n["q"])
     return seq, p, r
 
@@ -289,12 +327,13 @@ def extract(video, project, raw, seq, indices, guard=lambda: None):
     cap = cv2.VideoCapture(str(video.resolve()), cv2.CAP_FFMPEG)
     try:
         if not cap.isOpened():
-            raise ValueError("Cannot decode this local video")
+            raise VideoError("Cannot decode this local video")
         fps = cap.get(cv2.CAP_PROP_FPS)
         if not 12 <= fps <= 65:
-            raise ValueError("Expected a source between 12 and 65 fps")
-        first = max(0, seq[0]["q"] - 1.15)
-        end = min(project["duration"] - 0.001, seq[-1]["q"] + 0.51)
+            raise VideoError("Expected a source between 12 and 65 fps")
+        low,high = project.get("window",[0.,project["duration"]])
+        first = max(low, todo[0][0]-.25)
+        end = min(high, todo[-1][0]+.12)
         prev = None
         last = -1.0
         count = 0
@@ -304,28 +343,28 @@ def extract(video, project, raw, seq, indices, guard=lambda: None):
                 guard()
             t = round(cap.get(cv2.CAP_PROP_POS_MSEC) * 0.001, 7)
             if not math.isfinite(t):
-                raise ValueError("Invalid frame time")
+                raise VideoError("Invalid frame time")
             if t < first or t <= last:
                 continue
-            if t > end:
+            if t >= end:
                 break
             if t < todo[ptr][0] - 0.25:
                 continue
             ok, fr = cap.retrieve()
             if not ok or fr.shape != (project["height"], project["width"], 3):
-                raise ValueError("Video dimensions or decode mismatch")
+                raise VideoError("Video dimensions or decode mismatch")
             if prev is not None:
                 consume(prev, last, (last + t) * 0.5)
             prev, last = fr, t
             if ptr == len(todo):
                 break
         if prev is None or last < todo[-1][0] - 0.18:
-            raise ValueError("Insufficient native frame timestamps")
+            raise VideoError("Insufficient native frame timestamps")
         consume(prev, last, float("inf"))
     finally:
         cap.release()
     if not np.isfinite(times).all() or (np.diff(times, axis=1) < 0).any():
-        raise ValueError("Unusable frame timestamps")
+        raise VideoError("Unusable frame timestamps")
     return frames, times
 
 
@@ -431,6 +470,7 @@ def review(video, folder, directory=None, guard=lambda: None):
     if directory is None:
         directory = Path(__file__).resolve().parent / "models"
     seq, p, r = read_project(video, folder)
+    low,high = p.get("window", [0.,p["duration"]])
     findings = {}
     indices = []
     for i, n in enumerate(seq):
@@ -440,6 +480,8 @@ def review(video, folder, directory=None, guard=lambda: None):
         findings[i] = item
         if n["tail"] or n["kind"] == "TOUCH" or n["pos"] not in tuple("12345678"):
             item["reason"] = "outside_word_scope"
+        elif n["q"]+OFFSETS[0] < low or n["q"]+OFFSETS[-1] >= high:
+            item["reason"] = "window_edge"
         else:
             indices.append(i)
     if indices:
