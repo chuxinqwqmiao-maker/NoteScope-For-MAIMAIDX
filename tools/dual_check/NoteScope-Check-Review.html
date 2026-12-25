@@ -32,6 +32,12 @@ input{max-width:100%;font:inherit;font-size:14px}button,::file-selector-button{b
 'use strict';
 const $=id=>document.getElementById(id);
 const known=new Set(['连续帧无法确认判定字','未检出判定字','检测类别冲突','帧间判定冲突','同帧多处判定','判定后有效帧不足或置信度低','片段边界或帧率不足','两帧判定位置不一致','同位置连打可能重复','缺少两帧独立、相互一致的证据','两次观测太近，无法独立确认','帧率或同键间隔不足以分开两次判定','判定可能来自相邻击打','字形出现过晚，无法归属本颗','同键判定字未见分离','同键黄光未见本次独立击打','判定框与连续帧等级冲突','短判定缺少两个重合文字框','缺少清晰文字框或连续强证据','多条滑尾的判定可能重叠','滑尾帧率不足','判定条缺失或出现不同等级','滑尾判定条持续时间不足','滑尾判定条无法确认起点','判定条偏离滑尾时刻','绝赞滑尾仍需区分两种完美','滑尾形状未知、叠星或缺少判定条模型','同键时间重叠且没有独立切换点','缺少前后判定的独立切换点','普通键与绝赞连打的判定归属不清','连打中先出现另一条有效判定','同一条判定轨迹中出现不同等级','同帧判定框含有冲突类别']);
+for(const reason of [
+ '星星判定条的快慢文字冲突','星星仅识别到快慢字，缺少等级小字','星星判定条的文字或等级冲突',
+ '星星判定条缺少连续的独立帧','星星判定条起点或相邻轨迹归属不清','星星判定条与原始帧的等级冲突',
+ '缩窄取景后星星等级冲突','星星快慢字清晰，但两种取景未能连续确认等级','星星等级确认时已超出本颗时间范围',
+ '星星快慢条与等级小字冲突'
+])known.add(reason);
 function parse(raw) {
   const t=raw.replace(/^\uFEFF/,'').trim();
   if(t.startsWith('{'))return JSON.parse(t);
@@ -67,12 +73,21 @@ function summary(file){
  if(d&&count(d.recovered)){
    const labels=new Map([['complete','已完成'],['not_needed','未触发'],['uncertain_geometry','机位不确定'],['unverified_sync','未确认同步'],['unavailable','第二路不可用'],['no_bezel','无按键灯取样'],['secondary_error','第二路读取失败']]);
    lines.push('双画面复查 '+(labels.get(d.state)??'未知')+'，补充 '+d.recovered+' 颗');
-   if(d.state==='complete')lines.push('第二路按键灯取样 '+flag(d.sampling?.bezel)+'，多数按键未读到判定字 '+flag(d.sampling?.hidden_letters));
+   if(d.state==='complete'){
+     if(d.sampling?.tails_only)lines.push('第二路只检查了待核星星尾附近的画面');
+     else lines.push('第二路按键灯取样 '+flag(d.sampling?.bezel)+'，多数按键未读到判定字 '+flag(d.sampling?.hidden_letters));
+     if(count(d.tail_recovered)&&d.tail_recovered>0)lines.push('其中第二路补充星星尾 '+d.tail_recovered+' 颗');
+   }
    if(Array.isArray(d.checks))lines.push('同步检查 '+d.checks.filter(v=>v?.matched===true).length+' / 3 个时段通过');
  }
  const grades=['NORMAL','CRITICAL_PERFECT','PERFECT','GREAT','GOOD','MISS'].filter(k=>count(m.grades?.[k])&&m.grades[k]).map(k=>k+' '+m.grades[k]);
  if(grades.length)lines.push('判定 '+grades.join('，'));
+ const methods=[['too_late','灰条 TOO LATE'],['printed_grade','等级小字'],['center_strip','双取景确认']];
+ const tails=methods.filter(([key])=>count(m.tail_recovered?.[key])&&m.tail_recovered[key]>0).map(([key,label])=>label+' '+m.tail_recovered[key]+' 颗');
+ if(tails.length)lines.push('星星尾复查 '+tails.join('，'));
  if(Array.isArray(file.rows)){
+   const slides=file.rows.filter(r=>r?.slide&&['SLIDE','BREAK'].includes(r.kind)&&r.decision?.grade==='UNCERTAIN');
+   if(slides.length)lines.push('星星尾仍待核 '+slides.length+' 颗');
    const rows=file.rows.filter(r=>['TAP','HOLD','BREAK'].includes(r?.kind)&&/^[1-8]$/.test(String(r.position))&&!r.slide&&Array.isArray(r.sequence?.votes)&&r.sequence.votes.length===6&&Number.isFinite(r.sequence.votes[5]));
    if(rows.length)lines.push('按键中未读到判定字的高置信样本 '+rows.filter(r=>r.sequence.votes[5]>.85).length+' / '+rows.length);
    const tracks=rows.filter(r=>Array.isArray(r.sequence.letter)&&r.sequence.letter.length===13);

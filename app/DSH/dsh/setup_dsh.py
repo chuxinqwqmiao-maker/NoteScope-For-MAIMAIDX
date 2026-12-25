@@ -7,7 +7,7 @@ PLUGIN=ROOT/'plugins'/'notescope'
 NAME='dsh-notescope'
 _manifest=json.loads((HERE/'package.json').read_text('utf-8-sig'))
 VERSION=_manifest.get('notescopeVersion',_manifest['version'])
-SOURCES=['practice_delivery.py','practice_db.py','neural.py','dual_review.py','sequence_review.py','motion_review.py','native_review.py','strike_review.py','timeline_frames.py','closeup.py','rim_alignment.py','rhythm_alignment.py','test_prep.py','chart_source.py','detector.py','hit_effect.py','dx_net.py','train_dx.py','dx_scan.py','local_review.py','score_local.py','slide_review.py','miss_review.py','rim_counter.py','gauge_review.py','gauge_fusion.py','gauge_view.py','score_glare.py','gauge_estimate.py','gauge.html','score_review.py','focused.py','handoff.py','session_store.py','run_usage.py','usage_stages.py','workflow.py', 'calibrate.py', 'audit.html', 'studio.py', 'requirements-c.txt']+['server.py','core.py','audio_mix.py','music_source.py','sight.py','render.py','arcade.py','appearance.py','Nunito.b64','Nunito-OFL.txt','Orbit.b64','Orbit-OFL.txt','player.html','recap.py','r61_review.py','recap.js','model_review.py','chart-reader.cjs','chart.js','scoring.js']
+SOURCES=['practice_delivery.py','practice_db.py','neural.py','dual_review.py','sequence_review.py','tail_feedback.py','motion_review.py','native_review.py','strike_review.py','timeline_frames.py','closeup.py','rim_alignment.py','rhythm_alignment.py','test_prep.py','chart_source.py','detector.py','hit_effect.py','dx_net.py','train_dx.py','dx_scan.py','local_review.py','score_local.py','slide_review.py','miss_review.py','rim_counter.py','gauge_review.py','gauge_fusion.py','gauge_view.py','score_glare.py','gauge_estimate.py','gauge.html','score_review.py','focused.py','handoff.py','session_store.py','run_usage.py','usage_stages.py','workflow.py', 'calibrate.py', 'audit.html', 'studio.py', 'requirements-c.txt']+['server.py','core.py','audio_mix.py','music_source.py','sight.py','render.py','arcade.py','appearance.py','Nunito.b64','Nunito-OFL.txt','Orbit.b64','Orbit-OFL.txt','player.html','recap.py','r61_review.py','recap.js','model_review.py','chart-reader.cjs','chart.js','scoring.js']
 PROFILES=['desktop','web','tui']
 HOME=Path(os.environ.get('DSH_HOME') or Path.home()/'.dsh').expanduser().resolve()
 APP=(Path(os.environ.get('LOCALAPPDATA') or Path.home())/'NoteScope'/'DSH' if os.name=='nt'
@@ -131,6 +131,10 @@ def verify(dest):
     if results[3].get('isError'):raise ValueError(results[3]['content'][0]['text'])
     if results[3]['content'][-1].get('mimeType')!='image/jpeg':raise ValueError('截图检查失败。')
     info=json.loads(results[2]['content'][0]['text'])
+    if info.get('tail_feedback',{}).get('revision')!=1 or not (Path(folder)/'tail_feedback.py').is_file():
+        raise ValueError('未加载星星尾判定条复查，请检查插件实际加载目录。')
+    if not info['tail_feedback'].get('opencv'):
+        print('星星尾判定条复查需要 OpenCV。可按安装说明补齐视频分析依赖。')
     if info.get('chart_regions') != ['cn','jp']:
         raise ValueError('尚未加载国服与日服自动查谱，请检查插件实际加载目录。')
     if info['version']!=VERSION or not info['local_judgement'] or not (dest/'command.mjs').is_file() or not (dest/'workers.mjs').is_file() or 'name: dsh-notescope' not in conf:

@@ -594,7 +594,9 @@ def save(p,d):
  with (d/'events.csv').open('w',encoding='utf-8-sig',newline='') as h:
   w=csv.writer(h);w.writerow(['视频时间','时间秒','谱面序号','位置','类型','判定','快慢','扣分下限','扣分上限','状态','备注','证据帧时间（秒）'])
   for e in p['events']:
-   row=[tm(e['t']),round(e['t'],4),e.get('noteId'),e['position'],e['nt'],e.get('grade'),e['direction'],*(e['range'] or ['','']),'待核' if e['pending'] else '网络识别' if p.get('model_review',{}).get('mode')=='test' else '已核',e.get('memo'),e.get('evidence_time','')]
+   state='网络识别' if p.get('model_review',{}).get('mode')=='test' else '已核'
+   if e.get('strip_method'):state='星星判定条复查'
+   row=[tm(e['t']),round(e['t'],4),e.get('noteId'),e['position'],e['nt'],e.get('grade'),e['direction'],*(e['range'] or ['','']),'待核' if e['pending'] else state,e.get('memo'),e.get('evidence_time','')]
    w.writerow(["'"+v if isinstance(v,str) and v.lstrip().startswith(('=','+','-','@')) else v for v in row])
 
  with (d/'statistics.csv').open('w',encoding='utf-8-sig',newline='') as h:

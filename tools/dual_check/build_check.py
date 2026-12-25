@@ -12,9 +12,9 @@ MODULES = (
     'audio_mix calibrate core detector dual_review dx_net dx_scan focused gauge_review '
     'hit_effect miss_review model_review motion_review music_source native_review neural '
     'r61_review rim_alignment score_review sequence_review server session_store sight '
-    'slide_review strike_review timeline_frames workflow'
+    'slide_review strike_review tail_feedback timeline_frames workflow'
 ).split()
-PACKAGE = 'NoteScope-v1.0.1.2-Dual-Check'
+PACKAGE = 'NoteScope-v1.0.1.3-Dual-Check'
 
 
 def build(target):
@@ -25,7 +25,7 @@ def build(target):
     data['NoteScope-Check-Review.html'] = (HERE/'NoteScope-Check-Review.html').read_text('utf8')
     data['LICENSE'] = (ROOT/'Codex/LICENSE').read_text('utf8')
     version = json.loads((base/'.codex-plugin/plugin.json').read_text('utf-8-sig'))['version']
-    if version!='1.0.1.2':
+    if version!='1.0.1.3':
         raise ValueError('Revalidate the diagnostic against this new baseline before packaging.')
     data['engine/.codex-plugin/plugin.json'] = json.dumps({'version':version})
     for name in MODULES:

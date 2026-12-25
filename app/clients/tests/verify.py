@@ -101,12 +101,14 @@ def smoke(env, client, command, weights, network):
     packets = [json.loads(line) for line in raw.splitlines()]
     rows = [p["result"] for p in packets if "id" in p]
     assert len(rows) == len(calls)
-    assert rows[0]["serverInfo"]["version"] == "1.0.1.2"
+    assert rows[0]["serverInfo"]["version"] == "1.0.1.3"
     tools = {t["name"]:t["inputSchema"] for t in rows[1]["tools"]}
     assert len(tools) == 22 and "check_chart" in tools["notescope_info"]["properties"]
     data = decode(rows[2])
     assert data["platform"] == client and data["chart_download"] and data["chart_cache"]
     assert data["chart_regions"] == ["cn", "jp"]
+    assert data["tail_feedback"] == dict(revision=1,opencv=True,
+        methods=["too_late","printed_grade","center_strip"],dual_view=True)
     assert data["weights_found"] == weights
     assert rows[3]["content"][1]["type"] == "image" and len(rows[3]["content"][1]["data"]) > 200
     assert decode(rows[4])["tasks"] == []
@@ -133,7 +135,7 @@ def verify(root, opts):
     env = isolated(root/"isolated")
     build = root/"build"
     pin = (["--open-zip",opts.models] if opts.models and opts.models.is_file()
-           and opts.models.name == "NoteScope-v1.0.1.2-Open-Windows.zip" else [])
+           and opts.models.name == "NoteScope-v1.0.1.3-Open-Windows.zip" else [])
     invoke(env,*PYTHON,TESTS.parent/"build.py","--out",build,*pin)
     mobile, _ = unpack(build,root,"DSHA")
     desktop, archive = unpack(build,root,"Antigravity")
@@ -159,6 +161,14 @@ def verify(root, opts):
     bad.write_bytes(b"not a distribution")
     invoke(env,*PYTHON,mobile/"setup.py","models",bad,fail=True)
     assert not Path(env["NOTESCOPE_JUDGE_MODEL"]).exists()
+    if opts.previous_open:
+        # Exercise each import on a clean profile, not an already-populated directory.
+        for app in (mobile,desktop):
+            prior = isolated(root/("prior-"+app.name))
+            invoke(prior,*PYTHON,app/"setup.py","models",opts.previous_open,"--r61")
+            assert Path(prior["NOTESCOPE_JUDGE_MODEL"]).is_file()
+            assert len(list(Path(prior["NOTESCOPE_R61_MODELS"]).glob("*.onnx")))==2
+        print("Previous Open Windows import OK on both adapters",flush=True)
     if opts.models:
         for app in (mobile,desktop):
             invoke(env,*PYTHON,app/"setup.py","models",opts.models,"--r61")
@@ -203,10 +213,11 @@ if __name__ == "__main__":
     p.add_argument("--agy",type=Path,help="Antigravity CLI executable")
     p.add_argument("--dsh-host",type=Path,help="Isolated directory with @deepseek-ai/dsh installed")
     p.add_argument("--models",type=Path,help="Open Windows distribution ZIP or verified unpacked release")
+    p.add_argument("--previous-open",type=Path,help="Also test import from an earlier public Open Windows ZIP")
     p.add_argument("--network",action="store_true",help="Test public chart metadata only")
     p.add_argument("--media",action="store_true",help="Run a synthetic, silent review on each adapter")
     args = p.parse_args()
-    for key in ("agy","dsh_host","models"):
+    for key in ("agy","dsh_host","models","previous_open"):
         path = getattr(args,key)
         if path:
             setattr(args,key,path.resolve(strict=True))

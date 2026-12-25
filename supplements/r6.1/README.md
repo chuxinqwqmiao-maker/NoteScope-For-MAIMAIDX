@@ -1,14 +1,14 @@
-# NoteScope v1.0.1.2 · R6.1 遮挡判定模型
+# NoteScope v1.0.1.3 · R6.1 遮挡判定模型
 
 手挡住了判定字，下一帧只剩半个 GREAT。这一颗究竟掉了，还是上一颗字样还没消失？R6.1 尝试让两套模型一起看一段连续画面，再用谱面时间和键位排除冲突。
 
-**玩家可以在 Windows、macOS、Linux 的 Codex 或 DeepSeek Harness（DSH）插件里启用「R6.1 待核建议」。** 本版沿用 v1.0.1 的 15 个辅助网络。其中 `visual2` 和 `visual3` 为本地独立测试提供回看建议。v1.0.1.2 扩展了可复核的画面和时间范围，权重保持不变。其余 13 个网络提供张量接口，供研究计数变化、局内达成率、灰色 MISS 和遮挡归属。原有 14 个基础网络和 DX 参数保持原样。
+**玩家可以在 Windows、macOS、Linux 的 Codex 或 DeepSeek Harness（DSH）插件里启用「R6.1 待核建议」。** 本版沿用 v1.0.1 的 15 个辅助网络。其中 `visual2` 和 `visual3` 为本地独立测试提供回看建议。v1.0.1.3 扩展了可复核的画面和时间范围，权重保持不变。其余 13 个网络提供张量接口，供研究计数变化、局内达成率、灰色 MISS 和遮挡归属。原有 14 个基础网络和 DX 参数保持原样。
 
 ## 玩家怎么用
 
-1. 在 [GitHub 发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.2) 下载对应系统的 **Open 完整包**。第一次使用请先按完整包的 README 装好依赖。仅下载模型 ZIP 的用户可以直接做后面的离线实验。
+1. 在 [GitHub 发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.3) 下载对应系统的 **Open 完整包**。第一次使用请先按完整包的 README 装好依赖。仅下载模型 ZIP 的用户可以直接做后面的离线实验。
 2. Windows 用户先启用基础权重，再运行 `Enable-R61.cmd` 并按提示确认，安装或更新 `app` 内所用的插件。macOS 和 Linux 用户在安装菜单中依次启用基础权重和 R6.1，或用下表的命令。只需安装一个客户端时，把 `both` 换成 `codex` 或 `dsh`。
-3. 重启客户端，在新会话运行 `notescope_info`，确认插件为 `1.0.1.2`，`r61.state` 为 `enabled`。这表示两份模型文件通过了校验。附上自己有权使用的整曲手元，发 `/ns test`。
+3. 重启客户端，在新会话运行 `notescope_info`，确认插件为 `1.0.1.3`，`r61.state` 为 `enabled`。这表示两份模型文件通过了校验。附上自己有权使用的整曲手元，发 `/ns test`。
 4. 在生成的网页内展开 **R6.1 待核建议**，点时间和键位回到失误前。正式结果仍显示待核。没有待核音符或关闭了辅助时，该面板不出现。该功能不会修改视频里的扣分、达成率、连击、原始判定文件或训练库。
 
 | 系统 | 在完整包的解压目录中启用 |

@@ -11,6 +11,7 @@ import numpy as np
 
 import calibrate
 import sight
+import tail_feedback
 import timeline_frames as timeline
 
 
@@ -87,6 +88,8 @@ def sync(job, view, plane, mr):
                          (view.get('quad') or _corners(view['capture']), plane['quad'])])
     vf = f'scale={w}:{h}:flags=area,format=rgb24'
     keys = [r['q'] for r in job['rows'] if key(r)]
+    if len(keys)<3:
+        return []
     points = [keys[round((len(keys)-1)*u)] for u in (.13,.50,.87)]
     if min(np.diff(points)) < 2.4:
         return []
@@ -317,22 +320,117 @@ def _direction_agrees(row, other, result):
     return len(a)>=2 and len(b)>=2 and min(abs(t-u) for t in a for u in b)<=.04
 
 
+def _open_tail(job, row):
+    """Only an empty strip or a short, uncontradicted word can be revisited."""
+    i = row['i']
+    if (not tail_feedback.eligible(row) or job['final'][i]['grade']!='UNCERTAIN'
+            or job['signals'][i]):
+        return False
+    trace = row.get('sequence_trace') or {}
+    check = trace.get('tail_check')
+    letters, scores = trace.get('letter',()), trace.get('confidence',())
+    times = row.get('sample_times',())
+    return (len(times)==len(letters)==len(scores)==39 and len(set(times))>=17
+            and (not check or bool(check.get('partial')) and not check.get('blocked'))
+            and not any(c!=3 and p>=.80 for c,p in zip(letters,scores)))
+
+
+def _camera_tail(row, other, vote, window):
+    """Check chart binding, independently timed prints and cross-view agreement."""
+    if (row['slide']!=other.get('slide') or vote.get('noteId')!=row['i']
+            or vote.get('source')!='strip' or vote.get('slide_shape')!=row['slide']['shape']):
+        return
+    grade = vote['grade']
+    first = row['sequence_trace'].get('tail_check') or {}
+    proof = other.get('sequence_trace',{}).get('tail_check') or {}
+    if (not proof.get('confirmed') or not (proof.get('applied') or proof.get('direction_only'))
+            or proof.get('grade')!=grade or (first and first.get('grade')!=grade)):
+        return
+    if grade=='MISS':
+        if (proof.get('method')!='too_late' or vote.get('slide_text')!='TOO LATE'
+                or vote.get('direction')):
+            return
+    elif (grade not in ('GREAT','GOOD') or proof.get('method') not in ('center_strip','printed_grade')
+          or (proof['method']=='center_strip' and not .95<=vote.get('score',0)<=1)
+          or vote.get('direction') not in ('FAST','LATE')
+          or proof.get('direction')!=vote['direction']
+          or (first and first.get('direction')!=vote['direction'])):
+        return
+    times = other.get('sample_times',())
+    track = vote.get('track',())
+    if (len(times)!=39 or vote.get('frame') not in track
+            or any(type(k)!=int or not 1<=k<=39 for k in track)):
+        return
+    evidence = set(track) & set(proof.get('frames',()))
+    if vote['frame'] not in evidence:
+        return
+    stamps = sorted({times[k-1] for k in evidence})
+    onset = vote.get('onset')
+    if (len(stamps)<3 or stamps[-1]-stamps[0]<.06 or stamps[-1]-stamps[0]>.52
+            or any(b-a>.092 for a,b in zip(stamps,stamps[1:]))
+            or onset is None or not window[0]<=onset<=stamps[0]+.001
+            or stamps[0]-onset>.12 or stamps[-1]>=window[1]
+            or not (-.04 if grade=='MISS' else -.435)<onset-row['q']<(.80 if grade=='MISS' else .682)):
+        return
+    primary = row['sample_times']
+    if any(min(abs(t-u) for u in primary)>.04 for t in stamps):
+        return
+    seen = {primary[k-1] for k in first.get('frames',()) if 1<=k<=len(primary)}
+    if first and (not seen or any(min(abs(t-u) for u in stamps)>.085 for t in seen)):
+        return
+    decision = dict(vote,view='handcam')
+    if decision.get('direction') and len(seen)<2:
+        decision.pop('direction')
+        decision['slide_text'] = grade
+    return decision
+
+
+def _tail_times(row, vote):
+    stamps = row.get('sample_times',())
+    times = {stamps[k-1] for k in vote.get('track',()) if type(k)==int and 1<=k<=len(stamps)}
+    if vote.get('onset') is not None:
+        times.add(vote['onset'])
+    return times
+
+
 def merge(job, side):
     """Commit only after validating the entire second pass. Never replace an existing vote."""
     main = job['rows']
     if len(main)!=len(side['rows']):
         raise ValueError('Secondary note count changed')
     taken = {}
+    used_tails = {}
     for row in main:
         result = job['final'][row['i']]
         if key(row) and result['grade']!='UNCERTAIN':
             taken.setdefault(row['label'],[]).append((row['q'],_timestamp(row,result)))
+        elif 'slide' in row and result['grade']!='UNCERTAIN':
+            used_tails.setdefault(row['label'],set()).update(_tail_times(row,result))
     changes = []
+    tails = 0
     for index,(row,other) in enumerate(zip(main,side['rows'])):
         if any(row[k] != other[k] for k in ('i','q','label','kind')):
             raise ValueError('Secondary note binding changed')
         i = row['i']
         prior = job['final'][i]
+        if 'slide' in row:
+            if not _open_tail(job,row) or i not in side['final']:
+                continue
+            vote = _camera_tail(row,other,side['final'][i],job['window'])
+            if vote:
+                # A handcam crop has a different rectangle. Deduplicate against
+                # the already-scored tails by endpoint and time instead.
+                occupied = used_tails.setdefault(row['label'],set())
+                stamps = _tail_times(other,vote)
+                if any(abs(t-u)<.055 for t in stamps for u in occupied):
+                    continue
+                occupied.update(stamps)
+                trace = dict(other['sequence_trace'],primary_tail=row['sequence_trace'].get('tail_check'))
+                changes.append((index,i,dict(other,sequence_trace=trace),vote,side['signals'][i]))
+                tails += 1
+            continue
+        if side.get('sampling',{}).get('tails_only'):
+            continue
         if (not key(row) or prior['grade']!='UNCERTAIN' or
                 prior.get('reason')!='连续帧无法确认判定字' or not _blank(row)
                 or job['signals'][i] or not _strong(other,side['final'][i],job['window'])):
@@ -353,7 +451,8 @@ def merge(job, side):
         main[index] = row
         job['final'][i] = vote
         job['signals'][i] = hits
-    return dict(recovered=len(changes),grades=dict(Counter(x[3]['grade'] for x in changes)))
+    return dict(recovered=len(changes),tail_recovered=tails,
+                grades=dict(Counter(x[3]['grade'] for x in changes)))
 
 
 def alignment(job, view, mr, info):
@@ -385,8 +484,11 @@ def recover(job, project, view, options, net, mr, evaluate, fps):
     """Sequential, optional pass. The main result survives an unavailable second view."""
     keys = [r for r in job['rows'] if key(r)]
     count = sum(job['final'][r['i']]['grade']=='UNCERTAIN' and _blank(r) for r in keys)
-    info = job['sampling']['dual_review'] = dict(keys=len(keys),primary_blank=count,recovered=0)
-    if count<20 or count*2<len(keys):
+    full = count>=20 and count*2>=len(keys)
+    tails = {r['i'] for r in job['rows'] if _open_tail(job,r)}
+    info = job['sampling']['dual_review'] = dict(keys=len(keys),primary_blank=count,recovered=0,
+                                                 tail_candidates=len(tails),tail_recovered=0)
+    if not full and (not tails or len(keys)<3 or 'strip' not in net.temporal):
         info.update(state='not_needed')
         return
     if (not project or not view or not view.get('capture') or not view.get('ring')
@@ -403,7 +505,11 @@ def recover(job, project, view, options, net, mr, evaluate, fps):
         side = dict(job,scene='handcam',area=view['ring'],rows=rows,signals={},final={},
                     marks={},pending=set(),sampling={},dual_second_pass=True)
         side.pop('letter_layout',None)
-        evaluate(side,options,net,mr,fps)
+        if full:
+            evaluate(side,options,net,mr,fps)
+        else:
+            import sequence_review
+            sequence_review.read_selected_tails(side,tails,net,mr,fps)
         if mr.stopped(job):
             raise InterruptedError('NS_TASK_STOPPED')
         if not side['sampling'].get('bezel'):

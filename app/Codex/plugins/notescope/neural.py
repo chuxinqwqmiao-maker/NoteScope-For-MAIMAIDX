@@ -10,6 +10,11 @@ import detector, sight, calibrate
 THRESHOLD=.80
 METHOD='onnx_only'
 
+def tail_status():
+    """Identify the local fix separately from the installed weight version."""
+    return dict(revision=1,opencv=slide_review._cv() is not None,
+                methods=['too_late','printed_grade','center_strip'],dual_view=True)
+
 def load(x):
     filename=Path(x['judge_model']).expanduser() if x.get('judge_model') else detector.default_path()
     try:
@@ -201,14 +206,24 @@ def run(j,x,*,project=None,view=None):
         if v['grade']=='UNCERTAIN':j['pending'].add(i)
         elif calibrate.loss(r['kind'],v['grade']):
             e=dict(noteId=i,grade=v['grade'],observed=v['grade'],basis='judge',t=evidence_times(r)[v['frame']-1],
-                   memo='ONNX 延迟 MISS 复核' if v.get('late_miss') else 'ONNX 独立测试',confidence=v['score'])
+                   memo='ONNX 延迟 MISS 复核' if v.get('late_miss') else 'ONNX 独立测试')
+            # Printed grades are rule-based evidence. Never label a template
+            # correlation as a network probability or create a training box.
+            if v.get('strip_method') not in ('too_late','printed_grade'):
+                e['confidence']=v['score']
             if 'onset' in v:
                 e.update(t=v['onset'],feedback_time=v['onset'],evidence_time=e['t'],chart_time=r['q'])
                 if v.get('source') not in ('delayed','detector'):e.update(memo='ONNX 滑尾判定条' if 'slide' in r else 'ONNX 连续帧复核')
             if v.get('source')=='feedback':
                 e.update(effect=v['effect'],memo='ONNX 判定线和按键灯')
+            if v.get('strip_method')=='printed_grade':
+                e['memo']='滑尾 · 快慢条附带等级'
+            elif v.get('strip_method')=='center_strip':
+                e['memo']='滑尾 · 快慢字与判定条模型复查'
             if v.get('direction') in ('FAST','LATE'):
                 e['direction']=v['direction']
+            if v.get('strip_method'):
+                e['strip_method']=v['strip_method']
             if v.get('view')=='handcam':
                 e.update(evidence_view='handcam',memo='ONNX 实体手元复查 · '+e['memo'])
             slide_review.decorate(e,r,v)
@@ -216,7 +231,7 @@ def run(j,x,*,project=None,view=None):
     j.update(at=len(rows),closed=True)
     response=summary(j)
     response['pending_count']=len(j['pending'])
-    notice='仅 ONNX 推理。覆盖率不是准确率，待核未计分。用相同参数和 review_id 预览、导出。'
+    notice='本地独立测试。覆盖率不是准确率，待核未计分。用相同参数和 review_id 预览、导出。'
     if response['low_coverage']:
         notice='至少一半音符待核，无法可靠估算达成率。请说明已识别数和主要待核原因，不能把未检出掉分解释为全准。'+notice
     if len(j['pending'])>16:
@@ -227,10 +242,12 @@ def run(j,x,*,project=None,view=None):
 def summary(j):
     total=len(j['rows'])
     recognized=total-len(j['pending'])
+    methods=Counter(v['strip_method'] for v in j['final'].values() if v.get('strip_method'))
     return dict(method=METHOD,mode='test',provider=j.get('provider'),temporal_models=j.get('temporal_models'),sampling=j.get('sampling'),review_id=j['id'],model_id=j['model_id'],reviewed=total,
                 recognized=recognized,total=total,coverage=round(recognized/total,5),window=j['window'],
                 low_coverage=recognized*2<=total,
                 grades=dict(Counter(v['grade'] for v in j['final'].values())),uncertain=sorted(j['pending']),
+                tail_recovered=dict(methods),
                 reasons=dict(Counter(j['final'][i]['reason'] for i in j['pending'])))
 
 def save(j,p,folder):
@@ -253,6 +270,9 @@ def decision_source(v):
         return '待核，未计分'
     if v.get('view')=='handcam':
         return '实体手元复查 · '+decision_source({k:value for k,value in v.items() if k!='view'})
+    if v.get('strip_method')=='too_late':return '滑尾灰条 · 多帧 TOO LATE'
+    if v.get('strip_method')=='printed_grade':return '滑尾快慢条 · 多帧等级小字'
+    if v.get('strip_method')=='center_strip':return '滑尾快慢字 · 双取景判定条'
     method=v.get('source') or ('delayed' if v.get('late_miss') else 'detector')
     return {
         'detector':'判定字样', 'delayed':'延迟 MISS', 'sequence':'连续帧判定字样',
@@ -276,4 +296,5 @@ def save_csv(report, path):
             loss='' if pending else int(calibrate.loss(row['kind'],v['grade']))
             table.writerow([row['noteId'],round(row['q'],4),row['kind'],row['position'],v['grade'],t,v.get('score',''),loss,
                             v.get('reason',''),v.get('onset',''),v.get('direction',''),decision_source(v),
-                            '本机模型待核' if pending else '本机 ONNX 自动判定'])
+                            '本机模型待核' if pending else '本机星星判定条复查' if v.get('strip_method')
+                            else '本机 ONNX 自动判定'])

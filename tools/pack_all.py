@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Build the nine v1.0.1.2 assets and SHA256SUMS.txt from an audited source checkout."""
+"""Build the nine v1.0.1.3 assets and SHA256SUMS.txt from an audited source checkout."""
 
 import argparse
 from hashlib import sha256
@@ -18,7 +18,7 @@ from app.clients import build as clients
 from tools.dual_check import build_check as dual_check
 import manage_models
 
-MODEL_DIR = "NoteScope-v1.0.1.2-Models-R6.1"
+MODEL_DIR = "NoteScope-v1.0.1.3-Models-R6.1"
 
 
 def model_zip(dest):
@@ -74,7 +74,7 @@ def build(output):
             ],
             check=True,
         )
-        name = "NoteScope-v1.0.1.2-Windows.zip"
+        name = "NoteScope-v1.0.1.3-Windows.zip"
         shutil.copyfile(root / "app" / name, stage / name)
         pack_open.write(root / "windows")
         shutil.copyfile(root / "windows" / pack_open.NAME, stage / pack_open.NAME)

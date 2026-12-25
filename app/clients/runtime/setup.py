@@ -17,8 +17,12 @@ ENV = HOME / "clients-venv"
 PYTHON = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 CLIENTS = {"cursor": "Cursor", "claude": "ClaudeCode", "copilot": "Copilot",
            "trae": "TRAE", "antigravity": "Antigravity", "mcp": "MCP"}
-RELEASE = "NoteScope-v1.0.1-Open/"
-ZIP_SHA256 = "0c6e48c58d91b4046b727b794450356af5d82ee3d47d9e214ed89005e551a34f"
+# A locally rebuilt adapter pins its matching full bundle in release.json.
+# Keep verified earlier public downloads usable as model sources too.
+PUBLIC_ARCHIVES = {
+    "0c6e48c58d91b4046b727b794450356af5d82ee3d47d9e214ed89005e551a34f": "NoteScope-v1.0.1-Open/",
+    "5c1747146b91d29d80c88cff0a9f54342e7eff04d4b764acf283d989c2b9f469": "NoteScope-v1.0.1.2-Open/",
+}
 
 
 def require(ok, message):
@@ -65,7 +69,7 @@ def load_models(source, use_r61):
     source = source.expanduser().resolve(strict=True)
     zipped = source.is_file()
     if zipped:
-        accepted = {ZIP_SHA256: RELEASE}
+        accepted = PUBLIC_ARCHIVES.copy()
         pin = ROOT / "release.json"
         if pin.is_file():
             release = json.loads(pin.read_text("utf8"))
