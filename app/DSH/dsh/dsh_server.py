@@ -34,6 +34,7 @@ def execute(name,x):
                     workflow=VERSION,display_version='v'+VERSION,default_workflow='hybrid',default_review_scope='focused',usage_reporting='per_turn',restartable=True,work_roles=['sources','layout','judge'],default_token_budget=session_store.default_budget('DSH'),token_budget_enabled=session_store.default_budget('DSH') is not None,focused_limits={'notes':4,'pages':None,'splits':None},
                     chart_download=True,chart_cache=True,chart_regions=['cn','jp'],inline_replay=True,test_chart_checks=True,test_argument_retry=True,local_export_wait=True,sync_binding=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(analyzeByAI='vision_only',practice='local_first',hybrid='local_first',test='onnx_only'),weights_path=str(detector.default_path()),
                     separate_api=False,calibration='conversation_final',weights_found=detector.default_path().is_file(),r61=r61_review.status(),studio=str(server.HOME/'studio.py'),video_search=bool(server.music_source.downloader()),tools=[t['name'] for t in server.tools],
+                    tail_feedback=neural.tail_status(),
                     binaries={k:bool(shutil.which(k)) for k in ('ffmpeg','ffprobe','node')}),None
     if name=='notescope_library':return practice_db.stats(),None
     if name=='notescope_ready':

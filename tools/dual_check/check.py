@@ -158,10 +158,15 @@ def compare(folder, video, models, quick):
     import model_review as mr
     import neural
     import r61_review as aux
+    import tail_feedback
     m,p,raw,view = original(folder,video)
     j,options = restore(m,p,raw,view)
     keys = [r for r in j['rows'] if dual.key(r)]
     blank = sum(j['final'][r['i']]['grade']=='UNCERTAIN' and dual._blank(r) for r in keys)
+    # The earlier engine never tried to read a printed TOO LATE on the primary
+    # view. Recheck even a single eligible tail before considering the second view.
+    tails = {r['i'] for r in j['rows'] if tail_feedback.eligible(r)
+             and j['final'][r['i']]['grade']=='UNCERTAIN'}
     total = len(j['rows'])
     old = sum(v['grade']!='UNCERTAIN' for v in j['final'].values())
     if old!=raw['recognized'] or old!=p['model_review']['recognized']:
@@ -170,8 +175,9 @@ def compare(folder, video, models, quick):
         'NoteScope · 双画面复查 · 本机只读',
         f'原记录已判 {old} / {total} 颗（{100*old/total:.2f}%），待核 {total-old} 颗',
         f'数字键位中，未读到判定字且仍待核 {blank} / {len(keys)} 颗',
+        f'可复查的待核星星尾 {len(tails)} 颗',
     ]
-    if blank<20 or blank*2<len(keys):
+    if not tails and (blank<20 or blank*2<len(keys)):
         return lines+[STATES['not_needed']+'。未启动第二次推理。']
     if dual.timeline.cv2 is None:
         raise Stop('缺少 OpenCV，无法定位两路画面。请使用装好 NoteScope 依赖的 Python。')
@@ -211,16 +217,21 @@ def compare(folder, video, models, quick):
         added = sum(original_grades[i]=='UNCERTAIN' and v['grade']!='UNCERTAIN' for i,v in j['final'].items())
         lost = sum(original_grades[i]!='UNCERTAIN' and v['grade']=='UNCERTAIN' for i,v in j['final'].items())
         lines.append(f'原待核中新判 {added} 颗，转回待核 {lost} 颗，复查已判 {new} / {total} 颗（{100*new/total:.2f}%），仍待核 {total-new} 颗')
+        if tails:
+            resolved = sum(j['final'][i]['grade']!='UNCERTAIN' for i in tails)
+            lines.append(f'原待核星星尾中，新判 {resolved} 颗，仍待核 {len(tails)-resolved} 颗')
     if state=='complete':
         fb = info['sampling']
-        lines += [
-            '第二路实体按键灯已取样' if fb.get('bezel') else '无实体按键灯取样',
-            '第二路多数按键未读到判定字' if fb.get('hidden_letters') else '第二路未触发大面积缺字提示',
-            f"第二路补充判定 {info['recovered']} 颗",
-        ]
+        if fb.get('tails_only'):
+            lines.append('第二路只检查了待核星星尾附近的画面')
+        else:
+            lines.append('第二路实体按键灯已取样' if fb.get('bezel') else '无实体按键灯取样')
+            lines.append('第二路多数按键未读到判定字' if fb.get('hidden_letters') else '第二路未触发大面积缺字提示')
+        lines.append(f"第二路补充判定 {info['recovered']} 颗")
         kinds = Counter(v.get('source') for v in j['final'].values() if v.get('view')=='handcam')
         labels = dict(sequence='连续帧文字',feedback='按键反馈',contact='接触反馈',motion='动作反馈',
-                      impact='击打时序',rim='外圈反馈',native='原帧文字',word_track='多帧文字框与字形')
+                      impact='击打时序',rim='外圈反馈',native='原帧文字',word_track='多帧文字框与字形',
+                      strip='星星尾判定条')
         if info['recovered']:
             lines.append('补充来源　'+'、'.join(f'{name} {kinds[k]}' for k,name in labels.items() if kinds[k]))
     if judge:

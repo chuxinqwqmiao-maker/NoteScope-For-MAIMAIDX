@@ -1,24 +1,40 @@
-# NoteScope v1.0.1.2
+# NoteScope v1.0.1.3
 
 **这把掉在哪几颗？下一把该练哪段？** NoteScope 可以把一段舞萌 DX 手元做成带判定记录的视频和能点选的时间轴。点掉分最高的那根柱子，就能跳回失误前，看当时打的是子弹、扫键、轴交互，还是哪一条星星。支持 Windows、macOS 和 Linux。这是舞萌玩家制作的非官方工具。
 
 [第一次使用](#快速开始) · [macOS 和 Linux 安装](#macos-和-linux-安装) · [Windows 安装](#windows-安装) · [四种模式](#选择分析模式) · [处理流程图](#从视频到复盘) · [核分示例](#如何计算达成率) · [看懂成片](#如何阅读复盘) · [训练原理](#模型是怎么训练的) · [历史评测](#如何看待模型成绩) · [本地训练](#用自己的视频训练) · [排查问题](#常见问题) · [隐私与许可](#隐私与许可)
 
-> **先看版本和范围。** 这里是 v1.0.1.2 完整开放版。双端插件、运行模型、可继续训练的数值参数、训练代码、汇总统计与合成标注一起提供。无需原始数据库。[用浏览器离线阅读本页](README.html)。
+> **先看版本和范围。** 这里是 v1.0.1.3 完整开放版。双端插件、运行模型、可继续训练的数值参数、训练代码、汇总统计与合成标注一起提供。无需原始数据库。[用浏览器离线阅读本页](README.html)。
 >
 > **手元中有他人或个人信息时，先做遮挡并检查声音。** 本地模型可以独立给出判定。用 Codex 或 DeepSeek 认歌、看谱或复核时，选出的画面会交给你选的 AI，搜谱和找音源时还会用到曲名、谱种和难度。看详情请读[数据与隐私](app/PRIVACY.md)。
 
-**[Windows 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.2/NoteScope-v1.0.1.2-Open-Windows.zip) · [macOS 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.2/NoteScope-v1.0.1.2-Open-macOS.zip) · [Linux 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.2/NoteScope-v1.0.1.2-Open-Linux.tar.gz)**
+**[Windows 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/NoteScope-v1.0.1.3-Open-Windows.zip) · [macOS 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/NoteScope-v1.0.1.3-Open-macOS.zip) · [Linux 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/NoteScope-v1.0.1.3-Open-Linux.tar.gz)**
 
-[只下载 R6.1 模型与源码](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.2/NoteScope-v1.0.1.2-Models-R6.1.zip) · [Windows 程序更新包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.2/NoteScope-v1.0.1.2-Windows.zip) · [所有附件的 SHA-256](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.2/SHA256SUMS.txt) · [版本记录](app/CHANGELOG.md)
+[只下载 R6.1 模型与源码](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/NoteScope-v1.0.1.3-Models-R6.1.zip) · [Windows 程序更新包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/NoteScope-v1.0.1.3-Windows.zip) · [所有附件的 SHA-256](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/SHA256SUMS.txt) · [版本记录](app/CHANGELOG.md)
 
-## v1.0.1.2 · 找到了谱，为什么大部分音符还待核？
+## v1.0.1.3 · 星星尾出现 TOO LATE，为什么还在待核？
+
+**旧版独立测试没有把灰色判定条的读字结果计入扣分。** 星星尾的判定条模型也没有单独的 MISS 类别。现在，`/ns test` 会沿谱面终点核对连续画面，再把确认的掉分写进复盘视频和网页。
+
+| 画面上看到了什么 | 怎么判 |
+| --- | --- |
+| 灰色 TOO LATE | 看清完整字样、核对出现时间和终点后记一次 MISS，不额外标 LATE |
+| 红蓝条上的 FAST 或 LATE | 结合下方的 GREAT 或 GOOD 小字判级。只看见快慢时保留待核 |
+| 粉色或绿色判定条 | 对照快慢字，遮掉周围滑轨和其他判定的干扰，用同一模型在两种取景下确认等级 |
+
+普通星星和 WiFi 星星都能复查。即使只有一条星星尾待核，程序也可以在三段同步检查都通过后，去另一侧的手元找证据。星头与尾巴各自计分，同拍按键不会代替星星尾。时间戳重复、只有一帧、两路证据冲突或叠星归属不清时，不会凭颜色或顶屏分差补判。
+
+**已有模型的玩家只需更新程序。** 重启客户端，新建对话，确认 `notescope_info` 显示 `1.0.1.3`，`tail_feedback.revision` 为 `1` 且 `tail_feedback.opencv` 为 `true`。保留旧工程，附上**原视频**重新运行 `/ns test`。要查某一颗为什么待核，按 Note 编号查看 `inference.csv` 的「模型证据」和「待核原因」。实际扣分写在 `events.csv`。
+
+[复现星星尾合成测试](tests/verify_tail_synthetic.py) · [本版更新记录](app/CHANGELOG.md)
+
+## 找到了谱，为什么大部分音符还待核？
 
 **对上谱面只说明知道哪一拍该打哪颗。** 要知道这颗打成了什么，还得看画面里的判定字、按键灯或命中特效。旧版遇到内录和手元同屏时，可能只读到了缺字的内录。没有确认掉分时，旧画面会停在 101%，容易让人误以为打出了满分。
 
 现在，内录里大量按键读不到字时，程序会分别检查开头、中间和结尾的两路画面。位置和时间都对得上，才用实体手元补查。原来已判的音符保持不变，两边都看不清或证据冲突的音符继续待核。**至少一半音符待核时，视频显示判定覆盖率和待核数，网页与总结图标明达成率未知。** 覆盖率只说明有多少音符得到了判定，不能用来推算准确率。
 
-**已有旧复盘**　保留原工程，升级插件、重启客户端并新建对话，确认 `notescope_info` 显示 `1.0.1.2`，附上原视频重新运行 `/ns test`。原有模型可继续用，旧成片不会自动重算。只想看旧结果时，下载[双画面检查工具](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.2/NoteScope-v1.0.1.2-Dual-Check.zip)。解压后用 `NoteScope-Check-Review.html` 打开旧复盘网页或推理明细。有原工程和原视频时还可用 `Check.cmd` 做本地对照。无需上传手元。
+**检查旧复盘**　旧成片不会自动重算。要查看原有结果，下载[双画面检查工具](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/NoteScope-v1.0.1.3-Dual-Check.zip)。解压后用 `NoteScope-Check-Review.html` 打开旧复盘网页或推理明细。有原工程和原视频时还可用 `Check.cmd` 做本地对照。无需上传手元。
 
 [双画面检查工具说明](tools/dual_check/README.md) · [可复现的合成测试](tests/verify_dual_synthetic.py)
 
@@ -29,12 +45,12 @@
 | 使用场景 | 下载与安装 |
 | --- | --- |
 | Codex、DeepSeek Harness（DSH） | 用对应系统的完整包。Windows 已有模型时可只下载程序更新包 |
-| 安卓 DSHA | [DSHA 预览包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.2/NoteScope-v1.0.1.2-DSHA-preview.zip) · 导入插件 ZIP 后用 `/ns doctor` 检查环境 |
-| Google Antigravity | [Antigravity 与通用 MCP 预览包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.2/NoteScope-v1.0.1.2-Antigravity-preview.zip) · 按包内说明检查依赖和安装插件 |
+| 安卓 DSHA | [DSHA 预览包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/NoteScope-v1.0.1.3-DSHA-preview.zip) · 导入插件 ZIP 后用 `/ns doctor` 检查环境 |
+| Google Antigravity | [Antigravity 与通用 MCP 预览包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/NoteScope-v1.0.1.3-Antigravity-preview.zip) · 按包内说明检查依赖和安装插件 |
 | Claude Code、Cursor、GitHub Copilot、TRAE | 下载上面的通用 MCP 包。解压后用 `python setup.py config` 加上 `claude`、`cursor`、`copilot` 或 `trae`，把输出合并到原配置 |
-| 卡在找谱面 | [查谱自检工具](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.2/NoteScope-v1.0.1.2-Codex-Chart-Check.zip) · 不需要手元。要检查当前对话加载的插件，可请它只调用 `notescope_info`，确认 `version` 为 `1.0.1.2`、`chart_regions` 为 `["cn","jp"]` |
+| 卡在找谱面 | [查谱自检工具](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/NoteScope-v1.0.1.3-Codex-Chart-Check.zip) · 不需要手元。要检查当前对话加载的插件，可请它只调用 `notescope_info`，确认 `version` 为 `1.0.1.3`、`chart_regions` 为 `["cn","jp"]` |
 
-[其他客户端说明](app/clients/README.md)包含模型导入、安装步骤与验证范围。预览包不带模型。DSHA 尚未验证安卓真机。通用 MCP 客户端已测试配置命令和工具接口，菜单与斜杠命令取决于客户端。DSH、DSHA 和 Antigravity 的插件清单用兼容 SemVer 的 `1.0.1+2`，程序自检显示 `1.0.1.2`。
+[其他客户端说明](app/clients/README.md)包含模型导入、安装步骤与验证范围。预览包不带模型。DSHA 尚未验证安卓真机。通用 MCP 客户端已测试配置命令和工具接口，菜单与斜杠命令取决于客户端。DSH、DSHA 和 Antigravity 的插件清单用兼容 SemVer 的 `1.0.1+3`，程序自检显示 `1.0.1.3`。
 
 **查谱实测**　按 2026 年 12 月 25 日的[日服曲目表](https://maimai.sega.jp/song/)筛选版本号 27000 至 27008 的曲目，去掉宴会场，得到 47 首歌、48 张常规 MASTER 谱。Codex 与 DSH 分别用相同的页面快照核验，42 张通过，4 张正文为空，2 张分项数量冲突。测试用曲《Elusive Enforcer》DX MASTER 定数 13.9，五项共 999 颗，已通过。这个结果衡量当时能否取得并核实谱面，不能用来估算手元判定准确率。
 
@@ -50,7 +66,7 @@
 | macOS | `sh install.command install both --models --r61` |
 | Linux | `sh install.sh install both --models --r61` |
 
-只用一端时将 `both` 改为 `codex` 或 `dsh`。新手可直接用安装菜单。重启客户端，新建会话，检查 `notescope_info` 显示 `1.0.1.2` 且 `r61.state` 为 `enabled`。`NOTESCOPE_R61_MODELS=off` 可关闭，原模型目录不变。只更新插件不会自动启用实验权重。旧版同名预览如果仍留在客户端，请重新安装并检查 `r61` 字段。
+只用一端时将 `both` 改为 `codex` 或 `dsh`。新手可直接用安装菜单。重启客户端，新建会话，检查 `notescope_info` 显示 `1.0.1.3` 且 `r61.state` 为 `enabled`。`NOTESCOPE_R61_MODELS=off` 可关闭，原模型目录不变。只更新插件不会自动启用实验权重。旧版同名预览如果仍留在客户端，请重新安装并检查 `r61` 字段。
 
 **模型训练记录**　截至本轮冻结，54 条手元中历轮共有 42 条入训。最新的判定字网络用了 40 条、24 首曲目、5,906 颗核读标注。遮挡轨迹网络从 2,590 颗真实音符构造 10,916 种遮挡情形。
 
@@ -58,7 +74,7 @@
 
 [模型、训练原理和局限](supplements/r6.1/README.md) · [网络接口与摘要](supplements/r6.1/networks.json) · [汇总评测](supplements/r6.1/evaluation.json) · [可编辑参数](supplements/r6.1/parameters/) · [升级前的 v1.0.0](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.0)
 
-**Windows 上装过旧版的玩家**　已有模型可以继续用。解压程序更新包，运行 `Codex/Install.cmd` 或 `DSH/Install-DSH.cmd`，重启客户端并新建对话。请 AI 调用 `notescope_info`，确认版本为 `1.0.1.2` 且 `chart_regions` 包含 `cn` 和 `jp`。若仍显示旧版，先核对本次安装的客户端和插件目录。
+**Windows 上装过旧版的玩家**　已有模型可以继续用。解压程序更新包，运行 `Codex/Install.cmd` 或 `DSH/Install-DSH.cmd`，重启客户端并新建对话。请 AI 调用 `notescope_info`，确认版本为 `1.0.1.3` 且 `chart_regions` 包含 `cn` 和 `jp`。若仍显示旧版，先核对本次安装的客户端和插件目录。
 
 **找谱和对音**　确认曲名、谱种和难度后，程序会自动找公开谱面，核对各类音符数量，再存到电脑里。下次可以直接用。看图、查谱、校时没有固定次数上限。默认只统计 AI 用量，想限制这一次的消耗才在命令末尾加 `budget:N`。
 
@@ -86,12 +102,12 @@
 
 | 你想做什么 | 选择哪一份 | 解压后能做什么 |
 | --- | --- | --- |
-| macOS 复盘 | `NoteScope-v1.0.1.2-Open-macOS.zip` | 用 `sh install.command` 选择安装 Codex 或 DSH，附公开模型与训练工具 |
-| Linux 复盘 | `NoteScope-v1.0.1.2-Open-Linux.tar.gz` | 用 `sh install.sh` 选择安装 Codex 或 DSH，附公开模型与训练工具 |
-| 第一次在 Windows 上用本地模型判掉分 | `NoteScope-v1.0.1.2-Open-Windows.zip` | `app/` 有双端程序，`models/` 有判定模型，`training/` 有训练代码和数值参数，`data/` 有统计与合成样例 |
-| Windows 上只看代码、请 AI 看图或已有模型 | `NoteScope-v1.0.1.2-Windows.zip` | 双端源码、安装入口、回归与发布工具。模型另配 |
-| 只研究 R6.1 模型 | `NoteScope-v1.0.1.2-Models-R6.1.zip` | 15 个辅助网络、数值参数、结构、验证、微调与导出代码。无需登录 |
-| 双画面找到谱却大量待核 | `NoteScope-v1.0.1.2-Dual-Check.zip` | 可离线读旧复盘网页或明细。有原工程和原视频时，还能比较两路画面 |
+| macOS 复盘 | `NoteScope-v1.0.1.3-Open-macOS.zip` | 用 `sh install.command` 选择安装 Codex 或 DSH，附公开模型与训练工具 |
+| Linux 复盘 | `NoteScope-v1.0.1.3-Open-Linux.tar.gz` | 用 `sh install.sh` 选择安装 Codex 或 DSH，附公开模型与训练工具 |
+| 第一次在 Windows 上用本地模型判掉分 | `NoteScope-v1.0.1.3-Open-Windows.zip` | `app/` 有双端程序，`models/` 有判定模型，`training/` 有训练代码和数值参数，`data/` 有统计与合成样例 |
+| Windows 上只看代码、请 AI 看图或已有模型 | `NoteScope-v1.0.1.3-Windows.zip` | 双端源码、安装入口、回归与发布工具。模型另配 |
+| 只研究 R6.1 模型 | `NoteScope-v1.0.1.3-Models-R6.1.zip` | 15 个辅助网络、数值参数、结构、验证、微调与导出代码。无需登录 |
+| 双画面大量待核或星星尾缺字 | `NoteScope-v1.0.1.3-Dual-Check.zip` | 可离线读旧复盘网页或明细。有原工程和原视频时，还能比较两路画面 |
 | Windows 上只装一个客户端 | 解压上面任一包并进入对应客户端目录 | 完整版先进入 `app/`，程序更新包从根目录进入 `Codex/` 或 `DSH/` |
 
 整个流程不需要原作者的训练库。自检使用合成音画，不用登录 Codex 或 DeepSeek，也不会启动真实视频任务。Windows 下载后先用 `Get-FileHash -Algorithm SHA256 文件名` 对照可信渠道给出的校验值，完整解压到长期保留的目录。对来源不明的模型和安装器不要直接运行。
@@ -100,7 +116,7 @@
 
 先下载对应系统的完整包，解压到普通用户可写的目录，打开终端并进入解压后的文件夹。两个包都能安装 Codex、DeepSeek Harness（DSH）或两者。程序会把运行用的插件和 Python 依赖保存在当前用户目录。安装后可以移走下载目录，保留压缩包方便以后检查和卸载。
 
-**实际测试范围**　macOS 15 的 Apple 芯片环境和 Ubuntu 24.04 的 x86-64 环境，使用 Python 3.12、Codex CLI 0.171.0 和 DSH 0.3.0-rc.4 的 Web 配置。验证包括安装、重复安装、移动解压目录、两端各 22 个工具、中文画面、Simai 读谱、公开权重推理、合成视频混音导出和卸载。测试没用私人手元或付费模型。其他环境的验证情况及运行日志见[本次发布记录](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.2)。
+**平台测试**　此前在苹果芯片的 Mac 和 Ubuntu 24.04 的 x86-64 环境中，使用 Python 3.12、Codex CLI 0.171.0 和 DSH 0.3.0-rc.4 的 Web 配置。验证包括安装、重复安装、移动解压目录、两端各 22 个工具、中文画面、Simai 读谱、公开权重推理、合成视频混音导出和卸载。测试没用私人手元或付费模型。其他环境的验证情况及运行日志见[本次发布记录](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.3)。
 
 ### 准备命令行工具
 
@@ -116,7 +132,7 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 
 ### 选择一个插件或两端都装
 
-在下载目录用 `shasum -a 256 NoteScope-v1.0.1.2-Open-macOS.zip` 或 `sha256sum NoteScope-v1.0.1.2-Open-Linux.tar.gz` 对照发布页的 `SHA256SUMS.txt`。下面的命令从解压后的目录运行。直接执行第一列的命令会显示中文菜单。
+在下载目录用 `shasum -a 256 NoteScope-v1.0.1.3-Open-macOS.zip` 或 `sha256sum NoteScope-v1.0.1.3-Open-Linux.tar.gz` 对照发布页的 `SHA256SUMS.txt`。下面的命令从解压后的目录运行。直接执行第一列的命令会显示中文菜单。
 
 | 系统 | 安装 Codex 并启用模型 | 安装 DSH Web 并启用模型 |
 | --- | --- | --- |
@@ -126,7 +142,7 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 - 想两端都装，把 `codex` 或 `dsh` 换成 `both`。只装插件、继续用自己的模型时去掉 `--models`。不要用 `sudo` 启动 NoteScope。安装器首次联网下载 Python 依赖，随后用合成样例自检，再注册插件。指定解释器时可设置 `NOTESCOPE_PYTHON` 为 Python 的绝对路径。
 - DSH 默认安装到 `web`。这套命令适合在当前电脑运行的 DSH Web，远程服务器的 DSH 无法直接读取你电脑里的视频。已安装且初始化 DSH 桌面版时，先退出桌面版，使用它提供的命令行，加 `--profile desktop`。已有的 `tui` 配置可选 `--profile tui`。检查和卸载时要选择同一个配置。
 - 重启对应客户端，新建对话。选能看图的模型，附上手元。DSH 输入 `/ns test`。Codex 可以说“用 NoteScope 跑独立测试，帮我找谱、校时、复盘并导出网页和视频”。未启用本地权重时可用 `/ns analyzeByAI`。
-- 安装器只启用经过清单验证的公开模型。在 `~/.notescope/models` 找到另一套文件时会保留并停止。已有 `NOTESCOPE_JUDGE_MODEL` 或 `NOTESCOPE_DX_MODEL` 时这些变量优先。各插件安装到 `~/.notescope/plugins`，独立 Python 环境在 `~/.notescope/runtime/v1.0.1.2`。安装器不更改系统 Python。
+- 安装器只启用经过清单验证的公开模型。在 `~/.notescope/models` 找到另一套文件时会保留并停止。已有 `NOTESCOPE_JUDGE_MODEL` 或 `NOTESCOPE_DX_MODEL` 时这些变量优先。各插件安装到 `~/.notescope/plugins`，独立 Python 环境在 `~/.notescope/runtime/v1.0.1.3`。安装器不更改系统 Python。
 
 ### 检查和卸载
 
@@ -137,7 +153,7 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 | 检查已安装的 DSH Web | `sh install.command check dsh` | `sh install.sh check dsh` |
 | 移除已注册的两端插件 | `sh install.command remove both` | `sh install.sh remove both` |
 
-只移除一端时把 `both` 改为 `codex` 或 `dsh`。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。安装器已包含本地判定和辅助读字所需的 ONNX Runtime、OpenCV 与 RapidOCR。需要其他可选组件时，使用 `~/.notescope/runtime/v1.0.1.2/bin/python -m pip` 管理同一个环境。
+只移除一端时把 `both` 改为 `codex` 或 `dsh`。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。安装器已包含本地判定和辅助读字所需的 ONNX Runtime、OpenCV 与 RapidOCR。需要其他可选组件时，使用 `~/.notescope/runtime/v1.0.1.3/bin/python -m pip` 管理同一个环境。
 
 **从源码使用**　可用 `sh ports/install.sh` 打开同一菜单。macOS 和 Linux 完整包还在顶层提供各自的安装入口。旧版仍可到 [v1.0.0 发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.0) 获取。
 
@@ -186,7 +202,7 @@ $env:NOTESCOPE_DX_MODEL = (Resolve-Path .\models\dx-simple.npz).Path
 | Codex | 确认 `codex` 可用，运行 `Install.cmd`。可在 Codex 目录执行 `python setup_codex.py check` | 重启并新建对话，附上视频，发送“用 NoteScope 直接分析这段手元，自动核对谱面，加入并对齐参考音乐，导出复盘” |
 | DSH | 先初始化桌面配置，从托盘退出，确认 `dsh` 可用，运行 `Install-DSH.cmd`，选 1 安装，选 4 检查 | 重启并新建对话，附上视频，发送 `/ns analyzeByAI --music` |
 
-任选一端即可。两个客户端分别安装，各有入口和运行配置。安装器首次运行可能调用 pip，更新前保留旧配置与自改源码。用 `notescope_info` 或客户端帮助确认加载的版本为 **v1.0.1.2**。Codex 由 `ns` 技能调用工具，直接说需求即可。下文的斜杠命令适用于 DSH。
+任选一端即可。两个客户端分别安装，各有入口和运行配置。安装器首次运行可能调用 pip，更新前保留旧配置与自改源码。用 `notescope_info` 或客户端帮助确认加载的版本为 **v1.0.1.3**。Codex 由 `ns` 技能调用工具，直接说需求即可。下文的斜杠命令适用于 DSH。
 
 ## 选择分析模式
 

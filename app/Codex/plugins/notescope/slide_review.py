@@ -164,10 +164,11 @@ def _cv():
     except (ImportError,OSError):return None
     return cv2
 
-def _too_late(cv,gray,rgb):
+def _too_late(cv,gray,rgb,*,in_lane=False):
     """Find the paired counters of OO followed by the four aligned block letters.
     The outline survives colour shifts, fading grey and reversed camera angles.
-    This cue only asks for visual review. It never creates an event.
+    The visual hint is orientation independent. A straightened strip used
+    for automated review requires the word on its own horizontal centre line.
     """
     for block,threshold in ((27,6),(17,3),(27,-2)):
         ink=cv.adaptiveThreshold(gray,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C,cv.THRESH_BINARY_INV,block,threshold)
@@ -193,6 +194,9 @@ def _too_late(cv,gray,rgb):
                 dx,dy=u-x,v-y
                 span=math.hypot(dx,dy)
                 if not .72<=span/s<=1.27:continue
+                if in_lane and (abs(dy)>.28*abs(dx) or
+                        abs(y+2*dy-gray.shape[0]*.5)>.16*gray.shape[0]):
+                    continue
                 # Positions are measured along the text baseline in letter spacings.
                 coords=[]
                 for xx,yy,size in letters:

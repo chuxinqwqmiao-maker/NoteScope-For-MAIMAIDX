@@ -1,8 +1,9 @@
 """Optional chart-aligned ONNX models for independent tests.
 
 The local bundle has fixed sibling filenames and SHA-256 pins. Only cropped pixels
-and relative chart geometry enter these classifiers. There is no score input,
-OCR, stored decision, user training library or label lookup in this path.
+and relative chart geometry enter these classifiers. Local fixed-letter strip
+checks supplement the network. No score input, general OCR, stored decision,
+user training library or label lookup is used in this path.
 """
 from functools import lru_cache
 from pathlib import Path
@@ -17,6 +18,7 @@ from PIL import Image
 import calibrate
 import detector
 import slide_review
+import tail_feedback
 from native_review import _complete, _confirm_native
 
 SCHEMA = 'NoteScope/Temporal-1'
@@ -1250,6 +1252,53 @@ def _apply_early(j, spans):
             _store(j,r,frames,(vote,[],vote_trace))
 
 
+def _center_strips(net, tiles):
+    """Retry the original model with the surroundings of the strip masked."""
+    images = []
+    for tile in tiles:
+        for edge in (22, 26):
+            reduced = np.asarray(tile).copy()
+            reduced[:edge] = reduced[-edge:] = 0
+            images.append(_tensor(Image.fromarray(reduced), (108, 48)))
+    scores, = net.temporal['strip'](_batch(images))
+    return scores.reshape(len(tiles),2,4)
+
+
+def _apply_tail_checks(j):
+    # Follow the ordinary strip, arrival, branch and early-rail checks.
+    # Preserve accepted grades and never duplicate a nearby TAP or another tail.
+    for r in j['rows']:
+        if 'slide' not in r:
+            continue
+        trace = r.get('sequence_trace') or {}
+        vote = trace.pop('_tail_candidate', None)
+        check = trace.get('tail_check')
+        if not check:
+            continue
+        current = j['final'][r['i']]
+        timing = set(check.get('timing_frames',()))
+        if (current['grade'] in ('GREAT','GOOD') and current.get('source') in ('strip','arrival')
+                and len(timing.intersection(current.get('track',())))>=3
+                and not (vote and vote.get('strip_method')=='printed_grade'
+                         and vote['grade']==current['grade'])):
+            # A red timing banner alone can give the unmasked model a high
+            # GREAT score even when the small word underneath says GOOD.
+            check['blocked'] = current['grade']
+            reason = check.get('reason') or '星星快慢条与等级小字冲突'
+            j['final'][r['i']] = _uncertain(r,reason)
+        elif current['grade']=='UNCERTAIN':
+            if vote:
+                j['final'][r['i']] = vote
+                check['applied'] = True
+            elif check.get('reason'):
+                current['reason'] = check['reason']
+        elif (vote and current['grade']==vote['grade'] and vote.get('direction')
+              and not current.get('direction') and 'onset' in current
+              and abs(current['onset']-vote['onset'])<=.12):
+            current.update(direction=vote['direction'],slide_text=vote['slide_text'])
+            check['direction_only'] = True
+
+
 def _read_tails(j, batch, net, mr, spans, fps):
     expanded = []
     for r in batch:
@@ -1266,9 +1315,15 @@ def _read_tails(j, batch, net, mr, spans, fps):
     for r in expanded:
         i = r['i']
         stamps = r['times']
-        chips = [_tensor(images[i, k], (108, 48)) for k in range(len(stamps))]
+        tiles = [images[i, k] for k in range(len(stamps))]
+        chips = [_tensor(tile, (108, 48)) for tile in tiles]
         probabilities, = net.temporal['strip'](_batch(chips))
         result = read_strip(r, stamps, probabilities, spans[i], fps)
+        if result[0]['grade'] in ('UNCERTAIN','GREAT','GOOD'):
+            candidate = tail_feedback.inspect(r, stamps, tiles, probabilities, spans[i], fps,
+                                              lambda subset: _center_strips(net, subset), result[2], result[0])
+            if candidate:
+                result[2]['_tail_candidate'] = candidate
         if ('arrival' in net.temporal and
                 result[0]['grade'] in ('UNCERTAIN','CRITICAL_PERFECT')):
             block = _batch(chips)[None]
@@ -1279,6 +1334,36 @@ def _read_tails(j, batch, net, mr, spans, fps):
         original = next(x for x in batch if x['i'] == i)
         _store(j, original, stamps, result)
 
+
+
+def read_selected_tails(job, selected, net, mr, fps):
+    """Re-read just the unresolved ribbons on a synchronized second view."""
+    from timeline_frames import Sampler
+    # Derive separation from the complete chart, *before* filtering to blanks.
+    spans = neighbors(job['rows'])
+    groups = []
+    for row in job['rows']:
+        if row['i'] not in selected:
+            continue
+        if not groups or row['q']-groups[-1][-1]['q']>2.5:
+            groups.append([])
+        groups[-1].append(row)
+    stats = job['sampling']
+    stats.update(tails_only=True, windows=len(groups), frames=0, bezel=bool(groups))
+    start, end = job['window']
+    for rows in groups:
+        window = (max(start, rows[0]['q']-.70), min(end, rows[-1]['q']+1.))
+        part = dict(job, rows=rows, window=window, sampling={})
+        with Sampler(part, mr) as reader:
+            for row in rows:
+                if mr.stopped(job):
+                    raise InterruptedError('NS_TASK_STOPPED')
+                reader.prune(row['q'])
+                _read_tails(part, [row], net, reader, spans, fps)
+        _apply_arrival(part, spans, fps)
+        _apply_tail_checks(part)
+        stats['bezel'] &= bool(part['sampling'].get('bezel'))
+        stats['frames'] += part['sampling'].get('frames',0)
 
 
 def _runs(row, grade):
@@ -1939,6 +2024,7 @@ def analyze(j, net, mr, fps, predict, delayed):
     _apply_arrival(j, spans, fps)
     _apply_branches(j, spans, fps)
     _apply_early(j, spans)
+    _apply_tail_checks(j)
     _apply_bloom(j, spans, fps)
     for row in j['rows']:
         if 'slide' not in row:

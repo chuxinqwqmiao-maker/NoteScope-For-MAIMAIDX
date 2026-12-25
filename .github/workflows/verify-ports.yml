@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04, macos-26, macos-15-intel]
     name: ${{ matrix.os }} / Codex + DSH
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -37,6 +37,18 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             sudo apt-get update -qq
             sudo apt-get install --no-install-recommends -y -qq ffmpeg fonts-noto-cjk libgl1 libglib2.0-0t64
+          elif [ "$RUNNER_ARCH" = X64 ]; then
+            mkdir -p "$RUNNER_TEMP/fftools"
+            curl --fail --silent --show-error --location --max-time 150 --retry 2 --proto "=https" -o "$RUNNER_TEMP/ffmpeg.zip" https://evermeet.cx/ffmpeg/ffmpeg-9.1.zip
+            echo "9962f7b3c01af9ac89673c91df9ef998343a280ac0857c295e2d2a301820598a  $RUNNER_TEMP/ffmpeg.zip" | shasum -a 256 -c -
+            unzip -p "$RUNNER_TEMP/ffmpeg.zip" ffmpeg > "$RUNNER_TEMP/fftools/ffmpeg"
+            chmod 755 "$RUNNER_TEMP/fftools/ffmpeg"
+            curl --fail --silent --show-error --location --max-time 150 --retry 2 --proto "=https" -o "$RUNNER_TEMP/ffprobe.zip" https://evermeet.cx/ffmpeg/ffprobe-9.1.zip
+            echo "fe81b028c213d6387a5c6b315692b3ceddcd31eb6dae55bbcae257a862573918  $RUNNER_TEMP/ffprobe.zip" | shasum -a 256 -c -
+            unzip -p "$RUNNER_TEMP/ffprobe.zip" ffprobe > "$RUNNER_TEMP/fftools/ffprobe"
+            chmod 755 "$RUNNER_TEMP/fftools/ffprobe"
+            export PATH="$RUNNER_TEMP/fftools:$PATH"
+            echo "$RUNNER_TEMP/fftools" >> "$GITHUB_PATH"
           else
             command -v ffmpeg >/dev/null || brew install ffmpeg
           fi
@@ -57,6 +69,11 @@ jobs:
           py="$RUNNER_TEMP/preflight/bin/python"
           "$py" -m pip install -q -r ports/requirements.txt
           "$py" -u tests/check_open.py
+      - name: Verify multi-frame star tails on both clients
+        run: |
+          for client in Codex DSH; do
+            "$RUNNER_TEMP/preflight/bin/python" -B -I -X utf8 tests/verify_tail_synthetic.py --client "$client" --models models
+          done
       - name: Run the R6.1 CPU checks on isolated synthetic inputs
         run: '"$RUNNER_TEMP/preflight/bin/python" -B -u supplements/r6.1/test_r61.py'
       - name: Build, unpack and register both plugins in disposable profiles
