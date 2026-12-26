@@ -165,8 +165,8 @@ def main():
                                    cwd=ROOT, env=isolated(home, home/'fixtures'))
             require(code == 0, '发行包验证未通过')
     if not args.models:
-        print('  未指定私有模型，已跳过真实权重。独立测试需另行准备模型。')
-    print('通过。本次不调用宿主 AI、检索网站或衡量识别精度。')
+        print('  未指定模型目录，已跳过权重自检。可加 --models 并指向完整公开包里的 models 目录。')
+    print('自检通过。本次未调用聊天助手或联网查谱，结果不代表手元识别准确率。')
 
 
 if __name__ == '__main__':

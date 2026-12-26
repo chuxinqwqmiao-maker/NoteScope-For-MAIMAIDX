@@ -89,7 +89,7 @@ def main():
         print("查谱模块无法启动，请使用已安装 NoteScope 依赖的 Python 环境，检查 NumPy 与 Pillow。")
         return 2
     quick = "--quick" in sys.argv
-    print("查谱修复预览 · 只读公开曲库、Simai 和可用的 WMC 备用文本，不获取音频。", flush=True)
+    print("联网自检只读取公开曲库、Simai 和可用的 WMC 备用谱面，不获取音频。", flush=True)
     print("先核对 Trrricksters!! DX MASTER。" + ("" if quick else "再检查国服与日服各一张谱，以及临时缓存。"), flush=True)
     start = time.monotonic()
 
