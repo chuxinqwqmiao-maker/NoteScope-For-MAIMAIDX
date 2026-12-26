@@ -17,7 +17,7 @@ NoteScope v1.0.1.4 · Windows 程序更新与多语言曲名卡
 ③ 推荐启用曲名卡组件，尤其是日文曲名
 Windows-Cards 组合包可直接运行 Cards\Enable-Cards.cmd。已有 RapidOCR 可离线启用。缺少 Python 依赖时，只有输入 Y 才会联网安装到当前 Python。请用客户端实际运行的环境，不要混装多个 OpenCV 版本。启用工具只添加读字权重，不替换判定网络。保留原包内 README 便于查看停用方法。
 
-④ 在新对话里确认这次预览已生效
+④ 在新对话里确认已加载 v1.0.1.4
 可以直接复制下一段发给助手，不需要附视频。
 
 请只调用 notescope_info 和不带视频的 notescope_ready。告诉我 version、song_lookup 的 revision、card_reader_revision、card_reader_installed、multilingual_weights、card_reader_timeout_s、binaries.node，以及 model_profile 的 loaded、expected、matches_public 和 r61.state。不要输出文件路径、配置或完整日志。

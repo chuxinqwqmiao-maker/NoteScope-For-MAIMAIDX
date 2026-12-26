@@ -24,4 +24,4 @@
 
 ## 客户端与查谱数据
 
-本版沿用 v1.0.1 的全部公开数值权重。DSHA、Antigravity 和通用 MCP 适配代码及查谱自检工具位于 [app/clients](app/clients/README.md)，采用 [MIT 许可](app/LICENSE)。预览包本身不含权重。模型与训练部分仍遵循原有许可。自动查谱涉及的 SEGA 日本曲目表、落雪曲库、arcade-songs、Simai 谱面及其本地缓存不随发行包提供，详见[第三方声明](app/NOTICE.md)和[隐私说明](app/PRIVACY.md)。
+本版沿用 v1.0.1 的全部公开数值权重。DSHA、Antigravity 和通用 MCP 适配代码及查谱自检工具位于 [app/clients](app/clients/README.md)，采用 [MIT 许可](app/LICENSE)。预览包本身不含权重。模型与训练部分仍遵循原有许可。自动查谱涉及的 SEGA 日本曲目表、落雪曲库、arcade-songs、Simai 和 WMC 谱面及其本地缓存不随发行包提供，详见[第三方声明](app/NOTICE.md)和[隐私说明](app/PRIVACY.md)。
