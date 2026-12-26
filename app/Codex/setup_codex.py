@@ -33,7 +33,9 @@ def verify(expected_python='python'):
     if 'output_dir' not in schemas.get('notescope_practice',{}) or 'text_issue' not in verdict:
         raise ValueError('未加载新版训练采集回执，请核对 Codex 插件版本。')
     chart=next(t['inputSchema'] for t in names['tools'] if t['name']=='notescope_chart')
-    if ('chart' in chart['required'] or not {'chart_type','refresh_chart','replay'}<=chart['properties'].keys()
+    if ('chart' in chart['required'] or not {'chart_type','refresh_chart','replay','identify'}<=chart['properties'].keys()
+            or 'title' not in chart['properties']['replay'].get('enum',[])
+            or not (Path(folder)/'song_match.py').is_file()
             or not (Path(folder)/'chart_source.py').is_file()):
         raise ValueError('未加载自动查谱、缓存和内嵌图重看功能，请检查插件实际加载目录。')
     if 'checkpoint' not in schemas.get('notescope_reconcile',{}) or any(

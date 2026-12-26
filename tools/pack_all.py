@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Build the nine v1.0.1.3 assets and SHA256SUMS.txt from an audited source checkout."""
+"""Build v1.0.1.4 archives and SHA256SUMS.txt. Optional OCR inputs stay separate."""
 
 import argparse
 from hashlib import sha256
@@ -18,7 +18,7 @@ from app.clients import build as clients
 from tools.dual_check import build_check as dual_check
 import manage_models
 
-MODEL_DIR = "NoteScope-v1.0.1.3-Models-R6.1"
+MODEL_DIR = "NoteScope-v1.0.1.4-Models-R6.1"
 
 
 def model_zip(dest):
@@ -50,7 +50,57 @@ def model_zip(dest):
             pack_open.check(archive.read(MODEL_DIR + "/" + name) == blob, "Model bytes differ")
 
 
-def build(output):
+def card_packages(stage, sources):
+    """Build only from verified upstream OCR files and the current program archives."""
+    version = "NoteScope-v1.0.1.4"
+    cards = ROOT / "app/clients/cards"
+    addon = stage / (version + "-Cards.zip")
+    sp.run(
+        [sys.executable, "-B", "-X", "utf8", str(cards / "build_cards.py"),
+         str(sources.resolve(strict=True)), str(addon)],
+        check=True,
+    )
+    payload = {}
+    for archive, prefix in (
+        (stage / (version + "-Windows.zip"), ""),
+        (stage / (version + "-Codex-Chart-Check.zip"), "Chart-Check/"),
+        (addon, ""),
+    ):
+        with ZipFile(archive) as src:
+            for info in src.infolist():
+                key = prefix + info.filename
+                pack_open.check(
+                    not ({"", ".", ".."} & set(key.split("/")))
+                    and "\\" not in key and ":" not in key and key not in payload
+                    and (info.external_attr >> 16) & 0o170000 in (0, 0o100000),
+                    "Unsafe or duplicate file in " + archive.name,
+                )
+                payload[key] = src.read(info)
+    pack_open.check(
+        {version + "/Codex/Install.cmd", version + "/DSH/Install-DSH.cmd",
+         "Chart-Check/Check-Codex.cmd", "Cards/Enable-Cards.cmd"} <= payload.keys()
+        and not {"START-HERE.txt", "SHA256SUMS.txt"}.intersection(payload),
+        "Unexpected Windows bundle layout",
+    )
+    intro = (cards / "START-HERE.txt").read_text("utf-8-sig")
+    payload["START-HERE.txt"] = intro.replace("\n", "\r\n").encode("utf-8-sig")
+    payload["SHA256SUMS.txt"] = "".join(
+        sha256(blob).hexdigest() + "  " + key + "\n" for key, blob in sorted(payload.items())
+    ).encode("utf8")
+    combo = stage / (version + "-Windows-Cards.zip")
+    with ZipFile(combo, "x") as dst:
+        for key, blob in sorted(payload.items()):
+            item = ZipInfo(combo.stem + "/" + key, date_time=(2026, 12, 26, 0, 0, 0))
+            item.create_system = 3
+            item.external_attr = 0o100644 << 16
+            dst.writestr(item, blob, compress_type=ZIP_DEFLATED, compresslevel=6)
+    with ZipFile(combo) as dst:
+        pack_open.check(len(dst.namelist()) == len(payload), "Incomplete Windows bundle")
+        for key, blob in payload.items():
+            pack_open.check(dst.read(combo.stem + "/" + key) == blob, "Bundle bytes differ")
+
+
+def build(output, cards_from=None):
     output = output.absolute()
     pack_open.check(
         not output.exists() and output.resolve() == output, "Choose a new directory"
@@ -74,7 +124,7 @@ def build(output):
             ],
             check=True,
         )
-        name = "NoteScope-v1.0.1.3-Windows.zip"
+        name = "NoteScope-v1.0.1.4-Windows.zip"
         shutil.copyfile(root / "app" / name, stage / name)
         pack_open.write(root / "windows")
         shutil.copyfile(root / "windows" / pack_open.NAME, stage / pack_open.NAME)
@@ -87,8 +137,10 @@ def build(output):
             pack_open.check(not (stage / name).exists(), "Duplicate adapter")
             shutil.copyfile(adapters / name, stage / name)
         dual_check.build(stage)
+        if cards_from is not None:
+            card_packages(stage, cards_from)
         names = sorted(stage.iterdir())
-        pack_open.check(len(names) == 9, "Missing assets")
+        pack_open.check(len(names) == (11 if cards_from is not None else 9), "Missing assets")
         text = "".join(sha256(p.read_bytes()).hexdigest() + "  " + p.name + "\n" for p in names)
         (stage / "SHA256SUMS.txt").write_text(text, encoding="ascii", newline="\n")
         pack_open.check(not output.exists(), "Destination already exists")
@@ -99,4 +151,7 @@ def build(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    build(parser.parse_args().output)
+    parser.add_argument("--cards-from", type=Path,
+                        help="build both OCR add-ons from a verified Cards directory")
+    args = parser.parse_args()
+    build(args.output, args.cards_from)

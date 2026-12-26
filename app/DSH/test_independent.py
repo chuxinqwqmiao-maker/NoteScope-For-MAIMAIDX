@@ -1,6 +1,7 @@
 """Offline test-path checks. No recordings, external services or trained weights required."""
 from pathlib import Path
 from unittest.mock import patch
+from importlib.util import find_spec
 import os,json,shutil,tempfile,unittest,uuid
 import numpy as np
 from PIL import Image
@@ -181,6 +182,62 @@ class Preparation(unittest.TestCase):
             blocked('chart',**self.opts,test_id=expired,offset=1.)
             blocked('chart',video=str(self.file),test_id=expired,replay='overview')
 
+    def test_portrait_opening_and_extra_gallery(self):
+        with (patch.object(neural,'ready',return_value={'ready':True}),
+              patch.object(server,'sheet',return_value=Image.new('RGB',(96,96))) as sheet):
+            for cy,duration in ((452,136.35),(458,186.55)):
+                meta=dict(self.meta,width=576,height=1280,duration=duration)
+                info=dict(code='OK',layout='handcam',hand_ring=[.09,(cy-209)/1280,.82,418/1280])
+                with (patch.object(core,'probe',return_value=meta),patch.object(server,'probe',return_value=meta),
+                      patch.object(sight,'describe',return_value=info)):
+                    sheet.reset_mock()
+                    ready,_=call('ready',video=str(self.file))
+                    top,full=sheet.call_args_list
+                    self.assertEqual(top.args[1],[5.5,8,11.5])
+                    rect=top.args[2]
+                    self.assertEqual(rect,ready['song_preview']['region'])
+                    self.assertEqual(rect[:3],[0,0,1])
+                    self.assertGreater(rect[-1]*1280,cy+209+40)
+                    self.assertEqual(full.args[1],[duration*t for t in (.22,.66,.94)])
+                    self.assertIsNone(full.args[2])
+                    args=dict(video=str(self.file),test_id=ready['test_id'],replay='title')
+                    for bad in [dict(identify=True),dict(times=[1]),dict(region=rect),dict(offset=1),
+                                dict(chart_id=11234),dict(chart_region='jp')]:
+                        blocked('chart',**args,**bad)
+                    self.assertEqual(sheet.call_count,2)
+                    more,img=call('chart',**args)
+                    self.assertEqual(more['test_id'],args['test_id'])
+                    self.assertEqual(more['sample_s'],[.8,3,6.75,9.6,13.5,duration-2])
+                    self.assertTrue(more['full_frame'])
+                    self.assertIsNone(sheet.call_args.args[2])
+                    self.assertGreaterEqual(sheet.call_args.args[3],420)
+                    self.assertEqual(call('chart',**args)[1],img)
+                    self.assertEqual(sheet.call_count,3)
+                    prep.tickets[args['test_id']]['at']-=prep.TTL
+                    blocked('chart',**args)
+            for bad in [None,{},dict(hand_ring=[0,0,0,0]),dict(hand_ring=[0,0,.02,.04]),
+                        dict(hand_ring=[0,.3,.9,.7]),dict(hand_ring=[0,-.2,.9,.6])]:
+                self.assertIsNone(prep.title_region(meta,bad))
+            self.assertIsNone(prep.title_region(dict(meta,width=1600),info))
+            self.assertGreater(prep.title_region(meta,dict(info,capture=[.02,.5,.95,.28]))[-1],.78)
+            for extra in (False,True):
+                points=prep.title_times(dict(meta,duration=1.),extra)
+                self.assertTrue(0<min(points)<max(points)<1)
+                self.assertEqual(points,sorted(set(points)))
+
+    def test_public_model_profile_is_not_a_filename_check(self):
+        from types import SimpleNamespace
+        import sequence_review
+        net=SimpleNamespace(model_id='a'*64)
+        one=neural.model_profile(net)
+        self.assertEqual((one['loaded'],one['expected'],len(one['missing'])),(1,14,13))
+        self.assertFalse(one['matches_public'])
+        net.temporal_info={k:{'sha256':'b'*64} for k in sequence_review.SHAPES}
+        full=neural.model_profile(net)
+        self.assertEqual((full['loaded'],full['missing']),(14,[]))
+        self.assertFalse(full['matches_public'])
+        self.assertNotIn(str(self.root),str(full))
+
     def public_chart(self):
         import chart_source as charts
         self.lookup=dict(video=str(self.file),title='Demo!',chart_type='dx',difficulty='MASTER')
@@ -199,6 +256,8 @@ class Preparation(unittest.TestCase):
         def fetch(url,limit):
             if url==charts.music.CAT:
                 return json.dumps({'songs':self.cn}).encode()
+            if url in (charts.WMC.format(11234),charts.WMC.format(1234)):
+                raise OSError('backup unavailable')
             if url==charts.JP_SONGS:
                 return json.dumps(self.sega).encode()
             if url==charts.JP_CHARTS:
@@ -218,6 +277,434 @@ class Preparation(unittest.TestCase):
         get=patch.object(charts.music,'get',side_effect=fetch)
         self.addCleanup(get.stop)
         return charts,get.start()
+
+    def test_short_titles_and_numeric_titles_need_evidence(self):
+        import song_match
+        charts,get=self.public_chart()
+        with patch.object(song_match,'_read_cards') as read:
+            read.return_value=['DX','TRACK 2','39','竹','ロキ','怒槌','EXPERT']
+            names,status,hints=song_match._queries({},lambda s:None)
+            self.assertEqual((set(names),status,hints),({'ロキ','怒槌'},'read',{'difficulty':'EXPERT'}))
+            read.return_value+=['39','竹','DX EXPERT']
+            names,status,hints=song_match._queries({},lambda s:None)
+            self.assertEqual(set(names),{'ロキ','怒槌','39','竹'})
+            self.assertEqual(hints,{'difficulty':'EXPERT','chart_type':'dx'})
+            self.assertEqual(song_match._rank(('39','39'),'39'),4)
+            self.assertEqual(song_match._rank(('39','39'),'39!'),0)
+            self.assertEqual(song_match._rank(('x','x'),'[X]'),0)
+            read.return_value=['ST MASTER','DX','ロキ']
+            self.assertEqual(song_match._queries({},lambda s:None)[2],
+                             {'chart_type':'standard','difficulty':'MASTER'})
+        get.assert_not_called()
+
+    def test_short_score_fix_is_scoped_to_legacy_decoder_only(self):
+        import song_match
+        from types import SimpleNamespace
+        class Decoder:
+            def __init__(self, extra):self.extra=extra
+            def decode(self,*args,**kwargs):return [('a',1/(1+self.extra))]
+            def __call__(self,preds):
+                return [('竹',.96/(1+self.extra)),('45',1.64/(2+self.extra)),('',0)]
+        rec=SimpleNamespace(postprocess_op=Decoder(1))
+        reader=SimpleNamespace(text_recognizer=rec)
+        song_match._fix_short_scores(reader)
+        preds=np.eye(3)[[[0,1,1,0],[2,0,2,0],[0,0,0,0]]]
+        unpack=rec.postprocess_op
+        scores=[r[1] for r in unpack(preds)]
+        np.testing.assert_allclose(scores,[.96,.82,0.])
+        song_match._fix_short_scores(reader)
+        self.assertIs(rec.postprocess_op,unpack)
+        rec.postprocess_op=current=Decoder(0)
+        song_match._fix_short_scores(reader)
+        self.assertIs(rec.postprocess_op,current)
+        song_match._fix_short_scores(object())
+
+    def test_multilingual_card_weights_are_local_and_verified(self):
+        import song_match,hashlib
+        dest=self.root/'tasks'/'card-reader'/song_match.CARD_FILE
+        self.assertEqual(song_match._card_model(),(None,'absent'))
+        dest.parent.mkdir(exist_ok=True,parents=True)
+        dest.write_bytes(b'broken')
+        self.assertEqual(song_match._card_model(),(None,'invalid'))
+        h=hashlib.sha256(b'public').hexdigest()
+        with patch.object(song_match,'CARD_BYTES',6),patch.object(song_match,'CARD_HASH',h):
+            self.assertEqual(song_match._card_model(),(None,'invalid'))
+            dest.write_bytes(b'public')
+            self.assertEqual(song_match._card_model(),(str(dest),'verified'))
+            status=call('info')[0]['song_lookup']
+            self.assertEqual((status['multilingual_weights'],status['card_reader_revision']),('verified',2))
+            self.assertNotIn(dest.name,str(status))
+
+    @unittest.skipUnless(find_spec('cv2'),'optional OpenCV')
+    def test_small_card_retries_are_bounded_and_never_cross_frames(self):
+        from unittest.mock import Mock
+        import song_match
+        reader=Mock()
+        f=np.zeros((180,900,3),np.uint8)
+        reader.get_crop_img_list.return_value=[f[18:34,22:230]]
+        reader.text_recognizer.return_value=([('文字認識試験用',.94)],0.)
+        def line(x,title='文字認',conf=.83):
+            return [[[x,20],[x+185,20],[x+185,36],[x,36]],title,conf]
+        data=[line(150),line(0,'Latent'),line(20,conf=.995)]
+        self.assertEqual(list(song_match._reread_small(reader,f,data)),[])
+        reader.text_recognizer.assert_not_called()
+        data=[line(22)]*8
+        self.assertEqual(len(list(song_match._reread_small(reader,f,data))),3)
+        self.assertEqual(reader.text_recognizer.call_count,3)
+        reader.text_recognizer.return_value=([('別曲名候補',.99)],0.)
+        self.assertFalse(list(song_match._reread_small(reader,f,[line(22)])))
+        reader.text_recognizer.return_value=([('文字認識試験用',.8)],0.)
+        self.assertFalse(list(song_match._reread_small(reader,f,[line(22)])))
+
+    def test_kana_and_long_omissions_only_suggest_candidates(self):
+        import song_match
+        cn=[dict(title='へべれけジャンキー',id=4321,difficulties={'dx':[dict(difficulty=3)]})]
+        heard='ヘベれけジャンキー'
+        hits=list(song_match._matches(cn,[(heard,heard)],'dx','MASTER','cn',None))
+        self.assertEqual(hits[0][1]['match'],'similar')
+        self.assertNotEqual(song_match.charts.normalized(heard),
+                            song_match.charts.normalized(cn[0]['title']))
+        long='恋の氷結おてんば湯けむりチルノ温泉'
+        heard='恋の結てば湯けむル温泉'
+        self.assertTrue(0 < song_match._rank((heard,heard),long) < .82)
+        for miss in ('恋の結てば湯けむル温風','恋の結湯ばてけむル温泉','恋の湯泉'):
+            self.assertEqual(song_match._rank((miss,miss),long),0)
+        self.assertEqual(song_match._rank(('abcdefghi','abcdefghi'),'abCDGReFGklhi'),0)
+
+    def test_player_short_cjk_fragment_does_not_enable_short_ocr_matches(self):
+        import song_match
+        self.assertEqual(song_match._rank(('六兆','六兆'),'六兆年と一夜物語'),0)
+        self.assertEqual(song_match._rank(('六兆','六兆'),'六兆年と一夜物語',from_player=True),2)
+        self.assertEqual(song_match._rank(('ヤミナ','ヤミナ'),'ヤミナベ!!!!',from_player=True),2)
+        self.assertEqual(song_match._rank(('夜','夜'),'夜に駆ける',from_player=True),0)
+        self.assertEqual(song_match._rank(('ap','ap'),'Apollo',from_player=True),0)
+        charts,get=self.public_chart()
+        self.song['title']='六兆年と一夜物語'
+        choices=call('chart',video=str(self.file),title='六兆',identify=True,chart_type='dx')[0]
+        self.assertTrue(choices['needs_confirmation'])
+        self.assertEqual(choices['song_candidates'][0]['title'],self.song['title'])
+        self.assertEqual(choices['song_candidates'][0]['match'],'partial')
+        self.assertFalse(charts.shelf().exists())
+
+    def test_inexact_song_candidates_do_not_select_wrong_family_or_send_text(self):
+        import song_match
+        charts,get=self.public_chart()
+        self.song['title']='Latent Kingdom'
+        self.cn.append(dict(self.song,title='Last Kingdom',id=1235))
+        args=dict(video=str(self.file),identify=True)
+        for invalid in (dict(title=' \nDemo!'),dict(title=self.file.as_posix()),dict(title='https://invalid/'),
+                        dict(title='Demo!',difficulty='unknown'),dict(title='Demo!',note_total=True),
+                        dict(title='Demo!',chart_type='unknown'),dict(title='Demo!',offset=0),{}):
+            blocked('chart',**args,**invalid)
+        get.assert_not_called()
+        with patch.object(charts.shutil,'which',return_value=None),patch.object(song_match,'_read_cards') as read:
+            listed,pic=call('chart',**args,title='ＬＡＴＥＮＴ Kingdom',difficulty='紫谱')
+            self.assertIsNone(pic)
+            self.assertTrue(listed['needs_confirmation'])
+            self.assertEqual([r['chart_id'] for r in listed['song_candidates']],[11234,1234])
+            self.assertEqual(listed['song_candidates'][0]['levels'][0]['difficulty'],'MASTER')
+            self.assertEqual(call('chart',**args,title='Latent Kingdorn',chart_type='dx')[0]['song_candidates'][0]['match'],'similar')
+            self.assertEqual(call('chart',**args,title='Latent',chart_type='standard')[0]['song_candidates'][0]['chart_id'],1234)
+            self.assertEqual(call('chart',**args,title='Latent Kingdom',note_total=2)[0]['song_candidates'],[])
+            read.assert_not_called()
+        self.assertTrue({c.args[0] for c in get.call_args_list}<={charts.music.CAT,charts.JP_SONGS})
+        self.assertFalse(charts.shelf().exists())
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_complete_but_misread_title_offers_cached_corrections(self):
+        charts,get=self.public_chart()
+        self.song['title']='Latent Kingdom'
+        self.song['difficulties'].pop('standard')
+        self.sega[0]['title']='Other'
+        with (patch.object(neural,'ready',return_value={'ready':True}),
+              patch.object(core,'probe',return_value=self.meta),
+              patch.object(sight,'describe',return_value={'code':'OK','layout':'handcam'}),
+              patch.object(server,'sheet',return_value=Image.new('RGB',(90,90))),
+              patch.object(prep,'timing') as timing,patch.object(neural,'run') as run):
+            key=call('ready',video=str(self.file))[0]['test_id']
+            opts=dict(self.lookup,title='Latent Kingdorn',test_id=key,scene='handcam')
+            hints=call('chart',**opts)[0]
+            self.assertEqual((hints['test_id'],hints['needs_confirmation'],hints['reason']),
+                             (key,True,'NS_CHART_NOT_FOUND'))
+            self.assertNotIn('test_args',hints)
+            self.assertEqual(hints['song_candidates'][0]['title'],'Latent Kingdom')
+            self.assertEqual(hints['song_candidates'][0]['match'],'similar')
+            wrong=call('chart',**dict(opts,title='Latent Kingdom',chart_type='standard'))[0]
+            self.assertEqual(wrong['song_candidates'][0]['chart_type'],'dx')
+            self.assertEqual([r.args[0] for r in get.call_args_list],[charts.music.CAT,charts.JP_SONGS])
+            self.assertFalse(charts.shelf().exists())
+            timing.assert_not_called()
+            run.assert_not_called()
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_title_suggestions_same_ticket_and_stale_sync(self):
+        import song_match
+        charts,get=self.public_chart()
+        layout=dict(scene='handcam',ring=[.1,.2,.8,.4],capture=None)
+        with (patch.object(neural,'ready',return_value={'ready':True}),
+              patch.object(core,'probe',return_value=self.meta),
+              patch.object(sight,'describe',return_value={'code':'OK','layout':'handcam'}),
+              patch.object(sight,'layout',return_value=layout),
+              patch.object(server,'sheet',return_value=Image.new('RGB',(90,90))),
+              patch.object(neural,'run') as run,patch.object(song_match,'_read_cards') as read):
+            key=call('ready',video=str(self.file))[0]['test_id']
+            args=dict(video=str(self.file),test_id=key)
+            blocked('chart',video=str(self.file),test_id='bad',identify=True)
+            get.assert_not_called()
+            read.assert_not_called()
+            read.side_effect=ImportError
+            absent=call('chart',**args,identify=True)[0]
+            self.assertEqual((absent['test_id'],absent['card_reader']),(key,'unavailable'))
+            get.assert_not_called()
+            import subprocess
+            read.side_effect=subprocess.TimeoutExpired('card-reader',30,output=b'private-raw-text')
+            slow=call('chart',**args,identify=True)[0]
+            self.assertEqual((slow['test_id'],slow['card_reader'],slow['song_candidates']),(key,'timeout',[]))
+            self.assertNotIn('private-raw-text',str(slow))
+            self.assertIn('部分',slow['message'])
+            self.assertEqual(call('info')[0]['song_lookup']['card_reader_timeout_s'],30)
+            get.assert_not_called()
+            read.side_effect=None
+            read.return_value=['TRACK 02','private-username','Demo!','MASTER','DX MASTER']
+            opts=call('chart',**args,identify=True)[0]
+            self.assertTrue(opts['needs_confirmation'])
+            self.assertEqual(opts['card_hints'],dict(chart_type='dx',difficulty='MASTER'))
+            read.return_value=['Demo!','DX','EXPERT','MASTER']
+            self.assertNotIn('card_hints',call('chart',**args,identify=True)[0])
+            self.assertNotIn('private-username',str(opts))
+            self.assertNotIn(str(self.root),str(opts))
+            self.assertEqual(opts['test_id'],key)
+            self.assertEqual([s['title'] for s in opts['song_candidates']],['Demo!','Demo!'])
+            manual=call('chart',**args,title='Demo!',difficulty='Master')[0]
+            self.assertTrue(manual['needs_confirmation'])
+            self.assertEqual(manual['test_id'],key)
+            self.assertFalse(charts.shelf().exists())
+            confirmed=call('chart',**args,title='demo!',difficulty='master',chart_type='dx',scene='handcam',offset=1)[0]
+            sync=confirmed['test_args']
+            self.assertEqual(prep.bind_sync(sync)['title'],'Demo!')
+            call('chart',**args,replay='title')
+            self.assertEqual(call('chart',**args,replay='sync')[0]['test_args'],sync)
+            blocked('chart',**args,title='Other',difficulty='Master',chart_type='dx',scene='handcam',offset=1)
+            with self.assertRaisesRegex(ValueError,'NS_TEST_EXPIRED'):prep.bind_sync(sync)
+            blocked('chart',**args,replay='sync')
+            self.assertEqual(call('chart',**args,title='Demo!')[0]['test_id'],key)
+            run.assert_not_called()
+
+    def second_source(self):
+        charts,get=self.public_chart()
+        original=get.side_effect
+        self.document=self.document.replace('1,2,3','1,2')
+        self.row['level_value']=14.8
+        self.backup=('&title=[DX] Demo!\n&artist=Test\n&wholebpm=180\n&shortid=11234\n'
+                     '&lv_5=14.8\n&inote_5=(180){4}1,2,3,E\n')
+        def fetch(url,limit):
+            if url in (charts.WMC.format(11234),charts.WMC.format(1234)):
+                self.assertEqual(limit,1_000_000)
+                return self.backup.encode()
+            return original(url,limit)
+        get.side_effect=fetch
+        return charts,get
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_verified_secondary_source_reuses_only_bound_cache(self):
+        charts,get=self.second_source()
+        found=call('chart',**self.lookup)[0]
+        self.assertEqual((found['chart_id'],found['provider'],found['fallback_reason']),(11234,'wmc','verification'))
+        self.assertNotIn('page',found)
+        self.assertEqual(found['source'],charts.WMC.format(11234))
+        self.assertEqual(found['total'],3)
+        self.assertEqual(get.call_args.args[0],found['source'])
+        path=Path(found['chart'])
+        original=path.read_bytes()
+        self.assertNotIn(b'&artist=',original)
+        with patch.object(charts.music,'get',side_effect=OSError) as fail:
+            self.assertEqual(call('chart',**self.lookup)[0]['cache'],'hit')
+            fail.assert_not_called()
+            self.assertEqual(call('chart',**self.lookup,refresh_chart=True)[0]['cache'],'offline')
+        local=dict(self.opts,chart=str(path),offset=0,level=5)
+        for other in (dict(title='Different'),dict(difficulty='expert'),dict(chart_type='standard'),dict(note_total=2)):
+            with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):call('chart',**local,**other)
+        self.backup=self.backup.replace('1,2,3','1,2,3b')
+        with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):call('chart',**self.lookup,refresh_chart=True)
+        self.assertEqual(path.read_bytes(),original)
+        self.assertEqual(list(path.parent.iterdir()),[path])
+        path.write_bytes(original.replace(b'1,2,3',b'1,2,4'))
+        self.assertIsNone(charts.read_cache(self.meta,path))
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_secondary_rejects_conflicts_and_wrong_blocks(self):
+        charts,get=self.second_source()
+        expected=charts.catalog_row(self.cn,charts.identity(self.lookup))
+        numeric=charts.chart_row(charts.identity(self.lookup),'Demo!',1234,'14',180,self.row['notes'],14)
+        self.assertEqual(numeric['level_value'],14.0)
+        whole=self.backup.replace('14.8','14.0').encode()
+        self.assertTrue(charts._wmc_body(whole,numeric,'Test'))
+        del numeric['level_value']
+        with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):charts._wmc_body(whole,numeric,'Test')
+        for field,wrong in [('Demo!','Demo'),('[DX]','[ST]'),('Test','Someone else'),('11234','1234'),
+                            ('180','190'),('14.8','14.5'),('lv_5','lv_4'),('inote_5','inote_6'),
+                            (',E',',E,2,E'),(',E',''),('1,2','1&title=X,2'),('3,E','3,E\n&lv_5=14.8')]:
+            with self.subTest(field=field,wrong=wrong),self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):
+                charts._wmc_body(self.backup.replace(field,wrong).encode(),expected,'Test')
+        blocked('chart',**self.lookup,note_total=2)
+        self.assertNotIn(charts.WMC.format(11234),[a.args[0] for a in get.call_args_list])
+        self.backup=self.backup.replace('[DX]','[ST]').replace('11234','1234')
+        blocked('chart',**self.lookup)
+        self.assertFalse(list(charts.shelf().rglob('*.txt')))
+        found=call('chart',**dict(self.lookup,chart_type='standard'))[0]
+        self.assertEqual((found['chart_id'],found['source']),(1234,charts.WMC.format(1234)))
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_id_selection_only_after_confirming_the_song(self):
+        charts,get=self.second_source()
+        self.cn.append(dict(self.song,id=1235,bpm=202,artist='Other'))
+        with (patch.object(neural,'ready',return_value={'ready':True}),
+              patch.object(core,'probe',return_value=self.meta),
+              patch.object(sight,'layout',return_value=dict(scene='handcam',ring=[.1,.2,.8,.4],capture=None)),
+              patch.object(sight,'describe',return_value={'code':'OK','layout':'handcam'}),
+              patch.object(server,'sheet',return_value=Image.new('RGB',(96,96)))):
+            key=call('ready',video=str(self.file))[0]['test_id']
+            opts=dict(self.lookup,test_id=key,scene='handcam')
+            hints=call('chart',**opts)[0]
+            self.assertEqual([(r['chart_id'],r['artist'],r['bpm']) for r in hints['song_candidates']],
+                             [(11234,'Test',180),(11235,'Other',202)])
+            self.assertEqual(hints['test_id'],key)
+            self.assertEqual([o.args[0] for o in get.call_args_list],[charts.music.CAT])
+            self.assertNotIn('test_args',hints)
+            self.assertFalse(charts.shelf().exists())
+            a=call('chart',**opts,chart_id=11234,offset=0)[0]
+            self.assertIn('test_args',a)
+            self.assertEqual(a['chart_source']['chart_id'],11234)
+            self.assertEqual(a['chart_source']['provider'],'wmc')
+            self.assertTrue(a['chart_source']['require_number'])
+            self.assertFalse(any('atwiki' in o.args[0] for o in get.call_args_list))
+            with patch.dict(prep.tickets[key],started=True):
+                with self.assertRaisesRegex(ValueError,'NS_TEST_EXPIRED'):prep.bind_sync(a['test_args'])
+            blocked('chart',**opts,chart_id=11235,bpm=180,offset=0)
+            with self.assertRaisesRegex(ValueError,'NS_TEST_EXPIRED'):prep.bind_sync(a['test_args'])
+        for val in (True,1234,10000,0,11234.0,'11234',11236,20000,None):
+            blocked('chart',**self.lookup,chart_id=val)
+        blocked('chart',**dict(self.lookup,title='Other'),chart_id=11234)
+        blocked('chart',**self.lookup,identify=True,chart_id=11234)
+        self.assertEqual(call('chart',**self.lookup,chart_id=11234)[0]['cache'],'hit')
+        blocked('chart',**self.lookup)
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_distinct_spelling_and_nameless_selection(self):
+        charts,get=self.second_source()
+        self.cn.append(dict(self.song,title='De mo!',id=1235,artist='Two'))
+        blocked('chart',**self.lookup)
+        correct=call('chart',**self.lookup,chart_id=11234)[0]
+        self.assertEqual(correct['title'],'Demo!')
+        blocked('chart',**dict(self.lookup,title='De mo!'),chart_id=11234)
+        self.song['title']='　'
+        self.backup=self.backup.replace('[DX] Demo!', '[DX] ')
+        x=dict(self.lookup,chart_id=11234)
+        del x['title']
+        row=call('chart',**x,refresh_chart=True)[0]
+        self.assertEqual((row['provider'],row['chart_id'],row['untitled']),('wmc',11234,True))
+        self.assertNotEqual(row['chart'],correct['chart'])
+        self.assertEqual(call('chart',**x)[0]['cache'],'hit')
+        self.assertEqual(call('chart',**x,title=row['title'])[0]['chart_id'],11234)
+        self.backup=self.backup.replace('[DX] ', '[DX] Another')
+        blocked('chart',**x,refresh_chart=True)
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_explicit_region_and_archive_filters(self):
+        charts,get=self.second_source()
+        self.backup=self.backup.replace('[DX]','[OC]')
+        row=call('chart',**self.lookup)[0]
+        self.assertTrue(row['archived'])
+        self.assertEqual(row['region'],'cn')
+        for v in ('any',False,None):blocked('chart',**self.lookup,chart_region=v)
+        self.sheet['internalLevel']='14.8'
+        blocked('chart',**self.lookup,chart_region='jp')
+        self.document=self.document.replace('1,2,E','1,2,3,E')
+        jp=call('chart',**self.lookup,chart_region='jp',chart_id=11234)[0]
+        self.assertEqual((jp['region'],jp['chart_id'],jp['provider']),('jp',11234,'simai'))
+        self.assertNotEqual(row['chart'],jp['chart'])
+        self.assertEqual(call('chart',**self.lookup)[0]['chart'],row['chart'])
+        for data,path in [(dict(chart_id=11235),row),(dict(chart_region='cn'),jp)]:
+            blocked('chart',video=str(self.file),chart=path['chart'],level=5,offset=0,**data)
+        self.document=self.document.replace('1,2,3,E','1,2,E')
+        self.backup=self.backup.replace('14.8','14+')
+        blocked('chart',**self.lookup,refresh_chart=True)
+        self.song['title']='Different'
+        get.reset_mock()
+        blocked('chart',**self.lookup,refresh_chart=True,chart_region='cn')
+        self.assertEqual({o.args[0] for o in get.call_args_list},{charts.music.CAT})
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_explicit_jp_has_independent_evidence_when_cn_offline(self):
+        charts,get=self.public_chart()
+        fetch=get.side_effect
+        def offline(url,limit):
+            if url==charts.music.CAT:raise OSError('no CN connection')
+            return fetch(url,limit)
+        get.side_effect=offline
+        blocked('chart',**self.lookup)
+        blocked('chart',**self.lookup,chart_region='cn')
+        blocked('chart',**self.lookup,chart_region='jp',chart_id=11234)
+        self.assertEqual({v.args[0]for v in get.call_args_list},{charts.music.CAT})
+        jp=call('chart',**self.lookup,chart_region='jp')[0]
+        self.assertEqual((jp['region'],jp['total'],jp['chart_id']),('jp',3,None))
+        self.assertEqual([s.args[0] for s in get.call_args_list][-4:],
+                         [charts.JP_SONGS,charts.JP_CHARTS,charts.PAGE.format(808),charts.PAGE.format(41)])
+        self.sheet['noteCounts']['tap']=1
+        blocked('chart',**self.lookup,chart_region='jp',refresh_chart=True)
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_version_index_for_missing_jp_text(self):
+        charts,get=self.second_source()
+        self.song.update(title='Other',id=9000)
+        self.jp[0]['version']='CiRCLE PLUS'
+        self.sheet['internalLevel']='14.8'
+        self.backup+='&version=CiRCLE PLUS\n'
+        index=charts.WMC_INDEX.format('CiRCLE%20PLUS')
+        row=dict(type='DX',artist='Test',title='Demo!',shortid='011234',isOc=False,
+                 version='CiRCLE PLUS',bpm=180,levels={'5':dict(raw='14.8',num=14.8)})
+        listing=dict(charts=[row],page=1,pages=1,matched=1,count=1,applied={'version':row['version']})
+        fetch=get.side_effect
+        get.side_effect=lambda url,limit: json.dumps(listing).encode() if url==index else fetch(url,limit)
+        args=dict(self.lookup,chart_region='jp')
+        result=call('chart',**args)[0]
+        self.assertEqual((result['region'],result['index_version'],result['chart_id'],result['provider']),
+                         ('jp',row['version'],11234,'wmc'))
+        self.assertEqual([s.args[0] for s in get.call_args_list],
+                         [charts.music.CAT,charts.JP_SONGS,charts.JP_CHARTS,charts.PAGE.format(808),
+                          charts.PAGE.format(41),index,charts.WMC.format(11234)])
+        get.reset_mock()
+        self.assertEqual(call('chart',**args)[0]['cache'],'hit')
+        get.assert_not_called()
+        original=Path(result['chart']).read_bytes()
+        for obj,changes in [(listing,dict(pages=2)),(listing,dict(applied={'version':'Other'})),
+                            (listing,dict(count=2,matched=2,charts=[row,row])),
+                            (row,dict(shortid='000123')),(row,dict(type='ST')),(row,dict(isOc=True)),
+                            (row,dict(bpm=120)),(row,dict(artist='Other')),(row,dict(version='Other')),
+                            (row,dict(levels={'5':dict(raw='14.7',num=14.7)}))]:
+            with self.subTest(changes=changes),patch.dict(obj,changes):
+                get.reset_mock()
+                blocked('chart',**args,refresh_chart=True)
+                self.assertNotIn(charts.WMC.format(11234),[s.args[0] for s in get.call_args_list])
+        self.backup=self.backup.replace('CiRCLE PLUS','Other')
+        blocked('chart',**args,refresh_chart=True)
+        self.assertEqual(original,Path(result['chart']).read_bytes())
+
+    @unittest.skipUnless(shutil.which('node'),'requires Node.js')
+    def test_blank_credit_requires_multi_level_agreement(self):
+        charts,get=self.second_source()
+        self.song['artist']=' '
+        self.backup=self.backup.replace('artist=Test','artist=')+'&lv_2=5.0\n&lv_3=8.5\n'
+        blocked('chart',**self.lookup)
+        self.song['difficulties']['dx'] += [dict(difficulty=0,level_value=5),dict(difficulty=1,level_value=8.5)]
+        found=call('chart',**self.lookup,refresh_chart=True)[0]
+        self.assertEqual((found['chart_id'],found['total'],found['provider']),(11234,3,'wmc'))
+        for k,v in [('lv_2=5.0','lv_2=6.0'),('lv_3=8.5','lv_3=8.0'),('&artist=','&missing='),
+                    ('&artist=','&artist=Someone'),('14.8','14+'),('1,2,3','1,2,3b')]:
+            original=self.backup
+            self.backup=self.backup.replace(k,v)
+            blocked('chart',**self.lookup,refresh_chart=True)
+            self.backup=original
 
     @unittest.skipUnless(shutil.which('node'),'requires Node.js')
     def test_lookup_explains_delays_without_leaking_paths(self):

@@ -157,7 +157,7 @@ export function registerWorkers(ctx,tracker,children,timeout=90000) {
         if(key==='notescope_task'&&!['status','stop','list'].includes(exec.arguments?.action))
           return {kind:'deny',reason:'独立测试不可切换任务或自行恢复。'}
         if(key==='read_image')
-          return {kind:'deny',reason:'样帧和校时图已随结果内嵌。若图未显示，用原 video、test_id 调 notescope_chart，传 replay=overview 或 sync。'}
+          return {kind:'deny',reason:'样帧和校时图已随结果内嵌。若图未显示，用原 video、test_id 调 notescope_chart，传 replay=overview 或 sync。曲名不清时可用 replay=title 补看曲名卡。'}
         if(!allowed.includes(key)&&!(r.preparing&&['web_search','search_web','web_fetch'].includes(key)))
           return {kind:'deny',reason:'请用 notescope_chart 传 video、test_id、scene、title、chart_type、difficulty 自动下载、校验并缓存公开谱面。请勿执行脚本、遍历文件或另行拆图。'}
         if(key==='notescope_test'){

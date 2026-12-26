@@ -1,4 +1,4 @@
-"""Install the NoteScope v1.0.1.3 plugins on macOS or Linux, in the current account.
+"""Install the NoteScope v1.0.1.4 plugins on macOS or Linux, in the current account.
 SPDX-License-Identifier: AGPL-3.0-only
 """
 import argparse
@@ -14,7 +14,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 APP = ROOT / 'app'
-VERSION = '1.0.1.3'
+VERSION = '1.0.1.4'
 USER = Path.home().resolve() / '.notescope'
 PY_ENV = USER / 'runtime' / ('v' + VERSION)
 PYTHON = PY_ENV / 'bin/python'
@@ -154,7 +154,7 @@ def codex_run(action, files, paths):
 
 
 def menu():
-    print('NoteScope v1.0.1.3  |  macOS · Linux\n'
+    print('NoteScope v1.0.1.4  |  macOS · Linux\n'
           '1  安装 Codex     2  安装 DSH Web     3  两端都安装\n'
           '4  安装 DSH 桌面版（已有桌面环境）      0  退出')
     choice = input('请选择数字，直接回车退出  ').strip()

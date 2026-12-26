@@ -1,5 +1,6 @@
 """Local MCP entry. No installers, network listeners or profile discovery."""
 import importlib
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
@@ -31,6 +32,7 @@ def status(client):
     dx = Path(os.environ.get("NOTESCOPE_DX_MODEL") or models / "dx-simple.npz").expanduser()
     facts = dict(platform=client, version=(ROOT / "VERSION").read_text("utf8").strip(),
                  ready=not missing, missing=missing, weights_found=base.is_file(), dx_enabled=dx.is_file())
+    facts["card_reader_installed"] = find_spec("rapidocr_onnxruntime") is not None
     if missing:
         facts.update(code="NS_RUNTIME_MISSING", message="请按 README 安装依赖，重启客户端再检查。")
     return facts

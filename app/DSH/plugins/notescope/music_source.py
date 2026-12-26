@@ -41,7 +41,8 @@ def store_facts(songs):
             fields=('difficulty','level','level_value','notes')
             charts={k:[{key:v[key] for key in fields if key in v} for v in song['difficulties'].get(k,[]) if isinstance(v,dict)]
                     for k in ('dx','standard')}
-            facts.append(dict(id=song.get('id'),title=song.get('title'),difficulties=charts))
+            facts.append(dict(id=song.get('id'),title=song.get('title'),artist=song.get('artist'),
+                              bpm=song.get('bpm'),difficulties=charts))
         if not facts:return
         target.parent.mkdir(exist_ok=True,parents=True)
         tmp=target.with_name('music-facts-'+uuid.uuid4().hex+'.tmp')
