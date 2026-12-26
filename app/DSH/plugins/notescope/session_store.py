@@ -255,7 +255,7 @@ def create(job,host,task_id=None,*,budget=None,invocation=None):
                  run_id=1,video_path=str(Path(job['m']['video']).resolve()))
         if (folder/'task.json').exists():
             doc=document(host,key)
-            fallback=doc['state']=='failed' and not scan and job['mode_name'] in ('analyzeByAI','practice')
+            fallback=doc['state']=='failed' and not scan and job['mode_name'] in ('analyzeByAI','practice','resume')
             if doc['mode']!='scan' or job['mode_name']=='scan' or not fallback and (
                     doc['scan_id']!=scan.get('id') or doc['state']!='ready' or doc['run_id']!=scan.get('task_run_id')):
                 raise ValueError('该任务已存在或扫描尚未就绪，请检查编号或使用 resume。')

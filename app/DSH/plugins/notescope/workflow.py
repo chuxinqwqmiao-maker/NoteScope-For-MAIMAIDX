@@ -4,7 +4,9 @@ import slide_review
 from pathlib import Path
 import core,dx_scan as dx,score_review as audit,focused
 
-GUIDE="""默认只计量，不设 token 上限。仅当用户在本轮指令末尾明确写 budget:N 时，首次 vision 或 ready、扫描、启动或恢复传 token_budget=N，独立测试的 ready 和 test 均传。直接看 ready 和 chart 内嵌图，不调用 read_image。图未显示时用同一 video、test_id 调 notescope_chart 传 replay=overview 或 sync。曲名不清时先沿用 video、test_id 调 notescope_chart 传 replay=title 补看曲名卡和结算。仍不清楚再单独用 identify=true 查曲库，可传部分 title，省略时仅在本机读曲名卡。候选不作定论，必要时请玩家补充。同名时按曲师、BPM、物量确认后传 chart_id。只有确认地区才指定 chart_region=cn 或 jp。确认后去掉 identify 和 replay，沿用原编号查谱，不重开 ready。省略时不传且不沿用旧限额。每轮仅启动一次。保存返回的 task_id，使用 notescope_task 的 list、status、stop、resume 进行本地管理。恢复前重新 vision 自检，保留任务 UUID，按返回的未完成步骤继续。仅在宿主允许独立上下文时用 delegate=true，遇到 work 只传票据，主会话独占提交，失败时 task fallback 仅领当前 judge 图。遇到 paused 或达到用户指定的 token 预算立即停止扩查。只有用户新指令才可用原 UUID 恢复，不得自发续页。默认 /ns 先 vision、inspect 核实片源、手元、谱面难度、片段与达成率百分比区域。notescope_scan 已知百分比区域必传 score_region，后台本机扫描，同时用 notescope_chart 传 video、title、chart_type、difficulty 联网获取并缓存谱面，再用返回的 chart、level 核验许可音源，依次校正圆屏、音源与 Note 时间、chart preedit。合并就绪 scan_id 到 analyze_by_ai 或 practice。带 scan_id 的分析和 practice 优先本地权重。单独 analyzeByAI 不传 scan_id，直接视觉。默认 focused，scope=full 仅指完整游玩。只按 next_action 行动，先 reconcile check 读取始末百分数，再 next 传 actual、score_source、whole_chart，片段另需 baseline。看到 0% 起加时 scan、reconcile 都传 score_mode=accumulate，以 0+ 累计值核对，不能当作减分。圆屏五档可读时用 counter_points，只报可见列。整曲五行完整结算表用 result_table。计数推断只辅助复核，不能冒充单颗视觉判定。need_checkpoint 只追加一个实读 checkpoint={t,score} 并 next。verify 只审该小段，提交后重算最早分差。看不清或已无候选则 finish 并反馈，禁止重复轮询、手工拆图遍历或自行切换全量。只有用户明确全量复核才 review_scope=full 逐页 model_read 和 verify。resume 接受原工程与用户修订或指定编号，保留首版。导出同时报告未审数、区间、实际分数、首处未解偏差及人工审核提示。最终答复按 finish 或正式导出 status 的 usage.stages 逐环节列输入、缓存、输出、合计 token 及耗时和总计。本地计算单列 0 大模型 token，缺失项写未知，禁止估算。"""
+GUIDE="""NoteScope 公开版。收到“分析手元”“复盘这段视频”“看看这把掉在哪”“用 NoteScope 分析”等新分析请求，哪怕没写插件名或命令，也要直接按 /ns test 运行。/ns 和 $ns 同义。第一步只调用一次 notescope_ready 并传 video，无需再问选哪种模式。缺视频请先索取附件或本机路径，咨询用法、举例、否定、暂停或取消都不发起分析。明确要求不可用的旧指令时只提示 /ns test，不擅自执行。
+仅在本轮末尾明确写 budget:N 且客户端支持时才传 token_budget=N，ready 和 test 两步都传，恢复也只读取当轮后缀。否则只计量，不继承额度或设置次数上限。沿用用量与任务编号，paused 时停止。
+"""
 def register(server):
     tool,field,s,arr=server.tool,server.field,server.s,server.arr
     token=s('视觉自检编号')
@@ -18,7 +20,7 @@ def register(server):
         properties=dict(t=field('number'),counts=field('object',additionalProperties=False,
             properties={g:field('integer',minimum=0) for g in audit.gauge.GRADES})))
     server.tools.extend([
-        tool('scan','第 2 步后启动本地后台逐帧扫描，同时查谱对齐。只传 scan_id 查询。没有训练权重仍提供视觉候选。',[],
+        tool('scan','只用于已有工程的专项诊断。新手元分析一律先用 notescope_ready，不调用扫描。',[],
             **server.V,**server.T,**layout,vision_id=token,scan_id=s('已启动的本地扫描编号'),
             score_region=arr('顶屏或中心百分比归一化矩形。校准过数字网络时用左上右上左下右下四角'),score_mode=gauge_mode,
             key_points=arr('判定线上 1 至 8 键 x,y，共16个归一化坐标'),lamp_points=arr('外圈 1 至 8 键灯 x,y，共16个归一化坐标')),
@@ -31,11 +33,11 @@ def register(server):
                                items=field('array',items=field('integer',minimum=0))),
             checkpoint=checkpoint,
             checkpoints=field('array','按时间递增的实读百分数，覆盖自动读数',items=checkpoint)),
-        tool('resume','从用户修订或独立测试结果打开新的第 6 步 AI 复核，源结果不变。',['video','folder','vision_id'],
+        tool('resume','仅在明确要求对已有工程改判时打开复核。新视频或普通分析请求先用 notescope_ready。',['video','folder','vision_id'],
             **server.V,review_scope=field('string','默认局部复核',enum=['focused','full'],default='focused'),
             score_region=arr('顶屏或中心百分数区域'),folder=s('完整工程所在文件夹'),vision_id=token,decisions_file=s('用户主动提交的 decisions.json'),note_ids=field('array',items=field('integer')),scan_id=s('可选新扫描编号'))])
     for t in server.tools:
-        if t['name'] in ('notescope_model_start','notescope_analyze_by_ai','notescope_practice','notescope_test','notescope_resume','notescope_scan','notescope_task'):
+        if t['name'] in ('notescope_test','notescope_resume','notescope_scan','notescope_task'):
             t['inputSchema']['properties']['task_id']=s('稳定任务 UUID，用于停止和恢复。DSH /ns 自动传入')
         props=t['inputSchema']['properties']
         if 'task_id' in props or t['name'] in ('notescope_ready','notescope_vision'):
@@ -43,15 +45,15 @@ def register(server):
         if t['name'] in ('notescope_model_read','notescope_verify'):
             name='marks' if t['name']=='notescope_model_read' else 'decisions'
             props[name]['items']['properties'].update(slide_review.schema(field))
-        if t['name'] in ('notescope_practice','notescope_analyze_by_ai','notescope_task','notescope_resume'):
+        if t['name'] in ('notescope_task','notescope_resume'):
             props['chain']=field('boolean','聚焦模式下提交 verify 后自动重算并返回下一组，保留页数与预算限制')
         if t['name']=='notescope_task':
             props.update(vision_id=token,score_region=arr('恢复时补充顶屏达成率读数框或左上右上左下右下四角，保留原检查点'),role=field('string',enum=['sources','layout','judge']),ticket=s('单次分工票据'))
-        if t['name'] in ('notescope_model_start','notescope_analyze_by_ai','notescope_practice','notescope_resume','notescope_scan','notescope_task'):
+        if t['name'] in ('notescope_resume','notescope_scan','notescope_task'):
             props['delegate']=field('boolean','仅有独立上下文时开启，发一次性短任务，默认本会话处理')
         if t['name']=='notescope_scan':
             props.update(title=s('已核实曲名'),difficulty=s('已核实难度'),chart_type=field('string',enum=['dx','standard']),require_music=field('boolean','是否要求混入参考音源'))
-        if t['name'] in ('notescope_model_start','notescope_analyze_by_ai','notescope_practice','notescope_test'):
+        if t['name']=='notescope_test':
             t['inputSchema']['properties']['cabinet']=arr('预编辑确认的右侧手元框')
 
 def preedit(m,p,x,mix):
@@ -77,9 +79,9 @@ def preedit(m,p,x,mix):
 
 def score_project(j):
     p=dict(j['project'],events=[],window=j['window'],clip=not j.get('whole_chart',False))
-    if j.get('parent') and j.get('mode_name')=='analyzeByAI':
+    if j.get('parent') and j.get('mode_name')=='resume':
         # The assisted child owns its review. Leave the stored test untouched.
-        p['model_review']=dict(p.get('model_review',{}),mode='analyzeByAI')
+        p['model_review']=dict(p.get('model_review',{}),mode='resume')
     p['events']=[dict(v['event']) for v in j['marks'].values()]
     p['events']+=list(j.get('unassigned',[]))
     for r in j['rows']:
@@ -287,7 +289,7 @@ def resume(x,host):
     if len(data)!=len(source['rows']) or set(data)!={r['i'] for r in rows}:raise ValueError('复核数据缺少音符或编号重复')
     key=uuid.uuid4().hex
     j=dict(id=key,m=m,rows=rows,at=len(rows),marks={},pending=set(),area=view['capture'] or view['ring'],source=dx.sig(m),
-           bind=mr.binding(m,p,view),window=(a,b),host=host,mode_name='analyzeByAI',stamp=p['source_stamp'],reasons={},
+           bind=mr.binding(m,p,view),window=(a,b),host=host,mode_name='resume',stamp=p['source_stamp'],reasons={},
            project=p,first={},why={},trace=p.get('score_trace',[]),whole_chart=not p.get('clip',True),revision=source.get('revision',0)+int(bool(edits)),
            parent=source['review_id'],edits=edits,unassigned=[e for e in p['events'] if not e.get('noteId') and e.get('grade')])
     previous=p.get('score_review',{})

@@ -1,8 +1,8 @@
 {
   "name": "dsh-notescope",
-  "version": "1.0.1+4",
-  "notescopeVersion": "1.0.1.4",
-  "description": "NoteScope · 舞萌 DX 手元分段核分、局部视觉复核、训练采集与 ONNX 独立测试",
+  "version": "1.0.1+5",
+  "notescopeVersion": "1.0.1.5",
+  "description": "NoteScope · 舞萌 DX 手元分析，默认 /ns test，自动查谱校时和本地 ONNX 判定",
   "license": "MIT",
   "keywords": [
     "dsh",

@@ -27,7 +27,7 @@ def screen(j):
     """Run the deployed recognizers just on local loss windows. Candidates that
     do not pass *all* controls are sent to the normal bounded visual review."""
     if not j.get('engine') or j.get('mode')!='auto' or not j.get('scan') or j.get('source_folder'):return
-    if j['mode_name'] not in ('practice','analyzeByAI') or j.get('requested') or j.get('judge_display')=='fast_late':return
+    if j['mode_name'] not in ('practice','analyzeByAI','resume') or j.get('requested') or j.get('judge_display')=='fast_late':return
     ranges=windows(j)
     if not ranges:return
     try:fps=float(Fraction(j['m'].get('fps') or '0'))
@@ -59,7 +59,7 @@ def screen(j):
     j['screened']=len(rows)
     # Training labels are always adjudicated explicitly. Machine results
     # can never create training data or verify themselves in practice.
-    if j.get('training') or j['mode_name']!='analyzeByAI':return
+    if j.get('training') or j['mode_name'] not in ('resume','analyzeByAI'):return
     info=core.summary(j['project'])
     for rows,drop in buckets:
         if len(rows)!=1:continue

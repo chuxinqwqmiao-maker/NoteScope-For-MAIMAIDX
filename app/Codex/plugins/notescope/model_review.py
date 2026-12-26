@@ -36,7 +36,7 @@ def check(x):
     token=uuid.uuid4().hex
     if len(verified)>12:verified.pop(next(iter(verified)))
     verified[token]=now
-    return dict(vision_id=token,message='已验证图片回传。inspect 核对机台、校时后，训练采集调用 notescope_practice，兼容视觉流程用 model_start。'),None
+    return dict(vision_id=token,message='已验证图片回传。新分析从 notescope_ready 开始，改判已有工程才调用 notescope_resume。'),None
 
 def require(x):
     if time.monotonic()-verified.get(x.get('vision_id'),-1e9)>14400:reject('请先用 notescope_vision 测试当前对话能否读图。'+MSG)
@@ -483,7 +483,7 @@ def export(m,p,x):
     if x.get('events') or x.get('scan_id'):reject('此版本只接收已核实的判定，不能直接注入事件。')
     p['events']=[]
     for field in ('model_review','score_review','score_trace','supplement','star_feedback'):p.pop(field,None)
-    if x.get('mode') in ('test','practice','analyzeByAI') and not p['notes']:raise sight.Reject('NS_CHART_REQUIRED','分析需要谱面')
+    if x.get('mode') in ('test','resume','practice','analyzeByAI') and not p['notes']:raise sight.Reject('NS_CHART_REQUIRED','分析需要谱面')
     if not p['notes'] and x.get('allow_no_chart') and not x.get('review_id'):
         require(x)
         return
@@ -495,7 +495,7 @@ def export(m,p,x):
     a,b=bounds(m,x)
     if a<j['window'][0]-.0001 or b>j['window'][1]+.0001:raise ValueError('导出范围超过本轮复核窗口')
     if x.get('mode') and x['mode']!=j['mode_name']:raise ValueError('任务模式不符，请检查 review_id')
-    if j['mode_name'] in ('test','practice','analyzeByAI') and (a,b)!=j['window']:
+    if j['mode_name'] in ('test','resume','practice','analyzeByAI') and (a,b)!=j['window']:
         raise ValueError('请按本次分析区间导出，改变区间请重新分析。')
     if j['mode_name']=='test' and any(k in x for k in core.RESULT_FIELDS):
         raise ValueError('独立测试不允许补入结算数据')

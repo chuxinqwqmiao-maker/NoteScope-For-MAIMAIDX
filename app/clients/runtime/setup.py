@@ -20,6 +20,7 @@ CLIENTS = {"cursor": "Cursor", "claude": "ClaudeCode", "copilot": "Copilot",
 # A locally rebuilt adapter pins its matching full bundle in release.json.
 # Keep verified earlier public downloads usable as model sources too.
 PUBLIC_ARCHIVES = {
+    "580f72b7b976cf02661c046a13dc227c862d2f0de1a675076e18cd79537eeb4a": "NoteScope-v1.0.1.4-Open/",
     "0c6e48c58d91b4046b727b794450356af5d82ee3d47d9e214ed89005e551a34f": "NoteScope-v1.0.1-Open/",
     "5c1747146b91d29d80c88cff0a9f54342e7eff04d4b764acf283d989c2b9f469": "NoteScope-v1.0.1.2-Open/",
     "f534340e601402522c3ea9c359d33d28c67751a71967a9250e38a2cbcabb31a2": "NoteScope-v1.0.1.3-Open/",

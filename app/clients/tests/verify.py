@@ -101,10 +101,13 @@ def smoke(env, client, command, weights, network):
     packets = [json.loads(line) for line in raw.splitlines()]
     rows = [p["result"] for p in packets if "id" in p]
     assert len(rows) == len(calls)
-    assert rows[0]["serverInfo"]["version"] == "1.0.1.4"
+    assert rows[0]["serverInfo"]["version"] == "1.0.1.5"
     tools = {t["name"]:t["inputSchema"] for t in rows[1]["tools"]}
-    assert len(tools) == 22 and "check_chart" in tools["notescope_info"]["properties"]
+    assert len(tools) == 19 and "check_chart" in tools["notescope_info"]["properties"]
     data = decode(rows[2])
+    assert data["default_workflow"] == "test" and data["modes"] == {"test":"onnx_only"}
+    assert set(tools).isdisjoint({"notescope_practice","notescope_analyze_by_ai","notescope_model_start"})
+    assert "分析手元" in rows[0]["instructions"] and "/ns test" in rows[0]["instructions"]
     assert data["platform"] == client and data["chart_download"] and data["chart_cache"]
     assert data["chart_regions"] == ["cn", "jp"]
     assert data["chart_sources"] == ["simai","wmc"]
@@ -144,7 +147,7 @@ def verify(root, opts):
     env = isolated(root/"isolated")
     build = root/"build"
     pin = (["--open-zip",opts.models] if opts.models and opts.models.is_file()
-           and opts.models.name == "NoteScope-v1.0.1.4-Open-Windows.zip" else [])
+           and opts.models.name == "NoteScope-v1.0.1.5-Open-Windows.zip" else [])
     invoke(env,*PYTHON,TESTS.parent/"build.py","--out",build,*pin)
     mobile, _ = unpack(build,root,"DSHA")
     desktop, archive = unpack(build,root,"Antigravity")

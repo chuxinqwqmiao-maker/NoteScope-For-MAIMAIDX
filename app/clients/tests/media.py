@@ -29,7 +29,7 @@ def run(app, client, out):
                     "testsrc2=size=400x400:duration=6:rate=30","-an","-c:v","libx264",
                     "-threads","2",str(video)],check=True,timeout=30)
     info, _ = call("info")
-    assert info["platform"] == client and len(info["tools"]) == 22 and info["weights_found"]
+    assert info["platform"] == client and len(info["tools"]) == 19 and info["default_workflow"] == "test" and info["weights_found"]
     assert info["r61"]["state"] == "enabled"
     # Synthetic frames contain no cabinet. Supply only the known framing.
     geom = dict(scene="handcam",ring=[0,0,1,1],capture=None,cabinet=[0,0,1,1])

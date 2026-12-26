@@ -318,7 +318,7 @@ def prefer_manual(j,x,obs):
 
 def attach(j):
     """This is deliberately outside test mode and the judgement model."""
-    if (j.get('mode_name') not in ('analyzeByAI','practice') or j.get('counter_status')
+    if (j.get('mode_name') not in ('analyzeByAI','practice','resume') or j.get('counter_status')
             or not j.get('whole_chart') or 'counter_points' in j.get('observed',{})
             or j.get('score_finished') or not j.get('rows')):
         return

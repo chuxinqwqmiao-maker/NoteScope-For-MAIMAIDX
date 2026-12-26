@@ -12,7 +12,7 @@ import {args,python,root} from './launch.mjs'
 export const name='notescope-android'
 export const inject=commands.inject
 const tool='mcp__notescope__notescope_ready'
-const help='NoteScope · DSHA\n/ns doctor 检查环境\n/ns test 附上手元或填写 Ubuntu 内的绝对路径，使用本地 ONNX 判定。\n/ns analyzeByAI 使用会话视觉。默认保留手元原声。'
+const help='NoteScope · DSHA\n/ns doctor 检查环境\n/ns test 附上手元或填写 Ubuntu 内的绝对路径，使用本地 ONNX 判定。\n也可直接附上视频说“分析手元”，或只用 /ns。默认按 /ns test 分析，保留手元原声。'
 const audio=' 在 DSHA 上保留手元原声。仅在用户提供本地音频且明确要求时，核对后传 reference 和 audio_offset。不要搜索、下载或补造音频。'
 const shellQuote=value=>"'"+value.replaceAll("'","'\\''")+"'"
 

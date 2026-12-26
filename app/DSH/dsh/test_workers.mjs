@@ -48,10 +48,10 @@ try {
   apply(ctx)
   const run=rawInput=>cmd.handler({agent,rawInput})
   const go=async work=>JSON.parse(await tool.execute({work},exec))
-  assert.equal(run('practice demo.mp4 budget:12').kind,'error')
-  assert.equal(run('practice --solo demo.mp4 budget:10000').kind,'success')
+  assert.equal(run('resume demo.mp4 budget:12').kind,'error')
+  assert.equal(run('resume --solo demo.mp4 budget:10000').kind,'success')
   assert.doesNotMatch(messages.at(-1).content.at(-1).text,/delegate=true/)
-  assert.equal(run('practice private.mp4 budget:9000').kind,'success')
+  assert.equal(run('resume private.mp4 budget:9000').kind,'success')
   const id=messages.at(-1).id
   const text=messages.at(-1).content.at(-1).text
   assert.match(text,/token_budget=9000/)
@@ -61,7 +61,7 @@ try {
   const dir=taskPath(id)
   mkdirSync(dir,{recursive:true})
   writeFileSync(join(dir,'run'),'1')
-  const doc={host:'DSH',task_id:id,budget:9000,run_id:1,state:'running',saved_reviews:4,pages_sent:1,snapshot:{private:'sensitive'}}
+  const doc={host:'DSH',mode:'resume',task_id:id,budget:9000,run_id:1,state:'running',saved_reviews:4,pages_sent:1,snapshot:{private:'sensitive'}}
   const saveDoc=()=>writeFileSync(join(dir,'task.json'),JSON.stringify(doc))
   saveDoc()
   const packet=role=>{
@@ -146,14 +146,14 @@ try {
   assert.equal(messages.length,sent)
   const next=()=>({kind:'allow'})
   const guard=name=>hooks['tools/pre-execute']({...exec,name},next)
-  const launched=run('practice D:/demo.mp4')
+  const launched=run('resume D:/demo.mp4')
   assert.equal(launched.kind,'success')
   const local=messages.at(-1).id
   emit('turn/start',{turn:3})
   emit('user/message',{id:local})
   assert.equal((await guard('pwsh')).kind,'allow')
   emit('assistant/message',{turn:3,usage:{inputTokens:150,outputTokens:20},message:{content:[
-    {type:'tool-call',name:'mcp__notescope__notescope_practice',id:'begin',arguments:{task_id:local}}]}})
+    {type:'tool-call',name:'mcp__notescope__notescope_resume',id:'begin',arguments:{task_id:local}}]}})
   const rid='f'.repeat(32)
   emit('tool/result',{turn:3,message:{toolCallId:'begin',content:[{type:'text',text:JSON.stringify({task_id:local,review_id:rid,state:'verify'})}]}})
   for(const name of ['read_image','load_workspace_dependencies','pwsh','write','mcp__notescope__notescope_inspect'])

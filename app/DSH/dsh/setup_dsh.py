@@ -116,7 +116,7 @@ def verify(dest):
     raw=sp.run(cmd,cwd=folder,input=data,stdout=sp.PIPE,check=True,timeout=55)
     results=[json.loads(line)['result'] for line in raw.stdout.splitlines()]
     names={t['name'] for t in results[1]['tools']}
-    wanted={'notescope_'+n for n in ('task','scan','reconcile','resume','info','inspect','chart','mix','render','status','vision','model_start','model_read','music_search','music_verify','evidence','verify','ready','library','practice','test','analyze_by_ai')}
+    wanted={'notescope_'+n for n in ('task','scan','reconcile','resume','info','inspect','chart','mix','render','status','vision','model_read','music_search','music_verify','evidence','verify','ready','library','test')}
     if names!=wanted:raise ValueError('DSH 工具清单不完整。')
     schemas={t['name']:t['inputSchema'].get('properties',{}) for t in results[1]['tools']}
     chart=next(t['inputSchema'] for t in results[1]['tools'] if t['name']=='notescope_chart')
@@ -127,7 +127,7 @@ def verify(dest):
         raise ValueError('未加载自动查谱、缓存和内嵌图重看功能，请检查插件实际加载目录。')
     if 'checkpoint' not in schemas.get('notescope_reconcile',{}) or any(
         schemas.get('notescope_'+key,{}).get('review_scope',{}).get('default')!='focused'
-        for key in ('practice','analyze_by_ai','resume')
+        for key in ('resume',)
     ):
         raise ValueError('未加载局部复核入口，请核对 DSH 插件版本。')
     if results[3].get('isError'):raise ValueError(results[3]['content'][0]['text'])
@@ -139,12 +139,14 @@ def verify(dest):
         print('星星尾判定条复查需要 OpenCV。可按安装说明补齐视频分析依赖。')
     if info.get('chart_regions') != ['cn','jp']:
         raise ValueError('尚未加载国服与日服自动查谱，请检查插件实际加载目录。')
+    if info.get('default_workflow')!='test' or info.get('modes')!={'test':'onnx_only'}:
+        raise ValueError('请更新 DSH 插件，公开版分析应默认使用 /ns test。')
     if info['version']!=VERSION or not info['local_judgement'] or not (dest/'command.mjs').is_file() or not (dest/'workers.mjs').is_file() or 'name: dsh-notescope' not in conf:
-        raise ValueError('三模式版本或指令缺失')
+        raise ValueError('公开版版本或指令缺失')
     if not all(info['binaries'][n] for n in ('ffmpeg','ffprobe')):raise ValueError('媒体工具不可用。')
     if (info.get('default_token_budget',False) is not None or info.get('token_budget_enabled') is not False
             or any(schemas.get('notescope_'+key,{}).get('token_budget',{}).get('type')!='integer'
-                   for key in ('vision','ready','test','scan','practice','analyze_by_ai','task','resume'))):
+                   for key in ('vision','ready','test','scan','task','resume'))):
         raise ValueError('未加载仅按本轮指令启用预算的版本，请检查插件来源和已启用的版本。')
     # Exercise the actual installed reader, including the surrounding package.json.
     # Node is optional for clients which use only CSV and saved projects.
@@ -211,12 +213,12 @@ def run(action,profile):
     if registered_path(profile)!=dest:raise ValueError('DSH 注册路径未更新。')
     verify_registration(profile,dest)
     print('NoteScope 已安装到 '+profile+'。重启对应的 DSH，选择可接收图片的模型并新建对话。')
-    print('默认 /ns 先定位最早分差再复核局部。直接分析用 /ns analyzeByAI，训练采集用 /ns practice，独立测试用 /ns test。')
+    print('附上手元说“分析手元”，或发送 /ns、/ns test。新分析统一使用本地 ONNX 判定。')
 
 def main():
     print(f'NoteScope · 舞萌 DX 手元分析  v{VERSION}   |   DeepSeek Harness')
     if len(sys.argv)==3:return run(*sys.argv[1:])
-    print('请从托盘退出 DSH。/ns analyzeByAI 直接分析，/ns practice 训练采集，/ns test 独立测试。')
+    print('请从托盘退出 DSH。安装后附上视频说“分析手元”或发送 /ns test。')
     print('1  安装或更新桌面版（默认）    2  安装 Web 版    3  已有 tui 配置')
     print('4  检查插件                    5  卸载插件       0  退出')
     mode=input('选择数字并按回车  ').strip() or '1'

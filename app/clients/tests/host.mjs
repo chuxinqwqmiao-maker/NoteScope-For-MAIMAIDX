@@ -52,7 +52,7 @@ try {
   process.argv[1]=join(req.resolve('@deepseek-ai/dsh/package.json'),'..','lib','bin.js')
   try {await attach(plugin)} finally {process.argv[1]=prior}
   const tools=ctx.tools.definitions()
-  assert.equal(tools.length,22)
+  assert.equal(tools.length,19)
   const messages=[]
   const agent={session:{id:'isolated',requestHeader:()=>({config:{provider:'fixture',model:'fixture'}})},
       followup:msg=>messages.push(msg)}
@@ -70,6 +70,11 @@ try {
   assert.match(messages.at(-1).content.at(-1).text,/token_budget=27000/)
   assert.equal((await invoke('test --music "/tmp/合成 片段.mp4"')).kind,'error')
   assert.equal(messages.length,2)
+  assert.equal((await invoke('"/tmp/普通手元.mp4"')).kind,'success')
+  assert.match(messages.at(-1).content.at(-1).text,/notescope_ready.*notescope_test.*mode=test/)
+  for(const legacy of ['analyzeByAI','practice'])
+    assert.equal((await invoke(legacy+' "/tmp/合成.mp4"')).kind,'error')
+  assert.equal(messages.length,3)
   const exec=async(name,args={})=>{
     const tool=ctx.tools.get('mcp__notescope__notescope_'+name)
     const execution={agent,signal:new AbortController().signal}
