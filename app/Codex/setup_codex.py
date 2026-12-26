@@ -15,7 +15,7 @@ def verify(expected_python='python'):
     item=next((m for m in json.loads(call('mcp','list','--json')) if m['name']=='notescope' and m['enabled']),None)
     if not item:raise ValueError('未能找到已启用的 NoteScope。')
     cfg=item['transport'];folder=Path(cfg['cwd'])
-    if cfg['args']!=['-B','-X','utf8','codex_server.py'] or cfg['command']!=expected_python:raise ValueError('未找到 NoteScope 三模式入口。')
+    if cfg['args']!=['-B','-X','utf8','codex_server.py'] or cfg['command']!=expected_python:raise ValueError('未找到 NoteScope 公开版入口。')
     tasks=[('tools/list',{}),('tools/call',dict(name='notescope_info',arguments={})),('tools/call',dict(name='notescope_vision',arguments={}))]
     request=''.join(json.dumps(dict(jsonrpc='2.0',id=i+1,method=k,params=q))+'\n' for i,(k,q) in enumerate(tasks))
     data=sp.check_output([cfg['command'],*cfg['args']],input=request.encode(),cwd=folder,timeout=45)
@@ -27,11 +27,13 @@ def verify(expected_python='python'):
         print('星星尾判定条复查需要 OpenCV。可按安装说明补齐视频分析依赖。')
     if info.get('chart_regions') != ['cn','jp']:
         raise ValueError('尚未加载国服与日服自动查谱，请检查插件实际加载目录。')
-    if info['platform']!='Codex' or info['version']!=VERSION or not info['local_judgement'] or len(names['tools'])!=22 or not {'notescope_task','notescope_analyze_by_ai','notescope_test','notescope_practice','notescope_library','notescope_ready'}.issubset({t['name'] for t in names['tools']}) or pic['content'][1]['type']!='image':raise ValueError('运行版本或工具清单不符。')
     schemas={t['name']:t['inputSchema'].get('properties',{}) for t in names['tools']}
-    verdict=schemas.get('notescope_verify',{}).get('decisions',{}).get('items',{}).get('properties',{})
-    if 'output_dir' not in schemas.get('notescope_practice',{}) or 'text_issue' not in verdict:
-        raise ValueError('未加载新版训练采集回执，请核对 Codex 插件版本。')
+    required={'notescope_'+key for key in ('ready','chart','test','render','status','task','resume')}
+    if (info['platform']!='Codex' or info['version']!=VERSION or not info['local_judgement']
+            or not required.issubset(schemas) or len(schemas)!=19 or pic['content'][1]['type']!='image'
+            or info.get('default_workflow')!='test' or info.get('modes')!={'test':'onnx_only'}
+            or set(schemas).intersection({'notescope_practice','notescope_analyze_by_ai','notescope_model_start'})):
+        raise ValueError('运行版本或公开版分析入口不符，请更新 Codex 插件。')
     chart=next(t['inputSchema'] for t in names['tools'] if t['name']=='notescope_chart')
     if ('chart' in chart['required'] or not {'chart_type','refresh_chart','replay','identify'}<=chart['properties'].keys()
             or 'title' not in chart['properties']['replay'].get('enum',[])
@@ -40,12 +42,12 @@ def verify(expected_python='python'):
         raise ValueError('未加载自动查谱、缓存和内嵌图重看功能，请检查插件实际加载目录。')
     if 'checkpoint' not in schemas.get('notescope_reconcile',{}) or any(
         schemas.get('notescope_'+key,{}).get('review_scope',{}).get('default')!='focused'
-        for key in ('practice','analyze_by_ai','resume')
+        for key in ('resume',)
     ):
         raise ValueError('未加载局部复核入口，请核对 Codex 插件版本。')
     if (info.get('default_token_budget',False) is not None or info.get('token_budget_enabled') is not False
             or any(schemas.get('notescope_'+key,{}).get('token_budget',{}).get('type')!='integer'
-                   for key in ('vision','ready','test','scan','practice','analyze_by_ai','task','resume'))):
+                   for key in ('vision','ready','test','scan','task','resume'))):
         raise ValueError('未加载仅按本轮指令启用预算的版本，请检查插件来源和已启用的版本。')
     # Exercise the actual installed reader, including the surrounding package.json.
     # Node is optional for clients which use only CSV and saved projects.

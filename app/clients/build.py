@@ -99,9 +99,9 @@ def make(mobile, open_zip=None):
         files["plugin.json"] = encode({
             "$schema": "https://antigravity.google/schemas/v1/plugin.json",
             "name": "notescope", "displayName": "NoteScope", "version": semver,
-            "description": "舞萌 DX 手元复盘 · 自动查谱、独立模型测试、掉分定位与交互时间轴（预览版）",
+            "description": "分析手元、复盘舞萌 DX 视频、定位掉分，默认走 /ns test（预览版）",
             "logo": "notescope.svg", "homepage": PROJECT, "license": "MIT",
-            "suggestedPrompts": ["检查 NoteScope 能否自动查谱", "用本地模型测试这段舞萌手元", "帮我定位这局掉分最多的段落"]})
+            "suggestedPrompts": ["检查 NoteScope 能否自动查谱", "分析手元，导出复盘视频和交互网页", "帮我定位这局掉分最多的段落"]})
     return f"NoteScope-v{version}-{kind}-preview.zip", files
 
 

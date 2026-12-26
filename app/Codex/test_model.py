@@ -6,19 +6,37 @@ import codex_server as ds
 ds.server.serve=lambda name:None
 ds.main()
 review=ds.model
-def call(n,**x):return ds.dispatch('notescope_'+n,x)
+# Exercise archived algorithms in-process. Never register their tools with MCP.
+_LEGACY={'notescope_model_start':'review','notescope_practice':'practice','notescope_analyze_by_ai':'analyzeByAI'}
+def _fixture(name,x):
+    if name not in _LEGACY:return ds.execute(name,x)
+    if name!='notescope_model_start' and set(x)&{'pipeline','training','judge_model'}:
+        raise ValueError('旧流程的模式参数不兼容')
+    return ds.server._route(name,x,_LEGACY)
+
+def call(n,**x):
+    name='notescope_'+n
+    if name in _LEGACY or n in ('reconcile','verify','task','status','render'):
+        import practice_delivery
+        return ds.run_usage.dispatch(ds.server.HOST,lambda k,a:practice_delivery.execute(_fixture,k,a),name,x)
+    return ds.dispatch(name,x)
 def blocked(n,**x):
     try:call(n,**x)
     except ValueError:return
     raise AssertionError(n+' should not succeed')
 def test():
     info,_=call('info')
-    assert info['local_judgement'] and len(info['tools'])==22
+    assert info['local_judgement'] and len(info['tools'])==19
     version=json.loads((Path(__file__).resolve().parent/'plugins'/'notescope'/'.codex-plugin'/'plugin.json').read_text('utf-8-sig'))['version']
     assert info['version']==info['workflow']==ds.server.SERVICE_VERSION==version
     verdict=next(t for t in ds.server.tools if t['name']=='notescope_verify')['inputSchema']['properties']['decisions']['items']
-    assert set(verdict['properties']['text_issue']['enum'])==set(ds.calibrate.TEXT_ISSUES)
-    assert 'text_issue' not in verdict['required']
+    assert 'text_issue' not in verdict['properties']
+    assert info['default_workflow']=='test' and info['modes']=={'test':'onnx_only'}
+    assert set(info['tools']).isdisjoint(_LEGACY)
+    for name in _LEGACY:
+        try:ds.dispatch(name,{})
+        except ValueError as e:assert '/ns test' in str(e)
+        else:raise AssertionError(name)
     assert info['platform']=='Codex' and info['default_token_budget'] is None and info['token_budget_enabled'] is False
     assert not any('changes' in t or 'local_scan' in t for t in info['tools'])
     blocked('inspect',video='invalid')

@@ -16,7 +16,6 @@ assert.equal(invoke(' practice ').kind,'error')
 assert.equal(messages.length,0)
 assert.equal(invoke('help').kind,'success')
 assert.equal(messages.length,0)
-assert.equal(messages.length,0)
 assert.equal(invoke('status').kind,'error')
 assert.equal(invoke('stop').kind,'success')
 assert.equal(invoke('stop now').kind,'error')
@@ -25,99 +24,51 @@ assert.equal(invoke('usage not-a-uuid').kind,'error')
 const attachment={type:'file',attachment:{name:'demo.mp4'}}
 assert.equal(invoke('status',[attachment]).kind,'error')
 assert.equal(invoke('stop',[attachment]).kind,'error')
-assert.equal(invoke(' practice',[attachment]).kind,'success')
-assert.equal(messages[0].content[0],attachment)
-assert.match(messages[0].content[1].text,/mode=practice/)
-assert.match(messages[0].content[1].text,/notescope_music_search.*notescope_music_verify.*require_music=true/)
-assert.match(messages[0].content[1].text,/自动去重入库.*MP4.*notescope_status/)
-assert.doesNotMatch(messages[0].content[1].text,/跳过导出/)
-assert.equal(invoke('',[attachment]).kind,'success')
-assert.match(messages[1].content[1].text,/notescope_scan/)
-assert.equal(invoke(' "E:/demo video.mp4"').kind,'success')
-assert.match(messages[2].content[0].text,/demo video\.mp4/)
-assert.equal(invoke(' practice-round.mp4').kind,'success')
-assert.match(messages[3].content[0].text,/notescope_scan/)
-assert.equal(new Set(messages.map(m=>m.id)).size,4)
-
-assert.equal(invoke(' analyzeByAI --music',[attachment]).kind,'success')
-assert.match(messages.at(-1).content.at(-1).text,/mode=analyzeByAI/)
-assert.match(messages.at(-1).content.at(-1).text,/require_music=true/)
-assert.match(messages.at(-1).content.at(-1).text,/notescope_analyze_by_ai/)
-assert.equal(invoke(' ANALYZEBYAI "D:/sample.mp4"').kind,'success')
-assert.match(messages.at(-1).content.at(-1).text,/mode=analyzeByAI/)
-assert.equal(invoke(' analyzeByAI').kind,'error')
-assert.equal(invoke(' analyzeByAI 帮我增加并对齐谱面确认的音源',[attachment]).kind,'success')
-assert.match(messages.at(-1).content.at(-1).text,/必须混入/)
-assert.equal(invoke('analyzeByAI "D:/space dir/video.mp4" --music').kind,'success')
-assert.match(messages.at(-1).content.at(-1).text,/require_music=true/)
-assert.match(messages.at(-1).content.at(-1).text,/space dir\/video\.mp4/)
-assert.equal(invoke('analyzeByAI 不要加音源',[attachment]).kind,'success')
-assert.match(messages.at(-1).content.at(-1).text,/只保留原声/)
-assert.equal(invoke('analyzeByAI --music 仅原声',[attachment]).kind,'error')
-assert.equal(invoke('analyzeByAI "D:/增加音源 --music 练习.mp4"').kind,'success')
-assert.doesNotMatch(messages.at(-1).content.at(-1).text,/必须混入/)
-assert.equal(invoke(undefined,[attachment]).kind,'success')
-assert.match(messages.at(-1).content.at(-1).text,/notescope_scan/)
-
-
-assert.equal(invoke('analyzeByAI --fast-late --music',[attachment]).kind,'success')
-assert.match(messages.at(-1).content.at(-1).text,/judge_display=fast_late/)
-assert.match(messages.at(-1).content.at(-1).text,/require_music=true/)
-assert.equal(invoke('practice 只显示 FAST/LATE',[attachment]).kind,'success')
-assert.match(messages.at(-1).content.at(-1).text,/judge_display=fast_late/)
-assert.equal(invoke('analyzeByAI "D:/--fast-late demo.mp4"').kind,'success')
-assert.match(messages.at(-1).content.at(-1).text,/judge_display=auto/)
-assert.equal(invoke('--fast-late',[attachment]).kind,'success')
-assert.match(messages.at(-1).content.at(-1).text,/notescope_scan/)
-assert.match(messages.at(-1).content.at(-1).text,/notescope_reconcile/)
-assert.match(messages.at(-1).content.at(-1).text,/mode=analyzeByAI/)
-assert.equal(invoke('test --fast-late',[attachment]).kind,'error')
-assert.equal(invoke('test',[attachment]).kind,'success')
-assert.match(messages.at(-1).content.at(-1).text,/mode=test/)
-assert.doesNotMatch(messages.at(-1).content.at(-1).text,/notescope_scan/)
-assert.match(messages.at(-1).content.at(-1).text,/notescope_music_search.*require_music=true.*reference_id/)
-assert.match(messages.at(-1).content.at(-1).text,/101%.*闪橙.*闪粉.*闪绿.*闪灰.*星头.*滑尾/)
-for (const mode of ['test','practice']) {
-  for (const arg of ['--original','--原声','只保留原声']) {
-    assert.equal(invoke(mode+' '+arg,[attachment]).kind,'success')
-    const text=messages.at(-1).content.at(-1).text
-    assert.match(text,/只保留原声/)
-    assert.doesNotMatch(text,/notescope_music_search|require_music=true/)
-  }
-  assert.equal(invoke(mode+' --music --original',[attachment]).kind,'error')
-  assert.equal(invoke(mode+' "D:/folder --original 2026/demo.mp4"').kind,'success')
-  assert.match(messages.at(-1).content.at(-1).text,/require_music=true/)
-}
-assert.equal(invoke('resume',[attachment]).kind,'success')
-assert.match(messages.at(-1).content.at(-1).text,/notescope_resume/)
-assert.equal(invoke('analyzeByAI',[attachment]).kind,'success')
-assert.doesNotMatch(messages.at(-1).content.at(-1).text,/notescope_scan/)
-assert.equal(invoke('analyzeByAI --fast-late').kind,'error')
 const lastPrompt=()=>messages.at(-1).content.at(-1).text
-for (const mode of ['', 'practice', 'analyzeByAI', 'resume']) {
-  assert.match(invoke(mode,[attachment]).text,/局部复核/)
-  assert.match(lastPrompt(),/review_scope=focused/)
-  assert.match(lastPrompt(),/action=next.*checkpoint=\{t,score\}/)
-  assert.match(lastPrompt(),/next_action=finish/)
-  assert.match(lastPrompt(),/shared_miss=true/)
-  assert.match(lastPrompt(),/未审不得报为正常/)
-  assert.doesNotMatch(lastPrompt(),/review_scope=full|model_read|全量复判|逐页/)
-  assert.match(invoke(mode+' --full-review',[attachment]).text,/全量复核/)
-  assert.match(lastPrompt(),/review_scope=full/)
-  assert.match(lastPrompt(),/notescope_model_read/)
-  assert.doesNotMatch(lastPrompt(),/review_scope=focused|--full-review/)
+for(const text of ['practice','PRACTICE demo.mp4','analyzeByAI --music','ANALYZEBYAI','analyzeByAI budget:5000']){
+  const count=messages.length
+  const result=invoke(text,[attachment])
+  assert.equal(result.kind,'error')
+  assert.match(result.text,/\/ns test/)
+  assert.equal(messages.length,count)
 }
-assert.equal(invoke('practice --full-review').kind,'error')
-assert.equal(invoke('practice "D:/--full-review song.mp4"').kind,'success')
-assert.match(lastPrompt(),/review_scope=focused/)
-assert.equal(invoke('practice "D:/song.mp4" --FULL-REVIEW --fast-late --music').kind,'success')
-assert.match(lastPrompt(),/review_scope=full/)
-assert.match(lastPrompt(),/judge_display=fast_late/)
-assert.match(lastPrompt(),/require_music=true/)
-assert.equal(invoke('test --full-review',[attachment]).kind,'error')
+for(const s of [cmd.input.hint,cmd.description,invoke('help').text]){
+  assert.doesNotMatch(s,/analyzebyai|practice|训练采集|并行复盘/i)
+}
+for(const [text,attachments] of [
+  ['', [attachment]],['test',[attachment]],['TEST',[attachment]],['D:/test.mp4',[]],
+  ['"D:/dir with space/analyzeByAI.mp4"',[]],['practice-round.mp4',[]],
+  ['帮我分析手元',[attachment]],['只显示 FAST/LATE',[attachment]],['用 NoteScope 复盘这一把',[attachment]],
+  ['test "D:/增加音源 --music 练习.mp4"',[]],['--solo',[attachment]]]){
+  const start=messages.length
+  assert.equal(invoke(text,attachments).kind,'success',text)
+  assert.equal(messages.length,start+1)
+  assert.deepEqual(messages.at(-1).content.slice(0,-1),attachments)
+  assert.match(lastPrompt(),/\/ns test.*第一步只调用一次 notescope_ready.*notescope_chart.*notescope_test/)
+  assert.match(lastPrompt(),/mode=test/)
+  assert.doesNotMatch(lastPrompt(),/notescope_(?:analyze_by_ai|practice|vision|scan|verify|reconcile)|review_scope|delegate=true/)
+}
+assert.equal(invoke('分析手元').kind,'error')
+assert.equal(invoke('test',[{type:'file',attachment:{name:'demo.png'}}]).kind,'error')
+for(const args of ['test --fast-late','--fast-late','--full-review','test --full-review','--music --original','--music 仅原声'])
+  assert.equal(invoke(args,[attachment]).kind,'error')
+for(const args of ['--original','仅原声','test --原声','test 不要加音源']){
+  assert.equal(invoke(args,[attachment]).kind,'success')
+  assert.match(lastPrompt(),/只保留原声/)
+  assert.doesNotMatch(lastPrompt(),/notescope_music_search|require_music=true/)
+}
+for(const args of ['test --music','请加上音源','--music']){
+  assert.equal(invoke(args,[attachment]).kind,'success')
+  assert.match(lastPrompt(),/notescope_music_verify.*require_music=true/)
+  assert.match(lastPrompt(),/reference_id.*audio_args/)
+}
+assert.equal(invoke('resume --full-review',[attachment]).kind,'success')
+assert.match(lastPrompt(),/notescope_resume.*review_scope=full/)
+assert.equal(invoke('resume',[attachment]).kind,'success')
+assert.match(lastPrompt(),/notescope_resume.*review_scope=focused/)
 assert.equal(invoke('test',[attachment]).kind,'success')
 assert.doesNotMatch(lastPrompt(),/review_scope|notescope_reconcile|notescope_verify|model_read/)
-console.log('PASS DSH commands, music, attachments, quoted paths, FAST/LATE, focused default and full opt-in')
+console.log('PASS public commands, music, attachments, filenames, local-only analysis and explicit resume')
 
 // Exercise the public Cordis events without invoking a model, video pipeline or live DSH profile.
 const tmp=mkdtempSync(join(tmpdir(),'ns-usage-'))
@@ -135,7 +86,7 @@ try {
   apply({commands:{register(d){cmd=d}},on(name,cb){assert.ok(!hooks.has(name));hooks.set(name,cb)}})
   assert.equal(run('usage').kind,'error')
   assert.equal(run('usage ../../other').kind,'error')
-  const first=run('practice "D:/private.mp4"')
+  const first=run('resume "D:/private.mp4"')
   const id=messages.at(-1).id
   assert.ok(first.text.includes(id))
   assert.ok(lastPrompt().includes('首次 notescope_vision 传 usage_id='+id))
@@ -162,7 +113,7 @@ try {
   assert.ok(lastPrompt().includes('notescope_ready 和 notescope_test 均传 usage_id='+id2))
   emit('assistant/message',{turn:1,usage:{inputTokens:3,outputTokens:5}},2200)
   emit('turn/end',{turn:1,reason:{kind:'completed'}},3500)
-  assert.deepEqual(read(id),{task_id:id,token_budget:null,mode:'practice',full_review:false,delegate:false,status:'completed',input_tokens:195,cached_input_tokens:80,
+  assert.deepEqual(read(id),{task_id:id,token_budget:null,mode:'resume',full_review:false,delegate:false,status:'completed',input_tokens:195,cached_input_tokens:80,
     cache_write_input_tokens:12,output_tokens:25,total_tokens:220,calls:2,reported_calls:2,
     started_at_ms:1000,finished_at_ms:3500,elapsed_seconds:2.5,
     stages:{reply:{calls:2,partial:false,input_tokens:195,cached_input_tokens:80,cache_write_input_tokens:12,output_tokens:25,total_tokens:220}}})
@@ -280,6 +231,57 @@ try {
       assert.ok(accepted.messages[0].content.some(block=>block.text?.includes(file)))
     }
   }
+  // Content order, user-only intent, local paths, no false positives for quoted examples.
+  for(const text of ['分析手元','分析一下这段手元','用notescope分析','用 NoteScope 分析这段视频','帮我复盘这段视频','能帮我分析手元吗？','可以帮我看看这把掉在哪吗？',
+    '这把哪里掉分','看看这把掉在哪','请帮我复盘一下','帮我看看这局','复盘','分析这段舞萌 DX 手元',
+    '分析一下手元，只显示 FAST/LATE','Use NoteScope to review this handcam','/ns','$ns','/ns test','/ns 分析这段手元']){
+    for(const first of [true,false]){
+      const m=user(text)
+      if(first)m.content.unshift(attachment);else m.content.push(attachment)
+      const accepted=await enter({session:{}},60,1,[m])
+      assert.equal(accepted.kind,'enter',text)
+      const out=accepted.messages[0].content
+      assert.equal(out.length,3,text)
+      assert.deepEqual(out.slice(0,-1),m.content)
+      assert.match(out.at(-1).text,/\/ns test.*第一步只调用一次 notescope_ready.*mode=test/)
+      assert.doesNotMatch(out.at(-1).text,/notescope_(?:practice|analyze_by_ai|scan|vision)|token_budget=\d/)
+    }
+  }
+  for(const text of ['@D:/records/song.mp4 /ns','/ns "D:/records/song 2.mp4"',
+    '分析手元 @D:/records/song.mp4','@D:/records/song.mp4\n复盘手元','用 NoteScope 分析 "/Volumes/舞萌 练习.mov"',
+    'D:\\records\\demo.mp4 分析一下手元','@/tmp/notescope/test.mp4 复盘这把']){
+    const out=await enter({session:{}},60,1,[user(text)])
+    assert.equal(out.kind,'enter',text)
+    assert.match(out.messages[0].content.at(-1).text,/notescope_ready.*mode=test/,text)
+  }
+  for(const text of ['@D:/records/song.mp4 /ns practice','/ns analyzeByAI','分析手元','/ns','用NoteScope分析']){
+    assert.equal((await enter({session:{}},61,1,[user(text)])).kind,'reject',text)
+  }
+  for(const text of ['别帮我分析手元','怎么用 NoteScope 分析手元？','如何复盘手元','“分析手元”是什么意思',
+    '取消分析','我在做手元征集海报','请写一句“帮我复盘手元”','复盘手元失败了','我的视频','分析今天的程序日志','分析 NoteScope 日志','看看 NoteScope 的代码',
+    '先不要分析手元','不分析手元','可以用 NoteScope 分析手元吗？','/ns status','/ns stop','/ns help','/ns resume','/ns usage','/ns test 为什么慢？','https://example.com/movie.mp4']){
+    const msg=user(text);msg.content.push(attachment)
+    assert.deepEqual((await enter({session:{}},61,1,[msg])).messages,[msg],text)
+  }
+  for(const text of ['复盘','分析','看下这局','帮我看看这把']){
+    const m=user(text)
+    assert.deepEqual((await enter({session:{}},62,1,[m])).messages,[m],text)
+  }
+  for(const text of ['分析手元，别加音乐','用NoteScope分析，不要加音源','复盘一下，只保留原声']){
+    const m=user(text);m.content.push(attachment)
+    const out=await enter({session:{}},62,1,[m])
+    const prompt=out.messages[0].content.at(-1).text
+    assert.match(prompt,/notescope_ready.*只保留原声.*mode=test/,text)
+    assert.doesNotMatch(prompt,/notescope_music_search|require_music=true/,text)
+  }
+  const targeted=user('分析手元 budget:5000');targeted.content.push(attachment)
+  const admittedOnce=await enter({session:{}},61,1,[user('先前消息'),targeted])
+  assert.match(admittedOnce.messages[1].content.at(-1).text,/token_budget=5000/)
+  assert.equal(admittedOnce.messages[0].content.length,1)
+  const nonUser={...targeted,source:{kind:'tool'}}
+  assert.deepEqual((await enter({session:{}},61,1,[nonUser])).messages,[nonUser])
+  const imgOnly=user('分析手元');imgOnly.content.push({type:'file',attachment:{name:'请分析手元.png'}})
+  assert.equal((await enter({session:{}},61,1,[imgOnly])).kind,'reject')
   const unrelated=user('这次 /ns test 为什么慢？')
   assert.deepEqual((await enter({session:{}},5,1,[unrelated])).messages,[unrelated])
   local('turn/start',{turn:5},8000)
@@ -287,7 +289,7 @@ try {
     const r=await enter({session:{}},5,1,[user('@D:/records/song.mp4 /ns test '+invalid)])
     assert.equal(r.kind,'reject')
     assert.match(r.text,/budget:数字/)
-    assert.equal(run('practice demo.mp4 '+invalid).kind,'error')
+    assert.equal(run('test demo.mp4 '+invalid).kind,'error')
   }
   const actual=user('@D:\\records\\song.mp4 /ns test budget:1000')
   const admitted=await enter(desktop,5,1,[actual])
@@ -454,15 +456,15 @@ try {
   const settings=join(tmp,'notescope','settings.json')
   writeFileSync(settings,JSON.stringify({token_budget_enabled:false}))
   try {
-    assert.match(run('help').text,/默认关闭/)
-    // The real incident was a direct /ns practice turn, without a task UUID.
-    const practiceCall={...ready,name:'mcp__notescope__notescope_vision',arguments:'{}'}
+    assert.match(run('help').text,/默认只统计用量/)
+    // Unmetered direct calls without a task UUID must not inherit any prior limit.
+    const directCall={...ready,name:'mcp__notescope__notescope_vision',arguments:'{}'}
     const noStop=halts
     local('turn/start',{turn:12},10000)
-    await enter(desktop,12,1,[user('@D:/records/song.mp4 /ns practice')])
-    assistant(12,1,1003968,[practiceCall])
+    await enter(desktop,12,1,[user('查看旧工程')])
+    assistant(12,1,1003968,[directCall])
     assert.equal((await enter(desktop,12,2)).kind,'enter')
-    assistant(12,2,2300000,[{...practiceCall,name:'notescope_practice',arguments:JSON.stringify({token_budget:1000000})}])
+    assistant(12,2,2300000,[{...directCall,name:'notescope_resume',arguments:JSON.stringify({token_budget:1000000})}])
     assert.equal((await enter(desktop,12,3)).kind,'enter')
     assert.equal(halts,noStop)
     local('turn/end',{turn:12,reason:{kind:'completed'}},10500)
@@ -478,7 +480,7 @@ try {
     assert.equal((await enter(desktop,13,2)).kind,'enter')
     assert.equal(halts,noStop)
     local('turn/end',{turn:13,reason:{kind:'completed'}},11500)
-    assert.equal(run('practice demo.mp4').kind,'success')
+    assert.equal(run('test demo.mp4').kind,'success')
     const unlimited=messages.at(-1)
     assert.doesNotMatch(lastPrompt(),/token_budget=/)
     emit('turn/start',{turn:14},12000)
@@ -488,7 +490,7 @@ try {
     assert.equal(read(unlimited.id).token_budget,null)
     assert.equal(read(unlimited.id).stop_reason,undefined)
     emit('turn/end',{turn:14,reason:{kind:'completed'}},12500)
-    assert.equal(run('practice demo.mp4 budget:1200').kind,'success')
+    assert.equal(run('test demo.mp4 budget:1200').kind,'success')
     assert.match(lastPrompt(),/token_budget=1200/)
     const limited=messages.at(-1)
     emit('turn/start',{turn:15},13000)
@@ -497,12 +499,12 @@ try {
     assert.equal(read(limited.id).stop_reason,'budget')
     emit('turn/end',{turn:15,reason:{kind:'aborted'}},13500)
   }finally{unlinkSync(settings)}
-  assert.equal(run('practice "demo budget:1200.mp4"').kind,'success')
+  assert.equal(run('test "demo budget:1200.mp4"').kind,'success')
   assert.doesNotMatch(lastPrompt(),/token_budget=/)
   assert.equal(run('test --music "demo song.mp4" budget:100000000').kind,'success')
   assert.match(lastPrompt(),/token_budget=100000000/)
   assert.doesNotMatch(lastPrompt(),/budget:100000000/)
-  console.log('PASS disabled budget, direct practice, attached test, normal command, accounting and explicit opt-in')
+  console.log('PASS disabled budget, direct resume, attached test, normal command, accounting and explicit opt-in')
   console.log('PASS attachment-first command, direct quota, pre-step veto, uncapped preparation and session isolation')
 } finally {
   if(priorRoot!==undefined)process.env.NOTESCOPE_TASK_HOME=priorRoot

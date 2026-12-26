@@ -100,7 +100,7 @@ def undo(batch):
 
 def export(dest):
     import studio
-    if not path().is_file():raise ValueError('训练库为空，请先使用 /ns practice')
+    if not path().is_file():raise ValueError('训练库为空。公开版分析不会写入训练库。')
     with closing(connect()) as con, con:
         con.execute('BEGIN')
         rows=con.execute('SELECT id,source,note,decision,human,digest,review,host FROM current WHERE grade IS NOT NULL ORDER BY source,note')

@@ -176,11 +176,11 @@ def recognize(pictures,points,start=0,increasing=False):
 
 def eligible(j):
     if not j.get('focused') or j.get('score_finished') and not j.get('limited'):return False
-    if j.get('mode_name') not in ('analyzeByAI','practice'):return False
+    if j.get('mode_name') not in ('analyzeByAI','practice','resume'):return False
     growing=j.get('observed',{}).get('score_mode')=='accumulate'
     # A review opened from a test is a separate child. Only that child can
     # acquire additional evidence, never the independent inference task.
-    if j.get('inference') and not (j.get('parent') and growing and j['mode_name']=='analyzeByAI'):
+    if j.get('inference') and not (j.get('parent') and growing and j['mode_name'] in ('resume','analyzeByAI')):
         return False
     return bool(j['mode_name']=='practice' or j.get('scan') or growing)
 

@@ -23,7 +23,7 @@ def diagram(source, index):
     tags = re.findall(r'-->\|"([^"]+)"\|', source)
     key = f'd{index}'
     title = ['一段视频如何变成复盘', '一组样本如何成为模型'][index]
-    height = (1160, 1235)[index]
+    height = (1105, 1235)[index]
     pieces = [f'<svg role="img" aria-label="{title}" viewBox="0 0 1060 {height}" xmlns="http://www.w3.org/2000/svg"><title>{title}</title><defs>']
     for name, (_, color, _) in PALETTE.items():
         pieces.append(f'<marker id="{key}{name}" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8L2 4Z" fill="{color}"/></marker>')
@@ -48,42 +48,41 @@ def diagram(source, index):
         notes.append(f'<text x="{x}" y="{y}" fill="{PALETTE[style][1]}" font-size="15.5">{escape(tags[i])}</text>')
 
     if index == 0:
-        box('A',500,52,480,'dark')
-        box('B',500,145,510)
-        box('C',285,245,433,'good')
-        box('D',772,245,453,'warm')
-        box('E',285,336,433,'good')
-        box('F',285,427,433,'good')
-        box('G',500,532,524,'dark')
-        box('H',270,636,423,'pink')
-        box('I',823,636,389,'warm')
-        box('K',823,744,389,'warm')
-        box('J',270,829,438,'good')
-        box('L',270,921,438,'good')
-        box('M',270,1013,384,'pink')
-        box('N',270,1105,438,'dark')
-        arrow('M500 81V113')
-        arrow('M500 174V195H285V213','good')
-        arrow('M500 195H772V213','warm')
-        arrow('M285 274V304','good')
-        arrow('M285 365V395','good')
-        arrow('M285 456V481H355V500','good')
-        arrow('M772 274V481H645V500','warm')
-        arrow('M395 561V606')
-        arrow('M482 636H625','pink')
-        caption(0,555,619,'pink')
-        arrow('M823 607V532H765','warm',True)
-        arrow('M270 665V797','good')
-        caption(1,304,785,'good')
-        arrow('M385 665V744H625','warm')
-        caption(2,504,727,'warm')
-        arrow('M823 773V829H492','warm')
-        arrow('M270 858V889','good')
-        arrow('M270 950V981','good')
-        arrow('M462 1013H1033V484H731V500','main',True)
-        caption(3,740,988,'main')
-        arrow('M270 1042V1073')
-        caption(4,312,1060,'good')
+        box('A',370,50,598,'dark')
+        box('B',370,147,556)
+        box('C',370,244,505,'pink')
+        box('D',853,244,380,'warm')
+        box('E',370,347,586,'good')
+        box('F',370,440,571,'good')
+        box('G',370,533,500,'pink')
+        box('H',853,533,380,'warm')
+        box('I',370,640,607,'dark')
+        box('J',370,731,571,'good')
+        box('K',370,822,571,'good')
+        box('L',370,913,571)
+        box('M',805,1036,423,'pink')
+        box('N',285,1036,415,'dark')
+        arrow('M370 79V115')
+        arrow('M370 176V212')
+        arrow('M623 244H660','warm')
+        caption(0,641,194,'warm')
+        arrow('M853 215V147H651','warm',True)
+        arrow('M370 273V315','good')
+        caption(1,409,296,'good')
+        arrow('M370 376V408','good')
+        arrow('M370 469V501','good')
+        arrow('M620 533H660','warm')
+        caption(2,641,483,'warm')
+        arrow('M370 562V608','good')
+        caption(3,409,588,'good')
+        arrow('M370 669V699')
+        arrow('M370 760V790')
+        arrow('M370 851V881')
+        arrow('M539 942V971H805V1004','pink')
+        caption(4,713,951,'pink')
+        arrow('M285 942V1004','good')
+        caption(5,339,977,'good')
+
     else:
         box('V',513,50,540,'dark')
         box('H',513,140,540)
@@ -200,9 +199,9 @@ def build():
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>NoteScope v1.0.1.4 · 使用与训练指南</title>
+<title>NoteScope v1.0.1.5 · 使用与训练指南</title>
 <style>{STYLE}</style></head><body id="top">
-<header><i class="ring" aria-hidden="true"></i>NoteScope<span>v1.0.1.4</span><a href="models/">模型目录</a><a href="README.md">Markdown</a></header>
+<header><i class="ring" aria-hidden="true"></i>NoteScope<span>v1.0.1.5</span><a href="models/">模型目录</a><a href="README.md">Markdown</a></header>
 <div class="wrap"><nav aria-label="目录"><p>使用与训练指南</p>{nav}
 <footer>Windows · macOS · Linux<br>页面和图表可离线阅读。</footer></nav>
 <main>{body}<a class="to-top" href="#top">回到顶部 ↑</a></main></div>

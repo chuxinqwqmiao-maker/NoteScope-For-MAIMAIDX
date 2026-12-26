@@ -8,7 +8,7 @@
 
 ## 卡住时怎样判断
 
-1. 请在遇到问题的 Codex 会话中发「请只调用 notescope_info，只告诉我 version、song_lookup.revision、chart_download、chart_cache 和 binaries.node，不输出任何路径」。本版应显示 `version=1.0.1.4` 和 `song_lookup.revision=1`。缺少字段请确认重新安装、重启并打开了新会话。
+1. 请在遇到问题的 Codex 会话中发「请只调用 notescope_info，只告诉我 version、song_lookup.revision、chart_download、chart_cache 和 binaries.node，不输出任何路径」。本版应显示 `version=1.0.1.5` 和 `song_lookup.revision=1`。缺少字段请确认重新安装、重启并打开了新会话。
 2. 如果停在网页搜索、没有调用 notescope_chart，先核对插件版本、模型能否看图和调用工具。如果反复改曲名，检查副标题、标点、DX 或标准谱。难度只填 MASTER 或 Re:MASTER 这样的名称。
 3. 如果停在同一次 notescope_chart 调用，检查网络、Node.js 和缓存。独立测试传入 test_id 时，此工具还会自动校时并生成校时图。查谱通过不代表校时一定成功。
 4. 反馈时给出系统、插件版本、模型名、最后一个工具名、等待时间和上述结果即可。请遮住路径、账号、玩家名和密钥。

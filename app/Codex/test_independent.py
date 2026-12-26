@@ -1085,7 +1085,7 @@ class Preparation(unittest.TestCase):
         self.assertIsNone(store.task_budget('Codex',None,1000000))
         self.assertEqual(store.task_budget('Codex',2400,1000000),2400)
         schemas={t['name']:t['inputSchema']['properties'] for t in server.tools}
-        for name in ('ready','vision','test','task','practice','analyze_by_ai','scan','resume'):
+        for name in ('ready','vision','test','task','scan','resume'):
             prop=schemas['notescope_'+name]['token_budget']
             self.assertNotIn('default',prop)
         for bad in (True,0,-1,999,100000001,1.2,'1200'):

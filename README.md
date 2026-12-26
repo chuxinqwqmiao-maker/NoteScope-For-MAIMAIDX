@@ -1,20 +1,29 @@
-# NoteScope v1.0.1.4
+# NoteScope v1.0.1.5
 
 **这把掉在哪几颗？下一把该练哪段？** NoteScope 可以把一段舞萌 DX 手元做成带判定记录的视频和能点选的时间轴。点掉分最高的那根柱子，就能跳回失误前，看当时打的是子弹、扫键、轴交互，还是哪一条星星。支持 Windows、macOS 和 Linux。这是舞萌玩家制作的非官方工具。
 
-[第一次使用](#快速开始) · [macOS 和 Linux 安装](#macos-和-linux-安装) · [Windows 安装](#windows-安装) · [四种模式](#选择分析模式) · [处理流程图](#从视频到复盘) · [核分示例](#如何计算达成率) · [看懂成片](#如何阅读复盘) · [训练原理](#模型是怎么训练的) · [历史评测](#如何看待模型成绩) · [本地训练](#用自己的视频训练) · [排查问题](#常见问题) · [隐私与许可](#隐私与许可)
+[第一次使用](#快速开始) · [macOS 和 Linux 安装](#macos-和-linux-安装) · [Windows 安装](#windows-安装) · [怎样开始复盘](#怎样开始复盘) · [处理流程图](#从视频到复盘) · [核分示例](#如何计算达成率) · [看懂成片](#如何阅读复盘) · [训练原理](#模型是怎么训练的) · [历史评测](#如何看待模型成绩) · [本地训练](#用自己的视频训练) · [排查问题](#常见问题) · [隐私与许可](#隐私与许可)
 
-> **先看版本和范围。** 这里是 v1.0.1.4 完整开放版。双端插件、运行模型、可继续训练的数值参数、训练代码、汇总统计与合成标注一起提供。无需原始数据库。[用浏览器离线阅读本页](README.html)。
+> **先看版本和范围。** 这里是 v1.0.1.5 完整开放版。双端插件、运行模型、可继续训练的数值参数、训练代码、汇总统计与合成标注一起提供。无需原始数据库。[用浏览器离线阅读本页](README.html)。
 >
 > **手元中有他人或个人信息时，先做遮挡并检查声音。** 本地模型可以独立给出判定。用 Codex 或 DeepSeek 认歌、看谱或复核时，选出的画面会交给你选的 AI，搜谱和找音源时还会用到曲名、谱种和难度。看详情请读[数据与隐私](app/PRIVACY.md)。
 
-**[Windows 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Open-Windows.zip) · [macOS 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Open-macOS.zip) · [Linux 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Open-Linux.tar.gz)**
+**[Windows 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-Open-Windows.zip) · [macOS 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-Open-macOS.zip) · [Linux 完整版](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-Open-Linux.tar.gz)**
 
-[只下载 R6.1 模型与源码](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Models-R6.1.zip) · [Windows 程序更新包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Windows.zip) · [所有附件的 SHA-256](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/SHA256SUMS.txt) · [版本记录](app/CHANGELOG.md)
+[只下载 R6.1 模型与源码](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-Models-R6.1.zip) · [Windows 程序更新包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-Windows.zip) · [所有附件的 SHA-256](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/SHA256SUMS.txt) · [版本记录](app/CHANGELOG.md)
 
-## v1.0.1.4 · 开场看不清曲名，或找到歌却读不到谱？
+## v1.0.1.5 · 一句话就能复盘
 
-**已装过判定模型的 Windows 玩家**　推荐下载 [带多语言读字的程序更新包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Windows-Cards.zip)。解压后先看 `START-HERE.txt`。更新插件、重启客户端并新建会话，请它查看 `notescope_info`。版本应为 `1.0.1.4`，`song_lookup.revision` 为 `1`，`card_reader_revision` 为 `2`。旧复盘不会自动重算。
+**附上手元说「分析手元」就行。** 想看这局掉在哪，直接说「帮我复盘这段视频」或「用 NoteScope 看看这把掉在哪」。不用再选模式。客户端支持指令时，`/ns` 和 `/ns test` 走同一套流程。
+
+- **先认歌和查谱，再用本机模型判定。** 助手核对取景、谱种、难度和时间轴，逐颗判断由本地 ONNX 完成。证据不足就留待核，不用聊天模型补判，不用结算分数倒猜错误。
+- **公开版不再提供直接视觉分析、训练采集两条指令。** 旧指令不会启动任务或偷偷切换模式。普通复盘不把视频或裁片加入训练库。仍可对旧工程明确发起改判，训练代码和模型继续开放。
+- **已有权重可以继续用。** 这次改的是入口和使用说明，模型参数没有变化。第一次用请下载对应系统的完整包并启用模型。缺少模型时先处理提示，无法直接用其他模式替代。
+- **更新后请重启客户端并新建对话。** 用 `notescope_info` 确认 `version=1.0.1.5`、`default_workflow=test` 和 `modes.test=onnx_only`。如果仍出现旧选项，请检查加载目录和旧版插件缓存。
+
+## 取景、认歌与查谱
+
+**已装过判定模型的 Windows 玩家**　推荐下载 [带多语言读字的程序更新包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-Windows-Cards.zip)。解压后先看 `START-HERE.txt`。更新插件、重启客户端并新建会话，请它查看 `notescope_info`。版本应为 `1.0.1.5`，`song_lookup.revision` 为 `1`，`card_reader_revision` 为 `2`。旧复盘不会自动重算。
 
 1. **开场保留曲名卡所在的圆屏。** 竖拍时同一张图保留顶屏、圆屏和下方留边。定位不可靠会保留整帧。开场摆过手机时，同一轮可以补看开场和结算附近的六张全幅图。双画面若无法分清，先对照样帧确认手元和内录的位置。可以只告诉助手一部分曲名，再核对候选。单字或纯数字需在不同画面重复读到才会作为本机读字候选，玩家也可直接提供曲名。
 2. **认到曲名后继续核对谱面。** 默认先查国服，缺少对应曲目、谱种或难度再查日服。Simai 缺正文、读取失败或物量不符时，会按已验证的谱面 ID 核对 WMC 的同谱文本。没有国服编号的日服曲可再查所属版本的公开目录。曲师栏为空的国服曲还要交叉核对同曲其他难度。总物量和 TAP、HOLD、SLIDE、TOUCH、BREAK 五类数量必须全部一致。仍有冲突就停止，不补造音符，也不替换玩家指定的本地谱面。
@@ -27,7 +36,7 @@
 
 **遇到认歌问题**　可以把原图里的完整曲名、谱种和难度告诉助手，继续当前这轮。准备编号闲置 30 分钟会过期。仅分享版本、模型自检摘要、错误码和谱面分项即可，不必公开原片、游戏账号或本机路径。独立查谱自检工具能在没有手元的情况下验证三张指定谱面并检查缓存。
 
-**日文、单字和混合曲名**　请确认 `song_lookup.card_reader_revision=2`。[多语言读字包 Cards](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Cards.zip) 需要单独下载，Windows-Cards 组合包已附带。完整解压后，Windows 打开 `Cards/Enable-Cards.cmd`。macOS 和 Linux 使用插件实际运行的 Python。使用本版自带安装器的玩家可在解压目录运行 `~/.notescope/runtime/v1.0.1.4/bin/python -B Cards/enable_cards.py --enable --prompt-deps`。已安装 RapidOCR 时可离线启用。没有安装时会先询问，确认后才会用 pip 安装到当前环境。不要在一个 Python 环境混装不同的 OpenCV 或 ONNX Runtime 发行包。
+**日文、单字和混合曲名**　请确认 `song_lookup.card_reader_revision=2`。[多语言读字包 Cards](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-Cards.zip) 需要单独下载，Windows-Cards 组合包已附带。完整解压后，Windows 打开 `Cards/Enable-Cards.cmd`。macOS 和 Linux 使用插件实际运行的 Python。使用本版自带安装器的玩家可在解压目录运行 `~/.notescope/runtime/v1.0.1.5/bin/python -B Cards/enable_cards.py --enable --prompt-deps`。已安装 RapidOCR 时可离线启用。没有安装时会先询问，确认后才会用 pip 安装到当前环境。不要在一个 Python 环境混装不同的 OpenCV 或 ONNX Runtime 发行包。
 
 查看 `song_lookup.card_reader_installed=true` 和 `multilingual_weights=verified`。前者说明可找到读字依赖，后者说明本机的多语言权重与指定文件一致。缺少附加权重时仍可使用 RapidOCR 自带识别器。缺少依赖、30 秒超时或手元没有完整曲名卡时，请补看原画或提供部分曲名。两个汉字或假名也可以查候选。相似假名或缺字只用于提示，确认前不能用来选谱或判分。此读字组件单独提供，不计入 29 个判定与研究网络。
 
@@ -45,7 +54,7 @@
 
 普通星星和 WiFi 星星都能复查。即使只有一条星星尾待核，程序也可以在三段同步检查都通过后，去另一侧的手元找证据。星头与尾巴各自计分，同拍按键不会代替星星尾。时间戳重复、只有一帧、两路证据冲突或叠星归属不清时，不会凭颜色或顶屏分差补判。
 
-**已有模型的玩家只需更新程序。** 重启客户端，新建对话，确认 `notescope_info` 显示 `1.0.1.4`，`tail_feedback.revision` 为 `1` 且 `tail_feedback.opencv` 为 `true`。保留旧工程，附上**原视频**重新运行 `/ns test`。要查某一颗为什么待核，按 Note 编号查看 `inference.csv` 的「模型证据」和「待核原因」。实际扣分写在 `events.csv`。
+**已有模型的玩家只需更新程序。** 重启客户端，新建对话，确认 `notescope_info` 显示 `1.0.1.5`，`tail_feedback.revision` 为 `1` 且 `tail_feedback.opencv` 为 `true`。保留旧工程，附上**原视频**重新运行 `/ns test`。要查某一颗为什么待核，按 Note 编号查看 `inference.csv` 的「模型证据」和「待核原因」。实际扣分写在 `events.csv`。
 
 [多语言组件与启用说明](app/clients/cards/README.md) · [复现星星尾合成测试](tests/verify_tail_synthetic.py) · [本版更新记录](app/CHANGELOG.md)
 
@@ -55,7 +64,7 @@
 
 现在，内录里大量按键读不到字时，程序会分别检查开头、中间和结尾的两路画面。位置和时间都对得上，才用实体手元补查。原来已判的音符保持不变，两边都看不清或证据冲突的音符继续待核。**至少一半音符待核时，视频显示判定覆盖率和待核数，网页与总结图标明达成率未知。** 覆盖率只说明有多少音符得到了判定，不能用来推算准确率。
 
-**检查旧复盘**　旧成片不会自动重算。要查看原有结果，下载[双画面检查工具](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Dual-Check.zip)。解压后用 `NoteScope-Check-Review.html` 打开旧复盘网页或推理明细。有原工程和原视频时还可用 `Check.cmd` 做本地对照。无需上传手元。
+**检查旧复盘**　旧成片不会自动重算。要查看原有结果，下载[双画面检查工具](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-Dual-Check.zip)。解压后用 `NoteScope-Check-Review.html` 打开旧复盘网页或推理明细。有原工程和原视频时还可用 `Check.cmd` 做本地对照。无需上传手元。
 
 [双画面检查工具说明](tools/dual_check/README.md) · [可复现的合成测试](tests/verify_dual_synthetic.py)
 
@@ -66,12 +75,12 @@
 | 使用场景 | 下载与安装 |
 | --- | --- |
 | Codex、DeepSeek Harness（DSH） | 用对应系统的完整包。Windows 已有模型时可只下载程序更新包 |
-| 安卓 DSHA | [DSHA 预览包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-DSHA-preview.zip) · 导入插件 ZIP 后用 `/ns doctor` 检查环境 |
-| Google Antigravity | [Antigravity 与通用 MCP 预览包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Antigravity-preview.zip) · 按包内说明检查依赖和安装插件 |
+| 安卓 DSHA | [DSHA 预览包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-DSHA-preview.zip) · 导入插件 ZIP 后用 `/ns doctor` 检查环境 |
+| Google Antigravity | [Antigravity 与通用 MCP 预览包](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-Antigravity-preview.zip) · 按包内说明检查依赖和安装插件 |
 | Claude Code、Cursor、GitHub Copilot、TRAE | 下载上面的通用 MCP 包。解压后用 `python setup.py config` 加上 `claude`、`cursor`、`copilot` 或 `trae`，把输出合并到原配置 |
-| 卡在找谱面 | [查谱自检工具](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Codex-Chart-Check.zip) · 不需要手元。要检查当前对话加载的插件，可请它只调用 `notescope_info`，确认 `version` 为 `1.0.1.4`、`chart_regions` 为 `["cn","jp"]` |
+| 卡在找谱面 | [查谱自检工具](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-Codex-Chart-Check.zip) · 不需要手元。要检查当前对话加载的插件，可请它只调用 `notescope_info`，确认 `version` 为 `1.0.1.5`、`chart_regions` 为 `["cn","jp"]` |
 
-[其他客户端说明](app/clients/README.md)包含模型导入、安装步骤与验证范围。预览包不带模型。DSHA 尚未验证安卓真机。通用 MCP 客户端已测试配置命令和工具接口，菜单与斜杠命令取决于客户端。DSH、DSHA 和 Antigravity 的插件清单用兼容 SemVer 的 `1.0.1+4`，程序自检显示 `1.0.1.4`。
+[其他客户端说明](app/clients/README.md)包含模型导入、安装步骤与验证范围。预览包不带模型。DSHA 尚未验证安卓真机。通用 MCP 客户端已测试配置命令和工具接口，菜单与斜杠命令取决于客户端。DSH、DSHA 和 Antigravity 的插件清单用兼容 SemVer 的 `1.0.1+5`，程序自检显示 `1.0.1.5`。
 
 **查谱实测**　按 2026 年 12 月 25 日的[日服曲目表](https://maimai.sega.jp/song/)筛选版本号 27000 至 27008 的曲目，去掉宴会场，得到 47 首歌、48 张常规 MASTER 谱。Codex 与 DSH 分别用相同的页面快照核验，42 张通过，4 张正文为空，2 张分项数量冲突。测试用曲《Elusive Enforcer》DX MASTER 定数 13.9，五项共 999 颗，已通过。这个结果衡量当时能否取得并核实谱面，不能用来估算手元判定准确率。
 
@@ -87,7 +96,7 @@
 | macOS | `sh install.command install both --models --r61` |
 | Linux | `sh install.sh install both --models --r61` |
 
-只用一端时将 `both` 改为 `codex` 或 `dsh`。新手可直接用安装菜单。重启客户端，新建会话，检查 `notescope_info` 显示 `1.0.1.4` 且 `r61.state` 为 `enabled`。`NOTESCOPE_R61_MODELS=off` 可关闭，原模型目录不变。只更新插件不会自动启用实验权重。旧版同名预览如果仍留在客户端，请重新安装并检查 `r61` 字段。
+只用一端时将 `both` 改为 `codex` 或 `dsh`。新手可直接用安装菜单。重启客户端，新建会话，检查 `notescope_info` 显示 `1.0.1.5` 且 `r61.state` 为 `enabled`。`NOTESCOPE_R61_MODELS=off` 可关闭，原模型目录不变。只更新插件不会自动启用实验权重。旧版同名预览如果仍留在客户端，请重新安装并检查 `r61` 字段。
 
 **模型训练记录**　截至本轮冻结，54 条手元中历轮共有 42 条入训。最新的判定字网络用了 40 条、24 首曲目、5,906 颗核读标注。遮挡轨迹网络从 2,590 颗真实音符构造 10,916 种遮挡情形。
 
@@ -95,7 +104,7 @@
 
 [模型、训练原理和局限](supplements/r6.1/README.md) · [网络接口与摘要](supplements/r6.1/networks.json) · [汇总评测](supplements/r6.1/evaluation.json) · [可编辑参数](supplements/r6.1/parameters/) · [升级前的 v1.0.0](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.0)
 
-**Windows 上装过旧版的玩家**　已有模型可以继续用。解压程序更新包，运行 `Codex/Install.cmd` 或 `DSH/Install-DSH.cmd`，重启客户端并新建对话。请 AI 调用 `notescope_info`，确认版本为 `1.0.1.4` 且 `chart_regions` 包含 `cn` 和 `jp`。若仍显示旧版，先核对本次安装的客户端和插件目录。
+**Windows 上装过旧版的玩家**　已有模型可以继续用。解压程序更新包，运行 `Codex/Install.cmd` 或 `DSH/Install-DSH.cmd`，重启客户端并新建对话。请 AI 调用 `notescope_info`，确认版本为 `1.0.1.5` 且 `chart_regions` 包含 `cn` 和 `jp`。若仍显示旧版，先核对本次安装的客户端和插件目录。
 
 **找谱和对音**　确认曲名、谱种和难度后，程序会自动找公开谱面，核对各类音符数量，再存到电脑里。下次可以直接用。看图、查谱、校时没有固定次数上限。默认只统计 AI 用量，想限制这一次的消耗才在命令末尾加 `budget:N`。
 
@@ -103,7 +112,7 @@
 
 ### 装好后，第一把怎么复盘
 
-1. **把手元发进新对话。** 在 DeepSeek Harness 里附上视频，输入 `/ns test`。在 Codex 里可以直接说“用 NoteScope 测这段手元，自动找谱和对音，用本地模型判掉分，导出视频和网页”。没装判定模型也能用 `/ns analyzeByAI` 请 AI 看图。
+1. **把手元发进新对话，说「分析手元」。** 没有必要重复指定插件或选择模式。也可以直接发送 `/ns test`。缺少判定权重时请先在完整包内启用。
 2. **先看哪里掉得多。** 打开 `曲名-review.html`，让同名 MP4 留在旁边。柱子越高，代表这段掉的达成率越多。点柱子跳回失误前，再点“绝赞落”、GREAT、GOOD 或 MISS，只看你想练的判定。
 3. **再看是哪种配置。** 例如“轴交互 6 / 19，31.6%”表示看清的 19 颗里有 6 颗掉分。实际扣了多少达成率要看旁边的损失值。想发给朋友就用 `曲名-review.zip`，解压后打开网页即可。
 
@@ -123,14 +132,14 @@
 
 | 你想做什么 | 选择哪一份 | 解压后能做什么 |
 | --- | --- | --- |
-| macOS 复盘 | `NoteScope-v1.0.1.4-Open-macOS.zip` | 用 `sh install.command` 选择安装 Codex 或 DSH，附公开模型与训练工具 |
-| Linux 复盘 | `NoteScope-v1.0.1.4-Open-Linux.tar.gz` | 用 `sh install.sh` 选择安装 Codex 或 DSH，附公开模型与训练工具 |
-| 第一次在 Windows 上用本地模型判掉分 | `NoteScope-v1.0.1.4-Open-Windows.zip` | `app/` 有双端程序，`models/` 有判定模型，`training/` 有训练代码和数值参数，`data/` 有统计与合成样例 |
-| Windows 上只看代码、请 AI 看图或已有模型 | `NoteScope-v1.0.1.4-Windows.zip` | 双端源码、安装入口、回归与发布工具。模型另配 |
-| Windows 已有判定模型，想加强认歌 | [Windows-Cards.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Windows-Cards.zip) | 两端程序、查谱自检和可选中日英读字组件，原有判定模型继续用 |
-| 给现有 v1.0.1.4 单独增加多语言曲名卡 | [Cards.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Cards.zip) | 只用于读曲名。先安装插件和依赖，再启用 |
-| 只研究 R6.1 模型 | `NoteScope-v1.0.1.4-Models-R6.1.zip` | 15 个辅助网络、数值参数、结构、验证、微调与导出代码。无需登录 |
-| 双画面大量待核或星星尾缺字 | `NoteScope-v1.0.1.4-Dual-Check.zip` | 可离线读旧复盘网页或明细。有原工程和原视频时，还能比较两路画面 |
+| macOS 复盘 | `NoteScope-v1.0.1.5-Open-macOS.zip` | 用 `sh install.command` 选择安装 Codex 或 DSH，附公开模型与训练工具 |
+| Linux 复盘 | `NoteScope-v1.0.1.5-Open-Linux.tar.gz` | 用 `sh install.sh` 选择安装 Codex 或 DSH，附公开模型与训练工具 |
+| 第一次在 Windows 上用本地模型判掉分 | `NoteScope-v1.0.1.5-Open-Windows.zip` | `app/` 有双端程序，`models/` 有判定模型，`training/` 有训练代码和数值参数，`data/` 有统计与合成样例 |
+| Windows 上查看代码或更新已有模型的插件 | `NoteScope-v1.0.1.5-Windows.zip` | 双端源码、安装入口、回归与发布工具。模型另配 |
+| Windows 已有判定模型，想加强认歌 | [Windows-Cards.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-Windows-Cards.zip) | 两端程序、查谱自检和可选中日英读字组件，原有判定模型继续用 |
+| 给现有 v1.0.1.5 单独增加多语言曲名卡 | [Cards.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.5/NoteScope-v1.0.1.5-Cards.zip) | 只用于读曲名。先安装插件和依赖，再启用 |
+| 只研究 R6.1 模型 | `NoteScope-v1.0.1.5-Models-R6.1.zip` | 15 个辅助网络、数值参数、结构、验证、微调与导出代码。无需登录 |
+| 双画面大量待核或星星尾缺字 | `NoteScope-v1.0.1.5-Dual-Check.zip` | 可离线读旧复盘网页或明细。有原工程和原视频时，还能比较两路画面 |
 | Windows 上只装一个客户端 | 解压上面任一包并进入对应客户端目录 | 完整版先进入 `app/`，程序更新包从根目录进入 `Codex/` 或 `DSH/` |
 
 整个流程不需要原作者的训练库。自检使用合成音画，不用登录 Codex 或 DeepSeek，也不会启动真实视频任务。Windows 下载后先用 `Get-FileHash -Algorithm SHA256 文件名` 对照可信渠道给出的校验值，完整解压到长期保留的目录。对来源不明的模型和安装器不要直接运行。
@@ -139,7 +148,7 @@
 
 先下载对应系统的完整包，解压到普通用户可写的目录，打开终端并进入解压后的文件夹。两个包都能安装 Codex、DeepSeek Harness（DSH）或两者。程序会把运行用的插件和 Python 依赖保存在当前用户目录。安装后可以移走下载目录，保留压缩包方便以后检查和卸载。
 
-**平台测试**　此前在苹果芯片的 Mac 和 Ubuntu 24.04 的 x86-64 环境中，使用 Python 3.12、Codex CLI 0.171.0 和 DSH 0.3.0-rc.4 的 Web 配置。验证包括安装、重复安装、移动解压目录、两端各 22 个工具、中文画面、Simai 读谱、公开权重推理、合成视频混音导出和卸载。测试没用私人手元或付费模型。其他环境的验证情况及运行日志见[本次发布记录](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.4)。
+**平台测试**　此前在苹果芯片的 Mac 和 Ubuntu 24.04 的 x86-64 环境中，使用 Python 3.12、Codex CLI 0.171.0 和 DSH 0.3.0-rc.4 的 Web 配置。验证包括安装、重复安装、移动解压目录、当时版本的两端工具、中文画面、Simai 读谱、公开权重推理、合成视频混音导出和卸载。测试没用私人手元或付费模型。其他环境的验证情况及运行日志见[本次发布记录](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.5)。
 
 ### 准备命令行工具
 
@@ -155,7 +164,7 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 
 ### 选择一个插件或两端都装
 
-在下载目录用 `shasum -a 256 NoteScope-v1.0.1.4-Open-macOS.zip` 或 `sha256sum NoteScope-v1.0.1.4-Open-Linux.tar.gz` 对照发布页的 `SHA256SUMS.txt`。下面的命令从解压后的目录运行。直接执行第一列的命令会显示中文菜单。
+在下载目录用 `shasum -a 256 NoteScope-v1.0.1.5-Open-macOS.zip` 或 `sha256sum NoteScope-v1.0.1.5-Open-Linux.tar.gz` 对照发布页的 `SHA256SUMS.txt`。下面的命令从解压后的目录运行。直接执行第一列的命令会显示中文菜单。
 
 | 系统 | 安装 Codex 并启用模型 | 安装 DSH Web 并启用模型 |
 | --- | --- | --- |
@@ -164,8 +173,8 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 
 - 想两端都装，把 `codex` 或 `dsh` 换成 `both`。只装插件、继续用自己的模型时去掉 `--models`。不要用 `sudo` 启动 NoteScope。安装器首次联网下载 Python 依赖，随后用合成样例自检，再注册插件。指定解释器时可设置 `NOTESCOPE_PYTHON` 为 Python 的绝对路径。
 - DSH 默认安装到 `web`。这套命令适合在当前电脑运行的 DSH Web，远程服务器的 DSH 无法直接读取你电脑里的视频。已安装且初始化 DSH 桌面版时，先退出桌面版，使用它提供的命令行，加 `--profile desktop`。已有的 `tui` 配置可选 `--profile tui`。检查和卸载时要选择同一个配置。
-- 重启对应客户端，新建对话。选能看图的模型，附上手元。DSH 输入 `/ns test`。Codex 可以说“用 NoteScope 跑独立测试，帮我找谱、校时、复盘并导出网页和视频”。未启用本地权重时可用 `/ns analyzeByAI`。
-- 安装器只启用经过清单验证的公开模型。在 `~/.notescope/models` 找到另一套文件时会保留并停止。已有 `NOTESCOPE_JUDGE_MODEL` 或 `NOTESCOPE_DX_MODEL` 时这些变量优先。各插件安装到 `~/.notescope/plugins`，独立 Python 环境在 `~/.notescope/runtime/v1.0.1.4`。安装器不更改系统 Python。
+- 重启客户端并新建对话，选能看图的模型。附上视频说「分析手元」，或在 DSH 发送 `/ns test`。
+- 安装器只启用经过清单验证的公开模型。在 `~/.notescope/models` 找到另一套文件时会保留并停止。已有 `NOTESCOPE_JUDGE_MODEL` 或 `NOTESCOPE_DX_MODEL` 时这些变量优先。各插件安装到 `~/.notescope/plugins`，独立 Python 环境在 `~/.notescope/runtime/v1.0.1.5`。安装器不更改系统 Python。
 
 ### 检查和卸载
 
@@ -176,7 +185,7 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 | 检查已安装的 DSH Web | `sh install.command check dsh` | `sh install.sh check dsh` |
 | 移除已注册的两端插件 | `sh install.command remove both` | `sh install.sh remove both` |
 
-只移除一端时把 `both` 改为 `codex` 或 `dsh`。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。安装器已包含本地判定和辅助读字所需的 ONNX Runtime、OpenCV 与 RapidOCR。需要其他可选组件时，使用 `~/.notescope/runtime/v1.0.1.4/bin/python -m pip` 管理同一个环境。
+只移除一端时把 `both` 改为 `codex` 或 `dsh`。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。安装器已包含本地判定和辅助读字所需的 ONNX Runtime、OpenCV 与 RapidOCR。需要其他可选组件时，使用 `~/.notescope/runtime/v1.0.1.5/bin/python -m pip` 管理同一个环境。
 
 **从源码使用**　可用 `sh ports/install.sh` 打开同一菜单。macOS 和 Linux 完整包还在顶层提供各自的安装入口。旧版仍可到 [v1.0.0 发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.0) 获取。
 
@@ -222,53 +231,49 @@ $env:NOTESCOPE_DX_MODEL = (Resolve-Path .\models\dx-simple.npz).Path
 
 | 客户端 | 操作 | 第一次分析 |
 | --- | --- | --- |
-| Codex | 确认 `codex` 可用，运行 `Install.cmd`。可在 Codex 目录执行 `python setup_codex.py check` | 重启并新建对话，附上视频，发送“用 NoteScope 直接分析这段手元，自动核对谱面，加入并对齐参考音乐，导出复盘” |
-| DSH | 先初始化桌面配置，从托盘退出，确认 `dsh` 可用，运行 `Install-DSH.cmd`，选 1 安装，选 4 检查 | 重启并新建对话，附上视频，发送 `/ns analyzeByAI --music` |
+| Codex | 确认 `codex` 可用，运行 `Install.cmd`。可在 Codex 目录执行 `python setup_codex.py check` | 重启并新建对话，附上视频，发送“用 NoteScope 分析这段手元，导出视频和网页” |
+| DSH | 先初始化桌面配置，从托盘退出，确认 `dsh` 可用，运行 `Install-DSH.cmd`，选 1 安装，选 4 检查 | 重启并新建对话，附上视频，发送 `/ns test` 或说「分析手元」 |
 
-任选一端即可。两个客户端分别安装，各有入口和运行配置。安装器首次运行可能调用 pip，更新前保留旧配置与自改源码。用 `notescope_info` 或客户端帮助确认加载的版本为 **v1.0.1.4**。Codex 由 `ns` 技能调用工具，直接说需求即可。下文的斜杠命令适用于 DSH。
+任选一端即可。两个客户端分别安装，各有入口和运行配置。安装器首次运行可能调用 pip，更新前保留旧配置与自改源码。用 `notescope_info` 或客户端帮助确认加载的版本为 **v1.0.1.5**。Codex 由 `ns` 技能调用工具，直接说需求即可。下文的斜杠命令适用于 DSH。
 
-## 选择分析模式
+## 怎样开始复盘
 
-| 你想做什么 | DSH 示例 | 谁来判掉分 | 是否把图片写入训练库 |
-| --- | --- | --- | --- |
-| 想知道这把掉在哪几段 | `/ns` | 电脑先找可疑的几颗，AI 对照手元和画面上的分数再看一次。少数清楚且没有重叠的判定字可直接计入 | 否 |
-| 没装判定模型，想让 AI 直接看 | `/ns analyzeByAI` | AI 直接看手元，不用本地判定模型或文字识别（OCR） | 否 |
-| 想单独测测本地模型能判出多少颗 | `/ns test` | AI 帮你认歌、找谱、对齐画面和音乐。每一颗由电脑上的判定模型（ONNX）来判，看不清就留作待核 | 否 |
-| 我有可用于改进模型的视频 | `/ns practice` | AI 核实新出现的判定字并画框，电脑校验后存入本地样本库 | 仅合格样本 |
+| 你想做什么 | 可以直接这样说 | 插件怎么处理 |
+| --- | --- | --- |
+| 看第一次复盘 | 附上视频，说「分析手元」 | 按 `/ns test` 自检、核对曲目、查谱校时、逐颗判定并导出 |
+| 找掉分多的地方 | 「帮我看看这把掉在哪」 | 同一套分析，打开网页后可按失分、配置和判定筛选 |
+| 只保留现场声 | 「复盘这段手元，只保留原声」 | DSH 也可用 `/ns test --original`。需要参考音源时请说明并提供有权使用的文件 |
+| 恢复原任务 | `/ns resume 任务编号` | 仅续做原来的工作。已判完的任务只恢复导出，已停用的旧模式不会重新启动 |
+| 修订已有记录 | 「把这份工程里第 128 颗再核对一下」 | 明确指定原工程、原视频和音符，另存修订稿，保留原结果 |
 
-- **在 Codex 做独立测试**，可说“用 NoteScope 独立测试附件，自动找谱、对音，只让本地模型判掉分，导出视频与网页”。若只要原声，请说明。缺少或损坏模型时会报告原因。
-- **选择声音**。`test` 和 `practice` 默认尝试寻找并混入同版音乐。其他模式加 `--music` 请求混音。`--original` 或 `--原声` 保留原声，与 `--music` 互斥。有自己的音源时，直接把它和手元一起发给 AI。
-- **选择复核量**。整曲分析指覆盖整首歌的时间范围。默认优先看分数对不上的几秒。需要逐颗视觉复核时，在支持的复核模式加 `--full-review`，会增加看图次数。机台只显示快慢时可在直接分析或采集使用 `--fast-late`。
-- **选择消耗上限**。默认只统计用量，查谱、校时、模型请求和局部复核均不设固定次数上限。示例 `/ns test budget:250000` 只对这一轮生效。每次只在命令末尾写一次，范围为 1,000 至 100,000,000，以当前对话已统计的用量为准，最后一次请求可能越过软上限。恢复不会继承旧限额。
+没有视频时，先补上附件或电脑能读到的路径。问用法、查看进度、暂停或取消不会启动新一轮。客户端需要加载 NoteScope 并能查看插件返回的样帧。不同客户端对自然语言和斜杠指令的支持不同，无法直接输入斜杠时可说「用 NoteScope 分析手元」。
+
+默认只统计用量，不设次数或 token 上限。Codex 和 DSH 可在本轮请求末尾写一次 `budget:250000`，范围为 1,000 至 100,000,000。恢复时不沿用上轮额度。没有用量数据的客户端无法执行预算，系统会提示。详情见下文的「任务、路径和用量」。
 
 ## 从视频到复盘
 
-下面以默认的 AI 和本地模型一起复盘为例。不同模式会跳过部分步骤，具体分支见图后的说明。
+新视频只进入 `/ns test`。下图里，查谱和校时使用同一轮编号。确认后只启动一次本地判定，后续预览、导出和复看沿用这份结果。
 
 ```mermaid
 flowchart TD
-  A["01 导入视频或指定片段"] --> B["02 核对曲名、谱种、难度与画面布局"]
-  B --> C["03 自动查谱、缓存与音源核验"]
-  B --> D["本机扫描键位、灯光和可读分数"]
-  C --> E["04 圆屏校正、镜像检查、首中尾校时"]
-  E --> F["05 预览画面与音轨，建立逐颗时间轴"]
-  F --> G["06 合并候选，定位最早一段分差"]
-  D --> G
-  G --> H{"07 区间与实读分数相符吗"}
-  H -->|"有差异且还有证据"| I["补读中点，复核附近几颗的新反馈"]
-  I --> G
-  H -->|"相符"| J["08 生成记录、编码视频、检查音频"]
-  H -->|"无法再缩小或无读数"| K["保留待核、差异和证据缺口"]
-  K --> J
-  J --> L["09 交付 MP4、交互网页和核分说明"]
-  L --> M{"10 用户有修订吗"}
-  M -->|"导出修订文件，另存新版"| G
-  M -->|"完成"| N["保留本地工程以便追溯"]
+  A["01 附视频说「分析手元」或发送 /ns test"] --> B["02 自检本地权重、读取内嵌样帧"]
+  B --> C{"03 看清曲名、谱种、难度和取景了吗"}
+  C -->|"看不清"| D["补看曲名卡和结算，查候选或请玩家补充"]
+  D --> C
+  C -->|"已确认"| E["04 复用已验缓存，缺谱先查国服，再查日服"]
+  E --> F["05 核对物量、镜像、首中尾时间和音源"]
+  F --> G{"06 谱面和校时都可靠了吗"}
+  G -->|"证据不足"| H["说明原因并停止，保留查到的线索"]
+  G -->|"已核实"| I["07 按 test_args 启动一次本地 ONNX 判定"]
+  I --> J["08 统计已识别掉分和待核，不按总分补判"]
+  J --> K["09 预览后生成视频、交互网页和总结图"]
+  K --> L["10 点击时间轴回看，按判定和配置筛选"]
+  L -->|"明确要求改判"| M["只核对指定音符，另存修订稿"]
+  L -->|"无需修改"| N["保留原复盘和工程"]
 ```
 
-- 查谱和本机扫描在条件允许时并行，同一段对话也能依次做完。查谱、确认版本、校时、预览有先后依赖。取景不可靠时先修取景，时间错位时先修校时。
-- `analyzeByAI` 由 AI 看画面里的判定。`test` 对好谱面和时间后，由本地模型逐颗给出判定，再统计和导出。即使知道机台成绩，也不会按分数去补判。若又做人工修订，保留初版独立结果供对照。
-- `practice` 在复核结束时还会尝试把审核过的等级字写入库。采集、核分、视频编码各有独立结果，一项成功无法代替另外两项。
+- 权重不可用、取景看不清或无法确认同一张谱时，先说明缺少哪项。可用原编号补图或更正曲名，无需反复从头启动。
+- `notescope_ready` 返回样帧和 `test_id`。`notescope_chart` 核实谱面并产生 `test_args`。随后调用 `notescope_test`，用返回的 `render_args` 先预览再导出。普通复盘不经过视觉改判、收集样本或训练环节。
 
 ### 谁在执行每一步
 
@@ -277,8 +282,8 @@ flowchart TD
 | 认歌 | 看手元截图，确认曲名、DX / 标准、难度和机位 | ffprobe 获取时长、宽高、音轨，抽图、列本机谱面候选 |
 | 找谱 | 核对是不是这张谱，有没有选错难度或版本 | 找公开谱面，核对五种音符各有多少颗，记下节拍和星星轨迹，缓存到电脑里 |
 | 对音和对画面 | 看八个键有没有左右反，检查开头、中间和结尾的节拍是否对得上 | 把拍斜的圆屏校正，按按键节奏和音乐找首音，检查后半首有没有越走越偏 |
-| 判定 | 混合或采集模式复核疑点，独立测试只准备输入 | ONNX 检测、时序分析、可选 DX 小网络和规则检查 |
-| 对分 | 看顶屏或圆屏显示的达成率，回看可疑的几颗 | 算出已识别的扣分范围，找到最早对不上分的片段 |
+| 判定 | 确认输入，不代替本地模型判断音符 | ONNX 检测、时序分析、可选 DX 小网络和规则检查 |
+| 对分 | 对照实机成绩回看失误 | 只统计已识别的扣分，保留待核和不确定区间 |
 | 看复盘 | 点柱子回放掉分前后，按判定和配置筛选 | 混入音乐，生成视频、网页，网页可另存总结图 |
 | 模型更新 | 筛选可用来源，审核标注，比较独立测试结果 | 数据集导出、显式训练、模型转换与自检 |
 
@@ -288,7 +293,7 @@ flowchart TD
 
 1. **看视频里的有效区域。** 区分只有手元的 `handcam` 和同时出现机台内录、实体手元的 `dual`。后者可以从内录读判定，再回看手元里的按键灯和动作。保留足够的起始、结束画面，有助于核对整曲条件。
 2. **从曲名缩小到唯一谱面。** 曲名相同可能对应不同谱种、难度或版本。先核 DX / 标准和难度，再对 TAP、HOLD、SLIDE、TOUCH、BREAK 五类物量与总数。DX 展示编号用基础曲号加 10000，标准使用基础曲号。曲绘和音源仍按歌曲查找。核实到定数时保留一位小数，只有标称等级就只显示等级。
-3. **自动查谱和校时。** AI 直接看 `notescope_ready` 的内嵌样帧。核实曲名、谱种、难度和取景后，给 `notescope_chart` 传 `video`、`title`、`chart_type`（`dx` 或 `standard`）和 `difficulty`。独立测试再传 `test_id`、`scene`。省略 `chart` 就会自动联网查谱，沿用返回的 `chart` 和 `level`。先找音源时 `notescope_music_search` 也能自动查谱。指定本机谱面则跳过自动下载。
+3. **自动查谱和校时。** AI 直接看 `notescope_ready` 的内嵌样帧。核实曲名、谱种、难度和取景后，给 `notescope_chart` 传 `video`、`title`、`chart_type`（`dx` 或 `standard`）和 `difficulty`。同一轮还要传 `test_id`、`scene`。省略 `chart` 就会自动联网查谱，沿用返回的 `chart` 和 `level`。先找音源时 `notescope_music_search` 也能自动查谱。指定本机谱面则跳过自动下载。
    - **先查国服，缺谱再查日服。** [落雪曲库](https://maimai.lxns.net/) 没有这首歌、这个谱种或指定难度时，插件会核对[日服官方曲目](https://maimai.sega.jp/song/)及 [arcade-songs](https://arcade-songs.zetaraku.dev/maimai/) 中的曲名、作者、谱种、难度、等级和分项物量。例如 `LAMIA` 的 DX MASTER 走国服，`ヤミナベ!!!!` 的 DX MASTER 可以转到日服。国服连接失败、同名冲突或画面物量不符时会明确提示。无需输入服务器参数。
    - 插件按谱种读取 Simai 的 [DX 目录](https://w.atwiki.jp/simai/pages/808.html) 或 [标准谱目录](https://w.atwiki.jp/simai/pages/32.html)，只从同站数字编号页面提取指定难度。目录已列出歌名的页面也可能还没填谱。只有本机解析无警告，且 TAP、HOLD、SLIDE、TOUCH、BREAK 和总数全部对上才缓存。仍可核对视频旁和 `~/.notescope/charts` 下的本机候选。
    - 在 `notescope_info` 里看到 `chart_regions` 为 `["cn","jp"]` 即已加载此功能。查谱结果的 `region` 表示核验所用的曲库，无法据此判断玩家在哪个服务器游玩。日服独有曲目没有可靠编号时，复盘中 ID 显示为 `—`。定数以谱面资料为准。
@@ -323,9 +328,9 @@ flowchart TD
 - **处理特殊音符。** HOLD 的结束时间影响结算。星头和星星终点分别检查，掉分的星星用 `★1z5★`、`★1w5★` 这类谱面写法标明路径。滑尾灰色 TOO LATE 对应 MISS。重叠、反光或手部遮挡导致归属不清时保留待核。
 - **区分结果的含义。** `CRITICAL_PERFECT` 和 `PERFECT` 是具体等级。`NORMAL` 仅说明没有观察到需要扣分的判定，无法保证精确区分两类黄字。`UNCERTAIN` 表示证据不足。局部复核中还可能有尚未查看的音符。后三者应分开理解。
 
-### 07　先找第一处分差
+### 07　明确要求改判已有工程时，如何核对分差
 
-混合复核把可读的顶屏数值沿原片时间排列。默认 `decrement` 从上限减损失，`accumulate` 对应从 0% 起加。后者需按当时已结算音符的类型、权重、HOLD 尾判和绝赞奖励估算进度。把后半段的分数拿来对比前半段会制造假异常。反光时保留最近读数的真实时间，缺失处留空。
+普通分析不根据分数改判。只有显式复核已有工程时，才把可读的顶屏数值沿时间排列。默认 `decrement` 从上限减损失，`accumulate` 对应从 0% 起加。后者需按当时已结算音符的类型、权重、HOLD 尾判和绝赞奖励估算进度。把后半段的分数拿来对比前半段会制造假异常。反光时保留最近读数的真实时间，缺失处留空。
 
 1. 计算每个检查点之前已确认损失的上下界，和同一时刻的实读数比较。片段需要同一段的起点和可获得分值。
 2. 找到最早冲突的一段。若前后跨度很大且中间分数可读，就补查中点缩小范围。看不清时改查候选反馈。圆屏五档累计计数或结算表可辅助排除不可能的解释。
@@ -478,19 +483,13 @@ flowchart TD
 
 ## 用自己的视频训练
 
-### A　先采集和复核
+### A　先准备有权使用的标注
 
-在 DSH 发送 `/ns practice` 并附上有权使用的素材，或在 Codex 要求“训练采集，核分后只把核实的新判定文字框写入本地库”。看结束回执时分别记录以下结果。
+**普通复盘不会自动生成训练数据。** 公开版分析入口不做训练采集。以下内容面向想研究模型的开发者，有现成模型的玩家不用准备训练库，也不必提交手元。
 
-| 检查项 | 需要确认的内容 |
-| --- | --- |
-| 成片 | 是否编码成功，输出目录在哪里，是否真正混入音乐 |
-| 核分 | 相符、存在差异、读数不可用或只核实片段。列出未审和待核 |
-| 写库 | `added` 新增、`updated` 更新、`unchanged` 重复、`protected` 人工保护、`skipped` 跳过、`withdrawn` 撤下。零新增时查看原因 |
-
-两端默认使用 `%USERPROFILE%\.notescope\practice.sqlite3`，可用 `NOTESCOPE_LIBRARY` 指定独立数据库。库里有裁片和历史记录。请让 AI 调用 `notescope_library` 查看分布，或在下面的插件目录运行 `python studio.py stats`。
-
-在 `audit.html` 中复核编号、等级、代表帧、方向与框，导出 `decisions.json`。用 `studio.py apply` 核对原片并生成新的修订目录。需要撤销采集时，依据 `collection.json` 中的批次号运行 `studio.py undo`。撤销改变有效记录，历史图片、已经导出的数据集和模型仍然保留。下次训练前重新导出数据。
+- 可用公开的合成标注示例检查格式。自备数据须取得相应授权，并在受保护的工作目录中核实判定字、对应音符、帧和边框。不要把待核、自动候选、靠总分推算的等级当作真值。
+- 保留旧审核库时，先做备份。按原片分组划分训练集和验证集，避免相邻帧同时出现在两边。`NOTESCOPE_LIBRARY` 可指定独立的本地库。撤销标签不会删除历史图片或已经训练出的模型。
+- 已有审核工程可在 `audit.html` 复核，导出 `decisions.json`。用 `studio.py apply` 校验原片并另存修订，不要把工程目录、真实手元或截图放进公开仓库。
 
 ### B　从审核库训练一个五类检测器
 
@@ -577,13 +576,13 @@ python -B -X utf8 pack_release.py
 | 现象 | 优先检查 |
 | --- | --- |
 | 已找到谱面，为什么没开始判定 | `NS_TEST_ARGUMENTS` 表示模型尚未启动，可以沿用本轮校时和音源更正参数。`NS_TEST_EXPIRED` 表示校时已失效或已用过，先查是否已有任务在跑。若提示 `NS_CHART_MISMATCH`，先确认 DX / 标准、难度和整谱物量是否选对 |
-| 新电脑没有原训练库 | 直接使用已校验的公开权重。采集时才需要本机新库 |
+| 新电脑没有原训练库 | 直接使用已校验的公开权重，公开版复盘不读写私人训练样本 |
 | `NS_VISION_REQUIRED` | 检查当前对话能不能看到插件发来的图。重启后检查插件版本，并确认你选的 AI 支持看图 |
 | `NS_MODEL_UNAVAILABLE` 或 `NS_INFERENCE_FAILED` | 插件实际使用的 Python、ONNX Runtime、主模型和配套清单是否属于同一套。先做 CPU 自检 |
 | `NS_TIMING_UNCERTAIN` 或后半首越看越偏 | 先查是否同一版本和镜像，再看开头、中间、结尾的节拍是否都对上，再检查片段起点、时间单位、帧率和跳剪 |
 | 灯光很亮却没有判定 | 检查键位校正、内外圈和新旧反馈。确认手遮挡、过曝和前一颗残留。灯光亮度不能单独定级 |
 | 明明有声音却没补音乐 | 看导出结果里有没有 reference_mixed，再核对音乐覆盖的时长，检查参考音乐是否同版 |
-| 有视频却零新增样本 | 查 `collection`。可能没有独立清晰字、样本重复、受人工决定保护，或运行的是非采集模式 |
+| 分析后为什么训练库没增加 | 普通复盘不写训练库。研究模型请看[用自己的视频训练](#用自己的视频训练) |
 | 网页打不开视频 | 完整解压，保持网页和它引用的视频位于同一目录。检查改名后的实际引用 |
 | 统计和体感不同 | 先查待核、未审、总物量与时间位置，再分别看损失百分比和配置掉分频率 |
 

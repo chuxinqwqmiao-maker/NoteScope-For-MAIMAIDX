@@ -145,7 +145,7 @@ def split_groups(labels):
     return val,all_counts-counts,counts
 
 def write_dataset(dest,labels,copy_crop):
-    if not labels:raise ValueError('没有有效字框。用 /ns practice 采集并标出单个清晰判定字')
+    if not labels:raise ValueError('没有有效字框。请在独立的训练工具中准备已获授权的标注。')
     val,train_counts,val_counts=split_groups(labels)
     dest=dest.resolve();dest.mkdir(parents=True,exist_ok=False)
     for kind in ['images','labels']:

@@ -24,7 +24,7 @@ def test(folder):
     os.environ['NOTESCOPE_LIBRARY']=str(folder/'isolated.sqlite3')
     schema={t['name']:t['inputSchema']['properties'] for t in server.tools}
     for key in ('analyze_by_ai','practice','model_start'):
-        assert 'fast_late' in schema['notescope_'+key]['judge_display']['enum']
+        assert 'notescope_'+key not in schema
     assert 'judge_display' not in schema['notescope_test']
     blocked('test',judge_display='fast_late')
     for tool,field in [('model_read','marks'),('verify','decisions')]:

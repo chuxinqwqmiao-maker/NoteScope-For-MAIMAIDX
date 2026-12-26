@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.0.1.4'
+VERSION = '1.0.1.5'
 
 
 def require(ok, message):
@@ -78,11 +78,19 @@ def verify_adapter(name, env, weights):
                                 'clientInfo': {'name': 'notescope-preflight', 'version': VERSION}}),
                 ('tools/list', {}), ('tools/call', {'name': 'notescope_info', 'arguments': {}}),
                 ('tools/call', {'name': 'notescope_vision', 'arguments': {}})]
+    retired = ('notescope_practice', 'notescope_analyze_by_ai', 'notescope_model_start')
+    # Some clients keep the previous catalog across upgrades. Probe only empty
+    # requests so even an accidentally retained tool cannot create a video job.
+    requests.extend(('tools/call', {'name': key, 'arguments': {}}) for key in retired)
     msg = ''.join(json.dumps(dict(jsonrpc='2.0', id=ix, method=k, params=p))+'\n'
                   for ix, (k, p) in enumerate(requests, 1))
     py = [sys.executable, '-B', '-X', 'utf8']
     raw = run([*py, server], folder, env, msg.encode())
-    start, tools, state, vision = [json.loads(v)['result'] for v in raw.splitlines()]
+    start, tools, state, vision, *old = [json.loads(v)['result'] for v in raw.splitlines()]
+    require(len(old) == len(retired) and all(item.get('isError') and '/ns test' in item['content'][0]['text']
+                                             for item in old), name+' 不应接受旧版入口。')
+    require(all(key in start.get('instructions', '') for key in ('分析手元','/ns test','notescope_ready'))
+            and all(key not in start['instructions'] for key in retired), name+' 公开版分析引导不正确。')
     info = json.loads(state['content'][0]['text'])
     require(start['serverInfo']['version'] == info['version'] == VERSION
             and info['display_version'] == 'v'+VERSION and info['platform'] == name
@@ -90,9 +98,12 @@ def verify_adapter(name, env, weights):
             name+' 清单和服务版本不一致')
     names = {k['name'] for k in tools['tools']}
     required = {'notescope_chart', 'notescope_music_search', 'notescope_music_verify',
-                'notescope_practice', 'notescope_ready', 'notescope_test', 'notescope_analyze_by_ai',
+                'notescope_ready', 'notescope_test', 'notescope_resume',
                 'notescope_scan', 'notescope_task', 'notescope_render'}
-    require(required <= names and len(names) == 22, f'{name} 入口不齐。{sorted(required-names)}')
+    require(info.get('default_workflow')=='test' and info.get('modes')=={'test':'onnx_only'}
+            and names.isdisjoint(retired) and info.get('first_tool')=='notescope_ready',
+            name+' 公开版新分析入口必须是 /ns test')
+    require(required <= names and len(names) == 19, f'{name} 入口不齐。{sorted(required-names)}')
     props = {t['name']: t['inputSchema']['properties'] for t in tools['tools']}
     require(all({'chart_type', 'note_total'} <= props[k].keys() for k in ('notescope_test','notescope_render'))
             and info.get('test_chart_checks') and info.get('test_argument_retry') and info.get('local_export_wait') and info.get('sync_binding')
