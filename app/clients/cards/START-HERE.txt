@@ -1,0 +1,50 @@
+NoteScope v1.0.1.4 · Windows 程序更新与多语言曲名卡
+适合已安装基础判定模型的 Windows 玩家。首次使用请先取 NoteScope-v1.0.1.4-Open-Windows.zip。
+
+先把压缩包完整解压到新文件夹，别与旧安装包混在一起。本包包含两端程序和独立查谱自检，不含基础判定权重。本组合包另带多语言曲名卡组件。都不会自动开始分析。
+
+① 可先跑查谱自检，无需手元
+打开 Chart-Check，双击 Check-Codex.cmd。需要 Python 3.10+、NumPy、Pillow、Node.js 和网络。自检只连接公开曲库和谱面站点，不上传手元，不获取音频，不安装插件。
+正常情况下能核对《Trrricksters!!》DX 紫谱 1,153 颗、国服《Latent Kingdom》DX 红谱 782 颗、日服《7 Wonders》DX 绿谱 262 颗。后两项会再次读取临时缓存。网络或站点变化时请保留失败步骤。即使自检成功，也要确认聊天客户端真的加载了新程序。
+
+② 更新自己使用的一端
+进入 NoteScope-v1.0.1.4 目录。
+• Codex 运行 Codex\Install.cmd。
+• DeepSeek Harness 运行 DSH\Install-DSH.cmd。
+完全退出并重启客户端，打开新对话。只想检查环境时做第 ① 步即可。
+安装器不替换已有权重。之前从未安装过模型、只复制过一个 judge.onnx 或提示模型不完整，请改用这次的 Open Windows 完整包，按 README.html 检查依赖及模型。已有自定义权重请保留，不要混合两套文件。
+
+③ 推荐启用曲名卡组件，尤其是日文曲名
+Windows-Cards 组合包可直接运行 Cards\Enable-Cards.cmd。已有 RapidOCR 可离线启用。缺少 Python 依赖时，只有输入 Y 才会联网安装到当前 Python。请用客户端实际运行的环境，不要混装多个 OpenCV 版本。启用工具只添加读字权重，不替换判定网络。保留原包内 README 便于查看停用方法。
+
+④ 在新对话里确认这次预览已生效
+可以直接复制下一段发给助手，不需要附视频。
+
+请只调用 notescope_info 和不带视频的 notescope_ready。告诉我 version、song_lookup 的 revision、card_reader_revision、card_reader_installed、multilingual_weights、card_reader_timeout_s、binaries.node，以及 model_profile 的 loaded、expected、matches_public 和 r61.state。不要输出文件路径、配置或完整日志。
+
+• 版本号为 1.0.1.4，song_lookup.revision 应为 1。缺少这个字段说明需要先核实插件是否已更新。
+• 本版还应显示 card_reader_revision=2 和 card_reader_timeout_s=30。已启用多语言读字时应有 multilingual_weights=verified 和 card_reader_installed=true。缺少附加权重时会使用 RapidOCR 自带读字模型。超时只会结束本次读字。可以对照补图或输入部分曲名继续，勿反复启动测试。
+• loaded=14、expected=14 且 matches_public=true 表示本次实际加载的基础网络与公开包一致。R6.1 是额外的待核建议，不影响曲库匹配。
+• card_reader_installed 只代表检测到本机读字依赖。为 false 时仍可看补图或提供部分曲名。可选依赖清单在所选端的 plugins\notescope\requirements-c.txt，需装在该插件实际使用的 Python 环境。不要在同一环境混装两个 OpenCV 发行包。
+• 本地分析还需要 FFmpeg、ffprobe 和 ONNX Runtime。终端与桌面应用可能使用不同的 Python 和 Node.js。
+
+⑤ 用原片开始复盘
+先检查画面里有没有需要遮挡的头像、玩家名或旁人。常规聊天客户端可能会把选出的手元画面交给所用的 AI。只在你接受的环境测试。
+新建对话，附上原视频，输入 /ns test。第一轮先不提示曲名，观察是否能看到顶屏、完整曲名卡、谱种和难度。若没看清，可以对助手说下面这段。
+
+请沿用这轮 test_id，先用 replay=title 补看全幅开场和结算，再单独用 identify=true 查曲库候选。不要重开 ready 或猜判定。看不清请告诉我缺哪项。
+
+遇到同名曲请对照曲师、BPM 和物量确认谱面 ID。已知地区时再指定国服或日服。不确定时可补充部分曲名，确认后沿用这轮编号查谱。
+《Latent Kingdom》DX EXPERT 的核查值为 ID 11612、BPM 201、TAP 530、HOLD 99、SLIDE 39、TOUCH 46、BREAK 68，共 782 颗。
+认曲通过后还要看首、中、尾校时是否一致，是否进入判定，是否有复盘视频和网页。曲库物量核对通过不代表逐颗判定一定正确。原片没有曲名卡或手部完全遮挡时，程序可能仍需确认。
+
+⑥ 遇到问题时可以这样反馈
+系统与客户端 / 版本及 song_lookup.revision
+模型加载数与 matches_public / 读字依赖是否可用 / card_reader_revision 和 multilingual_weights
+开场是否看到曲名卡 / 自动候选是否正确 / 是否补过曲名
+最后走到哪一步 / 谱面来源、总数与五项物量 / 如果失败请给错误码
+首中尾是否对齐 / 是否启动判定 / 待核数量 / MP4 和网页是否生成
+
+请勿公开原片、账号、完整本机路径、推理文件、密钥或整份日志。截图请先自行遮住个人信息。
+
+正式版下载与使用说明  https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.4

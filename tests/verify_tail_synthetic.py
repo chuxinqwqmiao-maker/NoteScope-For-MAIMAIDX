@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Offline end-to-end star-tail regression against the published v1.0.1.3 weights.
+"""Offline end-to-end star-tail regression against the published v1.0.1.4 weights.
 
 Only generated, silent footage is accepted. This script never opens a player
 recording. The chart and the camera geometry are known by construction.
@@ -24,7 +24,7 @@ def isolate(tmp, models):
     config = json.loads((models/'judge.bundle.json').read_text('utf-8-sig'))
     payload = json.dumps(config,sort_keys=True,separators=(',',':')).encode()
     if hashlib.sha256(payload).hexdigest()!=BUNDLE:
-        raise ValueError('请使用 v1.0.1.3 完整公开包的 models 目录。')
+        raise ValueError('请使用 v1.0.1.4 完整公开包的 models 目录。')
     if hashlib.sha256((models/'judge.onnx').read_bytes()).hexdigest()!=config['judge']:
         raise ValueError('判定权重与清单不一致。')
     for key in ('NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY','NOTESCOPE_DX_MODEL','NOTESCOPE_HOME',
@@ -85,7 +85,7 @@ def run(tmp,client,models):
     video,chart = fixture(tmp)
     geom = dict(scene='handcam',ring=[0,0,1,1],capture=None,cabinet=[0,0,1,1],quad=None)
     info,_ = call('info')
-    assert info['version']=='1.0.1.3'
+    assert info['version']=='1.0.1.4'
     assert info['tail_feedback']['revision']==1 and info['tail_feedback']['opencv']
     with (patch.object(sight,'describe',return_value={'code':'OK','layout':'handcam'}),
           patch.object(sight,'layout',return_value=geom),

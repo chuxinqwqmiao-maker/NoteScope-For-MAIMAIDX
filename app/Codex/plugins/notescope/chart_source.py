@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+from urllib.parse import quote
 
 import core
 import music_source as music
@@ -22,6 +23,10 @@ from sight import Reject
 
 PAGES = {'standard': 32, 'dx': 808}
 PAGE = 'https://w.atwiki.jp/simai/pages/{}.html'
+# One text file for an already identified chart. Never request a song archive,
+# follow media links, or send the player's title, recording or filename.
+WMC = 'https://download.wmc.pub/s/{:06d}/maidata.txt'
+WMC_INDEX = 'https://download.wmc.pub/api/v1/charts?version={}&limit=200&page=1'
 JP_SONGS = 'https://maimai.sega.jp/data/maimai_songs.json'
 JP_CHARTS = 'https://dp4p6x0xfi5o9.cloudfront.net/maimai/data.json'
 JP_LEVELS = ('bas', 'adv', 'exp', 'mas', 'remas')
@@ -43,6 +48,7 @@ class Lookup:
         self.progress = progress
         self.indexes = {} if isolated else _indexes
         self.stage = '落雪曲库'
+        self.jp_index_hint = None
 
     def fetch(self, url, limit):
         if url == music.CAT:
@@ -51,6 +57,10 @@ class Lookup:
             self.stage = '日服官方曲目 maimai.sega.jp'
         elif url == JP_CHARTS:
             self.stage = '日服分项物量 arcade-songs (dp4p6x0xfi5o9.cloudfront.net)'
+        elif url.startswith('https://download.wmc.pub/s/'):
+            self.stage = '备用谱面 WMC（仅 maidata.txt）'
+        elif url.startswith('https://download.wmc.pub/api/v1/charts?version='):
+            self.stage = 'WMC 公开版本目录'
         elif url in (PAGE.format(p) for p in PAGES.values()):
             self.stage = 'Simai 目录 w.atwiki.jp'
         else:
@@ -99,6 +109,23 @@ class Lookup:
         self.indexes[url] = time.monotonic(), rows
         return rows
 
+    def version_table(self, version, refresh):
+        # A public game release, never an OCR string, song title or local path.
+        url = WMC_INDEX.format(quote(version, safe=''))
+        item = self.indexes.get(url)
+        if not refresh and item and time.monotonic() - item[0] < INDEX_TTL:
+            return item[1]
+        catalog = json.loads(self.fetch(url, 2_000_000))
+        rows = catalog.get('charts') if isinstance(catalog, dict) else None
+        if (not isinstance(rows, list) or not 0 < len(rows) <= 200
+                or catalog.get('pages') != 1 or catalog.get('page') != 1
+                or catalog.get('matched') != len(rows) or catalog.get('count') != len(rows)
+                or not isinstance(catalog.get('applied'),dict) or catalog['applied'].get('version') != version
+                or not all(isinstance(s,dict) and s.get('version') == version for s in rows)):
+            raise Reject('NS_CHART_MISMATCH', '备用版本目录不完整，无法确认谱面 ID。')
+        self.indexes[url] = time.monotonic(), rows
+        return rows
+
 
 def shelf():
     return Path(os.environ.get('NOTESCOPE_CHARTS') or home() / 'charts').expanduser()
@@ -109,17 +136,69 @@ def normalized(text):
     return ''.join(unicodedata.normalize('NFKC', text).casefold().split())
 
 
-def identity(x):
-    title = x.get('title')
-    kind, difficulty = x.get('chart_type'), x.get('difficulty')
+def difficulty_name(value):
+    if not isinstance(value, str) or len(value)>40 or re.search(r'[\x00-\x1f]', value):
+        return None
+    key = normalized(value)
+    names = {normalized(name): name for name in music.LEVELS}
+    names.update({'remaster': 'Re:MASTER', '绿谱': 'BASIC', '黄谱': 'ADVANCED',
+                  '红谱': 'EXPERT', '紫谱': 'MASTER', '白谱': 'Re:MASTER'})
+    return names.get(key)
+
+
+def clean_title(title):
     if (not isinstance(title, str) or not title.strip() or len(title) > 192
-            or re.search(r'[\x00-\x1f\\]|://|^/|^[a-zA-Z]:/', title)
-            or kind not in ('standard', 'dx') or difficulty not in music.LEVELS):
+            or re.search(r'[\x00-\x1f\\]|://|^\s*(?:/|[a-zA-Z]:/)', title)):
+        raise Reject('NS_CHART_IDENTITY', '请提供画面中的曲名，不要填写地址或文件路径。')
+    return title.strip()
+
+
+def identity(x):
+    by_number = 'title' not in x and x.get('chart_id') is not None
+    title = None if by_number else clean_title(x.get('title'))
+    kind, difficulty = x.get('chart_type'), difficulty_name(x.get('difficulty'))
+    if (kind not in ('standard', 'dx') or difficulty not in music.LEVELS):
         raise Reject('NS_CHART_IDENTITY', '请核实曲名 title、谱种 chart_type（dx 或 standard）和难度 difficulty（BASIC 至 Re:MASTER）。')
     level = music.LEVELS.index(difficulty) + 2
     if x.get('level', level) != level:
         raise Reject('NS_CHART_MISMATCH', '难度与 Simai inote 编号不符。自动查谱请省略 level。')
-    return normalized(title), kind, difficulty, level
+    return None if by_number else normalized(title), kind, difficulty, level
+
+
+def selection(x):
+    """The chart ID includes the family. No guessing from page or sort numbers."""
+    region, number, kind = x.get('chart_region'), x.get('chart_id'), x.get('chart_type')
+    if 'chart_region' in x and region not in ('cn', 'jp'):
+        raise Reject('NS_CHART_IDENTITY', 'chart_region 只能选 cn 或 jp。默认先查国服，缺谱再查日服。')
+    if 'chart_id' in x and (type(number) is not int or not (
+            kind == 'dx' and 10000 < number < 20000 or kind == 'standard' and 0 < number < 10000)):
+        raise Reject('NS_CHART_IDENTITY', '谱面 ID 与谱种不符。DX 请填 1 开头的五位谱面 ID，标准谱填 1 至 9999。')
+    return region, number
+
+
+def _spelling(text):
+    return ' '.join(unicodedata.normalize('NFKC', text).casefold().split())
+
+
+def _untitled(number):
+    return f'无题（ID {number}）'
+
+
+def select_number(songs, key, number, title):
+    """Keep a confirmed ID bound to the public row, even for a blank song name."""
+    if number is None:
+        return songs, key
+    selected = [s for s in songs if s.get('id') == number % 10000]
+    if len(selected) != 1:
+        raise Reject('NS_CHART_MISMATCH', '没有唯一对应的谱面 ID，请使用查曲候选里的编号。')
+    canonical = selected[0]['title']
+    name = normalized(canonical)
+    if title is not None:
+        spellings = {_spelling(s['title']) for s in songs if normalized(s['title']) == name}
+        if (name and (key[0] != name or len(spellings) > 1 and _spelling(title) != _spelling(canonical))
+                or not name and title != _untitled(number)):
+            raise Reject('NS_CHART_MISMATCH', '曲名与谱面 ID 不一致。请核对曲师、空格和谱面编号。')
+    return selected, (name, *key[1:])
 
 
 class Wiki(HTMLParser):
@@ -230,11 +309,18 @@ def notes_for(name, kind, difficulty, refresh, lookup):
 
 
 class CatalogMiss(Reject):
-    """Only an absent CN chart can fall back. Never bypass a conflict."""
+    """An absent catalogue entry, distinct from ambiguity or failed verification."""
 
     def __init__(self, detail):
         self.detail = detail
         super().__init__('NS_CHART_NOT_FOUND', detail)
+
+
+class CatalogAmbiguous(Reject):
+    """Offer choices, but never interpret ambiguity as absence in this region."""
+
+    def __init__(self, region):
+        super().__init__('NS_CHART_NOT_FOUND', region + '有多张同名同难度谱面。请用 identify=true 核对曲师、BPM 和物量，再传 chart_id 选谱。')
 
 
 def title_hint(songs, name):
@@ -257,7 +343,7 @@ def catalog_row(songs, key):
             if row['difficulty'] == level - 2:
                 matches.append((s, row))
     if len(matches) > 1:
-        raise Reject('NS_CHART_NOT_FOUND', '国服存在多张同名同难度谱面，请核实版本或指定本机谱面。')
+        raise CatalogAmbiguous('国服')
     if not matches:
         exact = [s for s in songs if normalized(s['title']) == name]
         if exact:
@@ -283,34 +369,48 @@ def chart_row(key, title, song_id, rating, bpm, notes, constant):
     if not re.fullmatch(r'\d{1,2}(?:\+|\.\d)?', rating):
         raise Reject('NS_CHART_MISMATCH', '曲库等级无法确认。')
     chart_id = song_id + (10000 if kind == 'dx' else 0) if song_id else None
+    unnamed = not normalized(title)
+    if unnamed:
+        if not chart_id:
+            raise Reject('NS_CHART_IDENTITY', '空白曲名需要由已确认的谱面 ID 核实。')
+        title = _untitled(chart_id)
     data = dict(title=title, chart_type=kind, difficulty=difficulty, level=level,
                 song_id=song_id, chart_id=chart_id, rating=rating, bpm=bpm, counts=counts, total=total)
-    # Never substitute the lower bound of a displayed level for a constant.
-    if re.fullmatch(r'[0-9]{1,2}\.[0-9]', str(constant)) and 0 < float(constant) < 20:
+    if unnamed:
+        data['untitled'] = True
+    # A real level_value may be serialized as the JSON integer 13 for 13.0.
+    # Never infer a constant from a display label such as "13" or "13+".
+    if (type(constant) is int or re.fullmatch(r'[0-9]{1,2}\.[0-9]', str(constant))) and 0 < float(constant) < 20:
         data['level_value'] = float(constant)
     return data
 
 
-def jp_catalog_row(songs, key, lookup, refresh, miss):
+def jp_catalog_row(songs, key, lookup, refresh, miss, *, number=None):
     """SEGA establishes availability. arcade-songs supplies independent counts."""
     name, kind, difficulty, level = key
     field = ('dx_lev_' if kind == 'dx' else 'lev_') + JP_LEVELS[level - 2]
     candidates = [s for s in lookup.jp_table(JP_SONGS, refresh)
                   if s.get(field) and not s.get('lev_utage')]
     official = [s for s in candidates if normalized(s['title']) == name]
+    if number is not None:
+        artists = {normalized(s.get('artist') or '') for s in songs
+                   if s.get('id') == number % 10000 and normalized(s['title']) == name}
+        if len(artists) != 1:
+            raise Reject('NS_CHART_MISMATCH', '无法核实日服曲目的谱面 ID。')
+        official = [s for s in official if normalized(s.get('artist') or '') in artists]
     if not official:
         hint = title_hint(candidates, name)
         if hint in miss.detail:
             hint = ''
-        raise Reject('NS_CHART_NOT_FOUND', '日服也没有对应的曲名、谱种和难度。' + hint + miss.detail)
+        raise CatalogMiss('日服也没有对应的曲名、谱种和难度。' + hint + miss.detail)
     if len(official) != 1:
-        raise Reject('NS_CHART_NOT_FOUND', '日服同名谱面不唯一，请核实版本或指定本机谱面。')
+        raise CatalogAmbiguous('日服')
     song = official[0]
     artist = normalized(song['artist'])
     family = 'dx' if kind == 'dx' else 'std'
     rank = difficulty.lower().replace(':', '')
     hits = [(s, row) for s in lookup.jp_table(JP_CHARTS, refresh)
-            if normalized(s['title']) == name and artist and normalized(s['artist']) == artist
+            if normalized(s['title']) == name and normalized(s['artist']) == artist
             for row in s['sheets'] if row['type'] == family and row['difficulty'] == rank
             and row['regions'].get('jp') is True and not row.get('isSpecial')]
     if len(hits) != 1:
@@ -331,14 +431,177 @@ def jp_catalog_row(songs, key, lookup, refresh, miss):
     if bpm is not None and (type(bpm) not in (int, float) or not 0 < bpm < 2000):
         raise Reject('NS_CHART_MISMATCH', '日服 BPM 数据异常，请核对版本。')
     data = chart_row(key, song['title'], base, song[field], bpm, notes, row.get('internalLevel'))
+    if not artist:
+        # A missing credit is not an artist match. Require an independent CN
+        # entry with the same ID, five note counts, BPM and displayed level.
+        other = catalog_row(songs, key) if base and bpm and name else None
+        if not other or any(other.get(k) != data.get(k) for k in ('chart_id','counts','bpm','rating')):
+            raise Reject('NS_CHART_MISMATCH', '曲师缺失，未能通过同名谱面的编号、等级、BPM 与分项物量交叉核实。')
     data['region'] = 'jp'
+    # Keep identification evidence separate from the cached chart. Only the
+    # fallback needs a version index, and only after matching independent counts.
+    version = entry.get('version')
+    if (not base and artist and bpm and isinstance(version,str)
+            and re.fullmatch(r'(?:[a-zA-Z0-9]{2,24}|maimaiでらっくす)(?: PLUS)?',version)):
+        constants = {}
+        for other in entry['sheets']:
+            if (other.get('type') != family or other.get('isSpecial')
+                    or (other.get('regions') or {}).get('jp') is not True):
+                continue
+            for i, label in enumerate(music.LEVELS, 2):
+                value = str(other.get('internalLevel'))
+                if (i != level and other.get('difficulty') == label.lower().replace(':','')
+                        and re.fullmatch(r'[0-9]{1,2}\.[0-9]',value)):
+                    constants[str(i)] = value
+        lookup.jp_index_hint = (key, artist, version.replace('maimaiでらっくす','でらっくす'), constants)
     return data
 
 
 def check_request(data, x):
-    if (x.get('note_total') is not None and x['note_total'] != data['total']
-            or x.get('bpm') and data.get('bpm') and abs(x['bpm'] - data['bpm']) > 1):
+    if ('chart_id' in x and (type(x['chart_id']) is not int or x['chart_id'] != _chart_number(data))
+            or 'chart_region' in x and x['chart_region'] != data.get('region','cn')):
+        raise Reject('NS_CHART_MISMATCH', '指定的谱面 ID 或地区与核验结果不符。')
+    if (x.get('note_total') is not None and (type(x['note_total']) is not int or x['note_total'] != data['total'])
+            or x.get('bpm') is not None and (type(x['bpm']) not in (int,float) or not 0<x['bpm']<2000
+                    or data.get('bpm') and abs(x['bpm'] - data['bpm']) > 1)):
         raise Reject('NS_CHART_MISMATCH', '指定的总物量或 BPM 与曲库不一致，请核对版本。')
+
+
+def _chart_number(row):
+    """A Wiki page, SEGA sort order or an unknown JP ID cannot identify a file."""
+    base = row.get('song_id')
+    kind = row.get('chart_type')
+    if type(base) is int and 0 < base < 10000 and kind in PAGES:
+        expected = base + (10000 if kind == 'dx' else 0)
+        if type(row.get('chart_id')) is int and row['chart_id'] == expected:
+            return expected
+
+
+def _origin(row):
+    provider = row.get('provider', 'simai')
+    if provider == 'simai' and type(row.get('page')) is int and 0 < row['page'] < 10**7:
+        return PAGE.format(row['page'])
+    if provider == 'wmc' and 'page' not in row and _chart_number(row):
+        return WMC.format(row['chart_id'])
+
+
+def _jp_number(data, songs, key, lookup, refresh):
+    """Resolve a JP-only title with no LXNS ID from one complete version index."""
+    hint = getattr(lookup,'jp_index_hint',None)
+    if (not hint or hint[0] != key or data.get('region') != 'jp'
+            or data.get('song_id') is not None or data.get('chart_id') is not None):
+        return
+    _, artist, version, constants = hint
+    rows = lookup.version_table(version, refresh)
+    family = 'DX' if key[1] == 'dx' else 'ST'
+    hits = [s for s in rows if s.get('type') == family and s.get('isOc') is False
+            and isinstance(s.get('title'),str) and normalized(s['title']) == key[0]
+            and isinstance(s.get('artist'),str) and normalized(s['artist']) == artist]
+    if len(hits) != 1:
+        raise Reject('NS_CHART_MISMATCH', '日服备用目录未能按版本、谱种、曲名与曲师确认唯一编号。')
+    hit = hits[0]
+    sid = hit.get('shortid')
+    if (not isinstance(sid,str) or not re.fullmatch('[0-9]{6}',sid)
+            or sum(s.get('shortid') == sid for s in rows) != 1
+            or type(hit.get('bpm')) not in (int,float) or hit['bpm'] != data.get('bpm')):
+        raise Reject('NS_CHART_MISMATCH', '日服备用目录的编号或 BPM 不符。')
+    number = int(sid)
+    base = number % 10000
+    candidate = dict(data, song_id=base, chart_id=number, index_version=version)
+    if not _chart_number(candidate) or any(s.get('id') == base for s in songs):
+        raise Reject('NS_CHART_MISMATCH', '日服备用编号与已有曲目或谱种冲突。')
+    levels = hit.get('levels')
+    level = levels.get(str(key[3])) if isinstance(levels,dict) else None
+    grade = level.get('raw') if isinstance(level,dict) else None
+    if (not isinstance(grade,str) or not re.fullmatch(r'[0-9]{1,2}\.[0-9]',grade)
+            or level.get('num') != float(grade)):
+        raise Reject('NS_CHART_MISMATCH', '日服备用目录缺少可核实的难度。')
+    if data.get('level_value') is not None:
+        if float(grade) != data['level_value']:
+            raise Reject('NS_CHART_MISMATCH', '日服备用目录的定数与分项曲库不符。')
+    elif (grade != data['rating'] + '.0' or len(constants) < 2 or
+          any(not isinstance(levels.get(k),dict) or levels[k].get('raw') != v for k,v in constants.items())):
+        raise Reject('NS_CHART_MISMATCH', '日服缺少详细定数，未通过同曲多难度交叉核验。')
+    return candidate, artist, grade
+
+
+def _wmc_body(raw, data, artist, *, provenance=None, index_grade=None, related=None):
+    """Validate the requested block in isolation, before invoking the Simai reader.
+
+    The generic reader can accept a single block as a local-file convenience.
+    That shortcut must never substitute a different difficulty on the network.
+    """
+    def reject(detail):
+        raise Reject('NS_CHART_MISMATCH', '备用谱面' + detail + '，未自动采用。')
+
+    text = raw.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
+    if len(raw) > 1_000_000 or '\0' in text or not text.lstrip().startswith('&'):
+        reject('格式异常')
+    tags = list(re.finditer(r'(?m)^[ \t]*&([A-Za-z0-9_]{1,40})[ \t]*=', text))
+    fields = {}
+    for i, tag in enumerate(tags):
+        name = tag[1].lower()
+        if name in fields:
+            reject('字段重复')
+        fields[name] = text[tag.end():tags[i+1].start() if i+1 < len(tags) else None].strip()
+    number = _chart_number(data)
+    sid = fields.get('shortid', '')
+    marker = '[DX]' if data['chart_type'] == 'dx' else '[ST]'
+    # Some charts retained by the CN catalogue have an [OC] archive prefix.
+    # The file must still name the exact family-specific ID and chart constant.
+    archived = fields.get('title', '').startswith('[OC]')
+    if archived:
+        if (data.get('region','cn') != 'cn' or not data.get('level_value')
+                or not data.get('bpm') or data.get('untitled')):
+            reject('的归档版本无法核对')
+        marker = '[OC]'
+    title = '' if data.get('untitled') and data['title'] == _untitled(number) else data['title']
+    if (not number or not re.fullmatch(r'[0-9]{1,6}', sid) or int(sid) != number
+            or normalized(fields.get('title', '')) != normalized(marker + title)
+            or not isinstance(artist,str) or 'artist' not in fields or normalized(fields['artist']) != normalized(artist)):
+        reject('的编号、曲名、谱种或曲师与曲库不符')
+    if not normalized(artist):
+        # Blank credits are exceptional. Corroborate a unique, named CN song
+        # with exact decimal levels on this and at least two other difficulties.
+        if (not related or len(related) < 2 or archived or not title or not data.get('bpm')
+                or data.get('region','cn') != 'cn' or not data.get('level_value')
+                or any(fields.get('lv_'+i) != v for i,v in related.items())):
+            reject('缺少曲师，其他难度也不足以交叉核对')
+    tempo = fields.get('wholebpm', '')
+    if (not re.fullmatch(r'\d{1,4}(?:\.\d{1,6})?', tempo, re.ASCII)
+            or not 0 < float(tempo) < 2000 or (data.get('bpm') and abs(float(tempo)-data['bpm']) > .01)):
+        reject('的 BPM 与曲库不符')
+    level = str(data['level'])
+    rating = fields.get('lv_' + level, '')
+    body = fields.get('inote_' + level, '')
+    if not body or not re.fullmatch(r'[0-9]{1,2}(?:\.\d|\+)?', rating, re.ASCII):
+        reject('缺少所选难度')
+    if archived and ('.' not in rating or float(rating) != data['level_value']):
+        reject('的归档定数与曲库不符')
+    if not normalized(artist) and ('.' not in rating or float(rating) != data['level_value']):
+        reject('缺少曲师且定数未通过核对')
+    if index_grade is not None and (rating != index_grade or not data.get('index_version')
+                                     or fields.get('version') != data['index_version']):
+        reject('的版本或定数与版本目录不符')
+    # WMC typically publishes the decimal chart constant, LXNS also has a
+    # displayed level (e.g. 12+). Do not accept a different constant.
+    if rating != data['rating'] and not (index_grade == rating == data['rating'] + '.0'
+            and data.get('level_value') is None and data.get('region') == 'jp') and ('.' not in rating or
+            rating.split('.')[0] != re.split(r'[.+]', data['rating'])[0] or
+            data.get('level_value') is None or float(rating) != data['level_value']):
+        reject('的难度与曲库不符')
+    if ('&' in body or not re.fullmatch(r'[\dA-Za-z.,:#\(\)\{\}\[\]/\x60\*\^<>!?\-+@_$%\s]*', body, re.ASCII)):
+        reject('含有无法核实的内容')
+    body = ''.join(body.split())
+    if not body.endswith(',E') or ',E,' in body or len(body) > 400_000:
+        reject('没有完整且唯一的结尾')
+    if archived and provenance is not None:
+        provenance['archived'] = True
+    return body
+
+
+class UnusableBody(Reject):
+    """An identified song's text failed verification. Never relax the checks."""
 
 
 def header(data):
@@ -355,14 +618,16 @@ def validate(meta, path, data):
     except ValueError as exc:
         if str(exc).startswith('NS_CHART_TIMEOUT'):
             raise Reject('NS_CHART_TIMEOUT', '谱面已取得，本机 Node.js 解析超时。请检查 Node.js，勿重复下载。') from exc
+        if str(exc).startswith(('NS_CHART_PARSE','NS_CHART_EMPTY')):
+            raise UnusableBody('NS_CHART_MISMATCH','谱面正文未能解析成有效音符，未自动采用。') from exc
         raise
     actual = core.summary(project)
     if warnings:
-        raise Reject('NS_CHART_MISMATCH', 'Simai 本地解析出现警告，未自动采用。')
+        raise UnusableBody('NS_CHART_MISMATCH', 'Simai 本地解析出现警告，未自动采用。')
     if actual['total'] != data['total'] or actual['counts'] != data['counts']:
         diff = [f"{k} {actual['counts'][k]}/{data['counts'][k]}" for k in core.KINDS
                 if actual['counts'][k] != data['counts'][k]]
-        raise Reject('NS_CHART_MISMATCH', 'Simai 与曲库物量不符（解析值/曲库值），'
+        raise UnusableBody('NS_CHART_MISMATCH', 'Simai 与曲库物量不符（解析值/曲库值），'
                      + '、'.join(diff) + '。未自动采用。')
 
 
@@ -388,7 +653,7 @@ def read_cache(meta, path, key=None, *, parsed=None):
         digest = data.pop('sha256')
         actual_key = identity(data)
         if ((key is not None and actual_key != key) or data.get('region', 'cn') not in ('cn', 'jp')
-                or type(data['page']) is not int or not 0 < data['page'] < 10**7
+                or not _origin(data)
                 or not text.startswith(header(data).encode()) or not text.endswith(b',E\n')
                 or checksum(data, text) != digest):
             return None
@@ -433,6 +698,7 @@ def check_submission(meta, x, project, verified):
         raise Reject('NS_CHART_MISMATCH', '无法确认谱种。')
     families = {k for k in (kind, verified.get('chart_type')) if k}
     path = Path(x['chart']) if x.get('chart') else None
+    cached = False
     if path and path.suffix.lower() == '.txt':
         with path.open('rb') as source:
             cached = source.read(11) == b'&notescope='
@@ -440,7 +706,13 @@ def check_submission(meta, x, project, verified):
             data = read_cache(meta, path, parsed=project)
             if not data or data.get('level') != x.get('level', 5):
                 raise Reject('NS_CHART_MISMATCH', '缓存谱面或难度与下载时不一致，请重新核实。')
+            if (x.get('title') and normalized(clean_title(x['title'])) != normalized(data['title'])
+                    or x.get('difficulty') and difficulty_name(x['difficulty']) != data['difficulty']):
+                raise Reject('NS_CHART_MISMATCH', '曲名或难度与已核验的缓存谱面不一致，请重新核实。')
+            check_request(data, x)
             families.add(data['chart_type'])
+    if not cached and ('chart_region' in x or 'chart_id' in x):
+        raise Reject('NS_CHART_MISMATCH', '指定本机谱面时请省略在线查谱用的地区和谱面 ID。')
     if len(families) > 1:
         raise Reject('NS_CHART_MISMATCH', '提交的谱种、缓存谱面与核验音源不一致。')
 
@@ -462,19 +734,115 @@ def save_cache(meta, path, data, body):
             tmp.unlink(missing_ok=True)
 
 
+def _publish(meta, path, row, body, progress):
+    progress('本机解析 Simai，核对 TAP、HOLD、SLIDE、TOUCH 和 BREAK')
+    try:
+        save_cache(meta, path, row, body)
+    except OSError as exc:
+        raise Reject('NS_CHART_CACHE', '无法保存公开谱面，请检查本机缓存目录的写入权限和剩余空间。') from exc
+    return row
+
+
+def verified_text(meta, path, data, songs, key, refresh, lookup):
+    """Resolve the chart *after* the region and expected counts are fixed.
+
+    A second text source is allowed for a missing, unreadable or incomplete
+    transcript. It cannot repair a catalogue conflict or an explicit local file.
+    """
+    try:
+        if data.get('untitled') or data.get('require_number'):
+            raise Reject('NS_CHART_NOT_FOUND', '仅用标题页无法区分这张谱面，请按已确认的谱面 ID 核对。')
+        page, body = notes_for(*key[:3], refresh, lookup)
+    except Reject as exc:
+        if exc.code not in ('NS_CHART_NOT_FOUND', 'NS_CHART_UNAVAILABLE'):
+            raise
+        primary = exc
+    except (OSError, HTTPException, UnicodeError) as exc:
+        primary = exc
+    else:
+        try:
+            return _publish(meta, path, dict(data, page=page), body, lookup.progress)
+        except UnusableBody as exc:
+            primary = exc
+    number = _chart_number(data)
+    index_grade, related = None, None
+    if time.monotonic() >= lookup.until:
+        raise primary
+    if not number:
+        try:
+            indexed = _jp_number(data, songs, key, lookup, refresh)
+        except Reject:
+            raise
+        except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError) as exc:
+            if isinstance(primary,Reject):
+                raise Reject(primary.code, str(primary).split(' · ',1)[-1] + ' WMC 版本目录暂不可用。') from exc
+            raise
+        if indexed is None:
+            raise primary
+        data, artist, index_grade = indexed
+        number = data['chart_id']
+    else:
+        matched = [s for s in songs if s.get('id') == data.get('song_id')
+                   and normalized(s['title']) == key[0] and isinstance(s.get('artist'), str)]
+        if len(matched) != 1:
+            raise primary
+        artist = matched[0]['artist']
+        if not normalized(artist):
+            if not key[0] or data.get('region','cn') != 'cn' or not data.get('bpm') or not data.get('level_value'):
+                raise primary
+            related = {str(r['difficulty']+2):f"{r['level_value']:.1f}"
+                       for r in matched[0]['difficulties'].get(key[1],[])
+                       if type(r.get('difficulty')) is int and r['difficulty']+2 != data['level']
+                       and type(r.get('level_value')) in (int,float) and 0 < r['level_value'] < 20}
+            if len(related) < 2:
+                raise primary
+    reason = ('verification' if isinstance(primary, UnusableBody) else
+              'missing' if getattr(primary, 'code', None) == 'NS_CHART_NOT_FOUND' else 'network')
+    lookup.progress({'verification': '第一份谱面未通过解析或物量校验',
+                     'missing': '第一份谱面缺少所选难度或正文',
+                     'network': '第一份谱面暂不可用'}[reason] + '，按相同谱面 ID 核对另一份公开文本')
+    try:
+        raw = lookup.fetch(WMC.format(number), 1_000_000)
+        candidate = dict(data, provider='wmc', fallback_reason=reason)
+        body = _wmc_body(raw, data, artist, provenance=candidate, index_grade=index_grade, related=related)
+        return _publish(meta, path, candidate, body, lookup.progress)
+    except Reject as secondary:
+        if secondary.code in ('NS_CHART_CACHE', 'NS_CHART_TIMEOUT'):
+            raise
+        if reason == 'network' and secondary.code == 'NS_CHART_UNAVAILABLE':
+            raise primary
+        detail = str(secondary).split(' · ', 1)[-1]
+        first = str(primary).split(' · ', 1)[-1] if isinstance(primary, Reject) else 'Simai 目录暂不可用。'
+        raise Reject('NS_CHART_MISMATCH', first + ' WMC 核验未通过。' + detail) from secondary
+    except (OSError, HTTPException, ValueError) as exc:
+        if reason == 'network':
+            raise
+        # Do not include transport errors, URLs, server content or private paths.
+        detail = str(primary).split(' · ', 1)[-1]
+        raise Reject(primary.code, detail + ' WMC 备用谱面不可用，已保留原有缓存。') from exc
+
+
 def resolve(meta, x, *, progress=lambda message: None, cache_root=None):
+    region, number = selection(x)
     key = identity(x)
     progress('检查本机 Simai 读取器与谱面缓存')
     if not shutil.which('node.exe' if os.name == 'nt' else 'node'):
         raise Reject('NS_CHART_NODE', '插件找不到 Node.js，未发起下载。请安装 Node.js 并完全退出后重开客户端，或指定本机 CSV 谱面。')
     if not (core.HOME / 'chart-reader.cjs').is_file():
         raise Reject('NS_CHART_READER', '插件缺少 chart-reader.cjs，请重新安装完整插件。')
-    token = hashlib.sha256(json.dumps(key, ensure_ascii=False).encode()).hexdigest()
+    # Preserve existing automatic lookups, but isolate deliberate cross-region
+    # selections and spelling collisions from one another, including offline.
+    slot = key if region is None and number is None else (
+        key, region, number, _spelling(x['title']) if number and 'title' in x else None)
+    token = hashlib.sha256(json.dumps(slot, ensure_ascii=False).encode()).hexdigest()
     folder = (cache_root or shelf()) / 'online-v1'
     if (str(folder).startswith(('\\\\', '//')) or folder.is_symlink() or folder.parent.is_symlink()):
         raise Reject('NS_CHART_CACHE', '请使用本机可写的谱面缓存目录。')
     path = folder.absolute() / (token + '.txt')
-    cached = read_cache(meta, path, key)
+    cached = read_cache(meta, path, None if key[0] is None else key)
+    if cached and (identity(cached)[1:] != key[1:] or number and _chart_number(cached) != number
+                   or region and cached.get('region', 'cn') != region):
+        cached = None
     refresh = bool(x.get('refresh_chart'))
 
     def result(row, status):
@@ -482,7 +850,7 @@ def resolve(meta, x, *, progress=lambda message: None, cache_root=None):
         progress({'hit': '命中已核验谱面缓存', 'offline': '联网失败，已核验并复用本机缓存',
                   'downloaded': '已下载谱面并核对五项物量'}[status])
         return dict(row, region=row.get('region', 'cn'), chart=str(path),
-                    source=PAGE.format(row['page']), cache=status)
+                    provider=row.get('provider', 'simai'), source=_origin(row), cache=status)
 
     if cached and not refresh:
         try:
@@ -493,14 +861,37 @@ def resolve(meta, x, *, progress=lambda message: None, cache_root=None):
     data = None
     lookup = Lookup(progress, isolated=cache_root is not None)
     try:
-        songs = music.catalog(lookup.fetch, refresh=refresh, remember=cache_root is None)
         try:
-            data = catalog_row(songs, key)
-        except CatalogMiss as miss:
-            progress('国服未收录这张谱面，正在查询日服')
-            data = jp_catalog_row(songs, key, lookup, refresh, miss)
+            songs = music.catalog(lookup.fetch, refresh=refresh, remember=cache_root is None)
+        except (OSError,HTTPException,ValueError,KeyError,TypeError,AttributeError) as error:
+            # A deliberate JP selection may use the official list and independent
+            # counts even if the optional CN cross-reference is down. Automatic
+            # mode still distinguishes a failed connection from an absent title.
+            if (region != 'jp' or number is not None or time.monotonic() >= lookup.until
+                    or isinstance(error,Reject) and error.code != 'NS_CHART_UNAVAILABLE'):
+                raise
+            songs = []
+            progress('国服编号暂不可用，继续核实已指定的日服曲目和分项物量')
+        all_songs = songs
+        songs, key = select_number(songs, key, number, x.get('title'))
+        miss = CatalogMiss('已指定日服，请核对曲名和版本。')
+        if region != 'jp':
+            try:
+                data = catalog_row(songs, key)
+            except CatalogMiss as absent:
+                if region == 'cn':
+                    raise
+                miss = absent
+        if data is None:
+            progress('已指定日服，核对日服曲库' if region == 'jp' else '国服未收录这张谱面，正在查询日服')
+            data = jp_catalog_row(songs, key, lookup, refresh, miss, number=number)
+        if number and sum(1 for s in all_songs if 0 < int(s['id']) < 10000
+                          and normalized(s['title']) == key[0] and s['difficulties'].get(key[1])) > 1:
+            # Even an apparently unique wiki link cannot establish which
+            # artist was intended, including the case of identical note counts.
+            data['require_number'] = True
         check_request(data, x)
-        page, body = notes_for(*key[:3], refresh, lookup)
+        row = verified_text(meta, path, data, songs, key, refresh, lookup)
     except (OSError, ValueError, KeyError, TypeError, HTTPException, AttributeError) as exc:
         if isinstance(exc, Reject) and exc.code != 'NS_CHART_UNAVAILABLE':
             raise
@@ -519,13 +910,7 @@ def resolve(meta, x, *, progress=lambda message: None, cache_root=None):
         else:
             reason = '数据暂不可用'
         raise Reject('NS_CHART_UNAVAILABLE', lookup.stage + reason + '，没有可用的已核验缓存。请检查网络或指定本机谱面，勿原样重试。') from exc
-    data['page'] = page
-    progress('本机解析 Simai，核对 TAP、HOLD、SLIDE、TOUCH 和 BREAK')
-    try:
-        save_cache(meta, path, data, body)
-    except OSError as exc:
-        raise Reject('NS_CHART_CACHE', '无法保存公开谱面，请检查本机缓存目录的写入权限和剩余空间。') from exc
-    return result(data, 'downloaded')
+    return result(row, 'downloaded')
 
 
 def diagnose(client, progress=lambda message: None):

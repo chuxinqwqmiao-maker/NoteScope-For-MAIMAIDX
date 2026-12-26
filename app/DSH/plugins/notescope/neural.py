@@ -3,7 +3,7 @@ from collections import Counter
 import slide_review
 from fractions import Fraction
 from pathlib import Path
-import csv, json
+import csv, hashlib, json
 from PIL import Image
 import detector, sight, calibrate
 
@@ -18,11 +18,15 @@ def tail_status():
 def load(x):
     filename=Path(x['judge_model']).expanduser() if x.get('judge_model') else detector.default_path()
     try:
-        if not filename.is_file():raise ValueError('缺少专用权重。请先用 /ns practice 采集，训练并验证后部署 judge.onnx。')
+        if not filename.is_file():raise ValueError('缺少基础模型。请先用同版完整公开包启用 models 目录，再重启客户端。无需自行训练。')
         net=detector.Detector(filename,ocr=False)
         if not net.named:raise ValueError('缺少五类判定 names 元数据，请使用训练脚本导出的权重。')
         import sequence_review
-        sequence_review.attach(net, filename)
+        try:
+            sequence_review.attach(net, filename)
+        except ValueError as exc:
+            raise ValueError(str(exc)[:200]+' 使用公开版时请完整恢复 models 目录，'
+                             '保留 judge.bundle.json 与所有同批权重，再检查模型路径。') from exc
         return net
     except ImportError as exc:
         raise sight.Reject('NS_MODEL_UNAVAILABLE','当前 Python 缺少可用的 ONNX Runtime。请安装 onnxruntime。') from exc
@@ -34,12 +38,36 @@ def predict(net,im):
     except Exception as exc:
         raise sight.Reject('NS_INFERENCE_FAILED','神经网络推理失败，整次测试已停止。'+str(exc)[:260]) from exc
 
+def model_profile(net):
+    """Compare the networks actually loaded by the reader, not just filenames.
+
+    The public bundle ID is computed from the 14 name/digest pairs, omitting
+    manifest formatting and model location. Custom deployments remain valid.
+    """
+    import r61_review, sequence_review
+    temporal = getattr(net,'temporal_info',None) or {}
+    hashes = {'judge': net.model_id}
+    hashes.update({name: entry.get('sha256') for name,entry in temporal.items()
+                   if isinstance(entry,dict)})
+    missing = sorted(set(sequence_review.SHAPES)-set(hashes))
+    fingerprint = hashlib.sha256(json.dumps(hashes,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    exact = fingerprint == '8de5ca5a5cff95e60aed7482eff4a9654b079a8dffb0108ad4cf470e4ebe7fc4'
+    status = ('与公开版 14 个基础网络一致。' if exact else
+              '未加载全部基础网络。使用公开版时请启用整套 models，保留 judge.bundle.json 和所有同批权重。'
+              if missing else '基础网络与公开版版本不同，可能使用了自定义模型。')
+    return dict(loaded=len(hashes),expected=1+len(sequence_review.SHAPES),
+                matches_public=exact,missing=missing,summary=status,
+                r61=r61_review.status(),r61_use='仅提供待核建议，不参与认歌、查谱或基础判定。')
+
+
 def ready(x):
     net=load(x)
     predict(net,Image.new('RGB',(180,140)))
-    return dict(ready=True,model_id=net.model_id,method=METHOD,temporal_models=getattr(net,'temporal_info',None),side=net.side,provider=getattr(net,'provider',None),
+    profile=model_profile(net)
+    return dict(ready=True,model_id=net.model_id,method=METHOD,model_profile=profile,
+                temporal_models=getattr(net,'temporal_info',None),side=net.side,provider=getattr(net,'provider',None),
                 provider_warning=getattr(net,'provider_warning',None),
-                message='模型可运行。自检不衡量识别准确率。请核实布局、谱面和校时，调用 notescope_test。')
+                message=profile['summary']+'模型可运行。自检不衡量识别准确率。请核实布局、谱面和校时，调用 notescope_test。')
 
 def pending(i,reason):
     return dict(noteId=i,grade='UNCERTAIN',reason=reason)

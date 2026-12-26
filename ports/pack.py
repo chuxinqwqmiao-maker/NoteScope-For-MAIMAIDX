@@ -1,4 +1,4 @@
-"""Create the two POSIX v1.0.1.3 kits using only the audited public manifest.
+"""Create the two POSIX v1.0.1.4 kits using only the audited public manifest.
 SPDX-License-Identifier: AGPL-3.0-only
 """
 import argparse
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pack_open
 
-PREFIX = 'NoteScope-v1.0.1.3-Open-'
+PREFIX = 'NoteScope-v1.0.1.4-Open-'
 SUMS = 'SHA256SUMS-macOS-Linux.txt'
 FORMATS = {'macOS': ('.zip', 'install.command'), 'Linux': ('.tar.gz', 'install.sh')}
 
@@ -25,7 +25,7 @@ def contents(system):
     checked.pop(pack_open.LIST)
     # These .cmd files are source inputs for the standalone diagnostic builders.
     # Keep them as non-executable data so an unpacked Unix kit still verifies.
-    diagnostics = {'app/clients/check/Check-Codex.cmd', 'tools/dual_check/Check.cmd'}
+    diagnostics = {'app/clients/check/Check-Codex.cmd', 'tools/dual_check/Check.cmd', 'app/clients/cards/Enable-Cards.cmd'}
     pack_open.check(diagnostics <= checked.keys(), 'Missing diagnostic build input')
     launchers = [n for n in checked if n.lower().endswith('.cmd') and n not in diagnostics]
     for name in (*launchers, 'install.sh', 'install.command'):

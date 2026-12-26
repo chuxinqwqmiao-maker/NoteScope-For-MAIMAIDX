@@ -1,12 +1,16 @@
-# NoteScope v1.0.1.3 · DSH
+# NoteScope v1.0.1.4 · DSH
+
+**v1.0.1.4 竖拍认歌**　更新后重启客户端并新建会话，确认 `notescope_info` 的 `song_lookup.revision` 为 `1`，`card_reader_revision` 为 `2`。开场保留顶屏和完整圆屏。看不清时可沿用本轮编号补图，也能输入部分曲名查候选。确定曲目后，首份谱面缺失或物量不符时会尝试核验同一 ID 的 WMC 文本。两份都不合格就停在查谱阶段。`notescope_ready` 的 `model_profile.matches_public=true` 表示实际加载了本版公开的 14 个基础网络。日文歌名可另取 [中日英曲名卡组件](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Cards.zip)，使用插件实际运行的 Python 启用。
+
+**如何继续认曲**　沿用原视频和 `test_id` 调用 `notescope_chart`。传 `replay=title` 补看曲名卡。另一次传 `identify=true` 查候选，可附部分 `title`。省略曲名时仅在本机试读曲名卡，缺少 RapidOCR 仍能补图和按文字查曲。回传的 `card_hints` 仅是画面提示，曲名、谱种和难度都需确认。选好后省略 `identify` 和 `replay`，传完整曲名、谱种、难度和机位查谱校时。更换谱面后使用最新的 `test_args`。
 
 **星星尾复查**　更新后用原视频重新运行 `/ns test`。灰色 `TOO LATE` 经多帧确认后记为 MISS，不标快慢。红蓝条需要看清等级小字，粉绿条需要快慢字和两种取景的模型结果互相印证。普通星星和 WiFi 星星都能复查。叠星归属不清、只读到快慢或证据冲突时保留待核。已有的完整公开模型可继续使用，旧复盘不会自动改分。
 
-> **macOS 和 Linux 用户**　请从[发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.3)选择对应系统的完整包。在解压根目录中使用 `sh install.command`（macOS）或 `sh install.sh`（Linux）。安装步骤以完整包根目录的 `README.html` 为准。下文的 `.cmd` 文件和 PowerShell 命令仅用于 Windows。
+> **macOS 和 Linux 用户**　请从[发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.4)选择对应系统的完整包。在解压根目录中使用 `sh install.command`（macOS）或 `sh install.sh`（Linux）。安装步骤以完整包根目录的 `README.html` 为准。下文的 `.cmd` 文件和 PowerShell 命令仅用于 Windows。
 
 ## 使用范围与隐私
 
-在支持看图的新对话里附上手元，AI 会帮你认歌，确认是 DX 谱还是标准谱，再核对难度。本地脚本负责自动获取并缓存公开谱面、核实音源、校时、推理、混音和导出。帮助和安装检查中应显示 v1.0.1.3。
+在支持看图的新对话里附上手元，AI 会帮你认歌，确认是 DX 谱还是标准谱，再核对难度。本地脚本负责自动获取并缓存公开谱面、核实音源、校时、推理、混音和导出。帮助和安装检查中应显示 v1.0.1.4。
 
 双画面内录大量缺字时，程序会核对两路同步，再从实体手元补查。至少一半音符仍待核时，优先显示覆盖率和待核数。旧工程不会自动重算，请保留原文件并用原视频重新运行 `/ns test`。
 
@@ -17,7 +21,7 @@
 
 ## 获取同版公开权重
 
-要在本机运行独立判定，可另取 `NoteScope-v1.0.1.3-Open-Windows.zip`。在该包根目录执行 `python manage_models.py verify` 检查 16 个基础文件和 R6.1 的模型与参数。安装依赖后，`python manage_models.py check` 用合成音画和两个客户端验证推理。需要时才执行 `python manage_models.py enable`，确认后复制到默认位置。目标目录已有其他权重时会保留原状。也可让 `NOTESCOPE_JUDGE_MODEL` 和 `NOTESCOPE_DX_MODEL` 分别指向包内 `models/judge.onnx` 与 `models/dx-simple.npz`。请保持同目录清单与辅助网络完整。
+要在本机运行独立判定，可另取 `NoteScope-v1.0.1.4-Open-Windows.zip`。在该包根目录执行 `python manage_models.py verify` 检查 16 个基础文件和 R6.1 的模型与参数。安装依赖后，`python manage_models.py check` 用合成音画和两个客户端验证推理。需要时才执行 `python manage_models.py enable`，确认后复制到默认位置。目标目录已有其他权重时会保留原状。也可让 `NOTESCOPE_JUDGE_MODEL` 和 `NOTESCOPE_DX_MODEL` 分别指向包内 `models/judge.onnx` 与 `models/dx-simple.npz`。请保持同目录清单与辅助网络完整。
 
 完整开放包的根目录 README 有复盘和训练流程图、计分示例、14 个基础网络和 15 个 R6.1 辅助网络的训练记录、评测与限制。`training/README.md` 说明如何从数值权重重建网络，`data/README.md` 记录数据口径。完整开放包采用 GNU AGPL v3，应用自身的 MIT 与字体许可保留。真实图片与逐局标注保留在私有环境中。
 
@@ -148,7 +152,7 @@ status 和 stop 在本地处理，stop 不发送新消息，仅暂停当前对�
 
 `notescope_scan` 的按键与灯位按 1 至 8 键依次传归一化 x、y。双画面的判定点来自内录，灯位来自实体机台。分数只取顶屏或画面中心的减分百分数，排除连击数。四角顺序为左上、右上、左下、右下。本地数字网络需要校准为三位整数和四位小数。区域为矩形或没有数字权重时可选用 RapidOCR。无本地模型时仍能查看候选、关键帧和原片。
 
-默认 `review_scope=focused`。分析整曲所用的 `scope=full` 指时间范围。训练采集、AI 直接分析和重新复核都按需查看局部。只有明确要求逐颗复核时才在 DSH 加 `--full-review`，或传 `review_scope=full`，此时会产生更多图片和对话用量。旧对话仍会携带原有历史，升级后请重启客户端并新建对话。用 `notescope_info` 确认版本为 `1.0.1.3`。
+默认 `review_scope=focused`。分析整曲所用的 `scope=full` 指时间范围。训练采集、AI 直接分析和重新复核都按需查看局部。只有明确要求逐颗复核时才在 DSH 加 `--full-review`，或传 `review_scope=full`，此时会产生更多图片和对话用量。旧对话仍会携带原有历史，升级后请重启客户端并新建对话。用 `notescope_info` 确认版本为 `1.0.1.4`。
 
 1. 进入 `score_review` 后，缺读数才用 `notescope_reconcile` 的 `action=check` 检查首尾达成率。传入实际百分数 `actual`、来源 `score_source` 和是否整曲 `whole_chart`。整曲基线由谱面决定，片段另需同段起点 `baseline`。
 2. 传 `action=next`，优先定位最早分差。若返回 `need_checkpoint`，再用 `next` 补一个 `checkpoint`，其中 `t` 是视频秒数，`score` 是实读百分数。保留之前的检查点。只有完整替换时才传有序的 `checkpoints`。
@@ -303,6 +307,6 @@ DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，�
 
 ## R6.1 待核建议
 
-v1.0.1.3 可选启用两套本地判定字模型。在整曲、双画面或片段的 `/ns test` 中，原片、谱面与时间范围核对通过时，模型只为待核音符提供回看建议。打开交互网页，展开「R6.1 待核建议」并点选时间。建议不会修改原判、达成率、连击或训练数据。完整包另含 13 个研究网络和全部可编辑参数。
+v1.0.1.4 可选启用两套本地判定字模型。在整曲、双画面或片段的 `/ns test` 中，原片、谱面与时间范围核对通过时，模型只为待核音符提供回看建议。打开交互网页，展开「R6.1 待核建议」并点选时间。建议不会修改原判、达成率、连击或训练数据。完整包另含 13 个研究网络和全部可编辑参数。
 
 安装时先启用随包基础模型，再用 Windows 的 `Enable-R61.cmd`，或在 macOS、Linux 安装命令的 `--models` 后加 `--r61`。`notescope_info` 中的 `r61.state` 为 `enabled` 表示权重校验通过。`NOTESCOPE_R61_MODELS=off` 可临时关闭。`r61.suggestions` 仅表示建议数，不从待核里扣除。

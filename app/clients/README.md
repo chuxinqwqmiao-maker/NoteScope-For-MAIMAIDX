@@ -1,14 +1,18 @@
 # NoteScope 客户端预览与查谱排查
 
-本目录提供 v1.0.1.3 的客户端预览包和独立查谱工具。预览包仅含应用、字体、操作指引、设置工具和公开权重校验值。需要本地推理时使用[正式版公开模型](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.3)。没有复制训练库、玩家画面、登录信息或用户任务。
+**v1.0.1.4 竖拍认歌**　更新后重启客户端并新建会话，确认 `notescope_info` 的 `song_lookup.revision` 为 `1`，`card_reader_revision` 为 `2`。开场保留顶屏和完整圆屏。看不清时可沿用本轮编号补图，也能输入部分曲名查候选。确定曲目后，首份谱面缺失或物量不符时会尝试核验同一 ID 的 WMC 文本。两份都不合格就停在查谱阶段。`notescope_ready` 的 `model_profile.matches_public=true` 表示实际加载了本版公开的 14 个基础网络。日文歌名可另取 [中日英曲名卡组件](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Cards.zip)，使用插件实际运行的 Python 启用。
+
+首次使用通用桌面预览包时，可选择 `python setup.py install --with-cards` 安装 RapidOCR 和桌面版 OpenCV。已有无界面版 OpenCV 的环境会保留原状。安卓或无界面系统可直接用补图与文字检索。查看 `notescope_info` 的 `song_lookup.card_reader_installed` 能了解当前 Python 能否找到该可选组件。
+
+本目录提供 v1.0.1.4 的客户端预览包和独立查谱工具。预览包仅含应用、字体、操作指引、设置工具和公开权重校验值。需要本地推理时使用[正式版公开模型](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.4)。没有复制训练库、玩家画面、登录信息或用户任务。
 
 ## 选哪个文件
 
 | 使用场景 | 构建产物 | 第一步 |
 | --- | --- | --- |
-| Codex 查谱卡住 | [NoteScope-v1.0.1.3-Codex-Chart-Check.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/NoteScope-v1.0.1.3-Codex-Chart-Check.zip) | 解压后双击 Check-Codex.cmd，其他系统见[说明](check/README.md) |
-| DSHA 安卓版 | [NoteScope-v1.0.1.3-DSHA-preview.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/NoteScope-v1.0.1.3-DSHA-preview.zip) | 在 DSHA 插件管理里导入 ZIP，重启 Web，发送 `/ns doctor`。详见[手机端说明](dsha/README.md) |
-| Google Antigravity | [NoteScope-v1.0.1.3-Antigravity-preview.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.3/NoteScope-v1.0.1.3-Antigravity-preview.zip) | 解压后先按[桌面端说明](antigravity/README.md)准备依赖，再运行 `agy plugin install .` |
+| Codex 查谱卡住 | [NoteScope-v1.0.1.4-Codex-Chart-Check.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Codex-Chart-Check.zip) | 解压后双击 Check-Codex.cmd，其他系统见[说明](check/README.md) |
+| DSHA 安卓版 | [NoteScope-v1.0.1.4-DSHA-preview.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-DSHA-preview.zip) | 在 DSHA 插件管理里导入 ZIP，重启 Web，发送 `/ns doctor`。详见[手机端说明](dsha/README.md) |
+| Google Antigravity | [NoteScope-v1.0.1.4-Antigravity-preview.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.1.4/NoteScope-v1.0.1.4-Antigravity-preview.zip) | 解压后先按[桌面端说明](antigravity/README.md)准备依赖，再运行 `agy plugin install .` |
 | Claude Code、Cursor、GitHub Copilot、TRAE | 复用上述 Antigravity 包 | 解压到固定目录。用 `python setup.py config` 加客户端名生成 JSON，按[配置表](antigravity/README.md)添加到原有配置 |
 
 这些客户端都调用本地工具。云端对话需要能看图片和调用工具，模型可能接收采样帧。独立测试只用本地 ONNX 给出音符判定。手机端和通用 MCP 预览版默认保留原声，使用其他音频需由用户提供本地文件。详见包内 NOTICE.md。
@@ -17,7 +21,7 @@
 
 先在出问题的会话中发送下面一句。
 
-> 请只调用 notescope_info，告诉我 version、chart_regions、chart_download、chart_cache 和 binaries.node。缺失字段写未提供。不要显示本机路径。
+> 请只调用 notescope_info，告诉我 version、song_lookup、chart_regions、chart_sources、chart_download、chart_cache 和 binaries.node。缺失字段写未提供。不要显示本机路径。
 
 再请玩家提供最后一个工具名和大概等了多久。无需发手元、训练库、完整配置或会话日志。
 
@@ -29,7 +33,7 @@
 | 同一个 notescope_chart 一直没返回 | 先检查视频是否可读、Node.js 是否可用、落雪曲库和 Simai 能否访问。国服缺谱时还会核对日服官方曲目表和 arcade-songs 的日服资料。带 test_id 时查谱后还会自动校时并生成首中尾图片 |
 | 谱面已拿到，停在 music_search | 记录为音源环节。查谱自检不测试音源、时间轴或模型识别准确率 |
 
-独立自检工具用一首固定公开曲目逐步显示耗时，不需要手元。终端和图形客户端可能使用不同的 Node.js 路径。v1.0.1.3 的 Codex 与 DSH 还可以直接调用 `notescope_info(check_chart=true)`，在临时目录检查查谱流程，返回可分享的结果。旧插件没有这个参数时，请用上面的独立工具。
+独立自检工具默认核对《Trrricksters!!》《Latent Kingdom》《7 Wonders》的指定难度，包含国服、日服和临时缓存检查，逐步显示耗时，不需要手元。加 `--quick` 只查第一张谱。终端和图形客户端可能使用不同的 Node.js 路径。v1.0.1.4 的 Codex 与 DSH 还可以直接调用 `notescope_info(check_chart=true)`，在临时目录检查第一张谱，返回可分享的结果。旧插件没有这个参数时，请用上面的独立工具。
 
 ## 开发改动
 
@@ -54,7 +58,7 @@
 
 ## 已验证的范围
 
-以下客户端安装记录来自适配开发阶段。每个版本的复测范围请以 [GitHub 发布说明](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.3) 为准。
+以下客户端安装记录来自适配开发阶段。每个版本的复测范围请以 [GitHub 发布说明](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.1.4) 为准。
 
 - Windows 上用 Google agy 1.6.4 严格校验 ZIP，在隔离配置里实际安装，识别一个服务和一份指引。用安装后的路径启动服务。
 - 用 DSHA 对应版本的 DSH 命令、工具注册、Cordis 和 MCP 组件测试 22 个工具。图片支持与纯文字两种能力声明由测试夹具提供。ARM64 的 Python 3.12 依赖已经解析到预编译包。未在安卓真机上安装和测性能。

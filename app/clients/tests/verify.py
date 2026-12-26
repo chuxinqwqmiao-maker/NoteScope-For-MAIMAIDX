@@ -101,12 +101,19 @@ def smoke(env, client, command, weights, network):
     packets = [json.loads(line) for line in raw.splitlines()]
     rows = [p["result"] for p in packets if "id" in p]
     assert len(rows) == len(calls)
-    assert rows[0]["serverInfo"]["version"] == "1.0.1.3"
+    assert rows[0]["serverInfo"]["version"] == "1.0.1.4"
     tools = {t["name"]:t["inputSchema"] for t in rows[1]["tools"]}
     assert len(tools) == 22 and "check_chart" in tools["notescope_info"]["properties"]
     data = decode(rows[2])
     assert data["platform"] == client and data["chart_download"] and data["chart_cache"]
     assert data["chart_regions"] == ["cn", "jp"]
+    assert data["chart_sources"] == ["simai","wmc"]
+    assert data["song_lookup"]["revision"] == 1 and data["song_lookup"]["portrait_ring"]
+    assert type(data["song_lookup"]["card_reader_installed"]) is bool
+    assert data["song_lookup"]["card_reader_revision"] == 2
+    assert data["song_lookup"]["multilingual_weights"] in ("absent", "verified", "invalid")
+    props = tools["notescope_chart"]["properties"]
+    assert props["identify"]["type"] == "boolean" and "title" in props["replay"]["enum"]
     assert data["tail_feedback"] == dict(revision=1,opencv=True,
         methods=["too_late","printed_grade","center_strip"],dual_view=True)
     assert data["weights_found"] == weights
@@ -118,6 +125,8 @@ def smoke(env, client, command, weights, network):
                    for spec in tools.values())
     if weights:
         assert data["r61"]["networks"] == 2 and decode(rows[5])["method"] == "onnx_only"
+        profile = decode(rows[5])["model_profile"]
+        assert profile["matches_public"] and profile["loaded"] == profile["expected"] == 14
     if network:
         diag = decode(rows[-1])
         assert diag["ok"] and diag["chart_id"] == 11549 and diag["total"] == 1153, diag
@@ -135,7 +144,7 @@ def verify(root, opts):
     env = isolated(root/"isolated")
     build = root/"build"
     pin = (["--open-zip",opts.models] if opts.models and opts.models.is_file()
-           and opts.models.name == "NoteScope-v1.0.1.3-Open-Windows.zip" else [])
+           and opts.models.name == "NoteScope-v1.0.1.4-Open-Windows.zip" else [])
     invoke(env,*PYTHON,TESTS.parent/"build.py","--out",build,*pin)
     mobile, _ = unpack(build,root,"DSHA")
     desktop, archive = unpack(build,root,"Antigravity")

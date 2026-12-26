@@ -22,6 +22,7 @@ CLIENTS = {"cursor": "Cursor", "claude": "ClaudeCode", "copilot": "Copilot",
 PUBLIC_ARCHIVES = {
     "0c6e48c58d91b4046b727b794450356af5d82ee3d47d9e214ed89005e551a34f": "NoteScope-v1.0.1-Open/",
     "5c1747146b91d29d80c88cff0a9f54342e7eff04d4b764acf283d989c2b9f469": "NoteScope-v1.0.1.2-Open/",
+    "f534340e601402522c3ea9c359d33d28c67751a71967a9250e38a2cbcabb31a2": "NoteScope-v1.0.1.3-Open/",
 }
 
 
@@ -44,14 +45,29 @@ def safe_directory(path):
         require(path.is_dir(), "目标已被其他文件占用。")
 
 
-def install():
+def install(with_cards=False):
     safe_directory(HOME)
     safe_directory(ENV)
     if not ENV.exists():
         venv.EnvBuilder(with_pip=True).create(ENV)
     require((ENV / "pyvenv.cfg").is_file() and PYTHON.is_file(), "请检查已有 clients-venv。")
-    subprocess.run([str(PYTHON), "-m", "pip", "install", "--only-binary=:all:",
-                    "-r", str(ROOT / "requirements.txt")], check=True)
+    # RapidOCR requires opencv-python. Never install two conflicting cv2
+    # distributions into the same environment or replace an existing one.
+    flags = [str(PYTHON), "-m", "pip", "install", "--only-binary=:all:"]
+    installed = json.loads(subprocess.check_output([str(PYTHON), "-c",
+        "from importlib.metadata import distributions; import json; "
+        "print(json.dumps([d.name.lower() for d in distributions() if d.name]))"]))
+    if with_cards and "opencv-python-headless" in installed:
+        raise ValueError("现有环境使用无界面版 OpenCV，已保留。可直接补图或输入部分曲名。"
+                         "如需本机读字，请在单独的 Python 环境安装 RapidOCR，并用 NOTESCOPE_PYTHON 指定。")
+    if with_cards or "opencv-python" in installed:
+        requirements = (ROOT / "requirements.txt").read_text("utf8").splitlines()
+        deps = [r.replace("opencv-python-headless", "opencv-python") for r in requirements if r.strip()]
+        if with_cards:
+            deps.append("rapidocr-onnxruntime==1.2.3")
+    else:
+        deps = ["-r", str(ROOT / "requirements.txt")]
+    subprocess.run([*flags,*deps], check=True)
     print("依赖已安装到", ENV)
     check()
 
@@ -149,7 +165,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("check")
-    actions.add_parser("install")
+    actions.add_parser("install").add_argument("--with-cards",action="store_true",
+                                               help="在新环境中加入曲名卡文字识别，需要支持桌面版 OpenCV")
     models = actions.add_parser("models")
     models.add_argument("source", type=Path)
     models.add_argument("--r61", action="store_true", help="同时启用两套公开判定字辅助网络")
@@ -159,7 +176,7 @@ def main():
     if args.action == "check":
         check()
     elif args.action == "install":
-        install()
+        install(args.with_cards)
     elif args.action == "models":
         load_models(args.source, args.r61)
     elif args.action == "config":
