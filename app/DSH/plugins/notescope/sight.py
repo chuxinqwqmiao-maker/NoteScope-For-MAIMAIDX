@@ -347,7 +347,7 @@ def _detail_frames(meta,width):
     return images
 
 
-def _arc_fits(meta,hint=None):
+def _arc_fits(meta,hint=None,*,edge_seed=None):
     """A second search, independent of the inscribed-circle score and timing markers."""
     import subprocess
     try:
@@ -363,13 +363,13 @@ def _arc_fits(meta,hint=None):
         key=sig(meta),width
         previous=_arc_detail.pop(key,None)
         _arc_detail.clear()
-        found=button_rim.recover(images,hint)
+        found=button_rim.recover(images,hint,edge_seed=edge_seed)
         if not found and width>1.35*images.shape[2]:
             if previous and time.monotonic()-previous[0]<120:
                 detail=previous[1]
             else:
                 detail=_detail_frames(meta,width)
-            found=button_rim.recover(detail,hint)
+            found=button_rim.recover(detail,hint,edge_seed=edge_seed)
             if hint is None and not found:
                 _arc_detail[key]=(time.monotonic(),detail)
         return found
@@ -475,7 +475,26 @@ def _physical_handcam(meta,info):
     candidates=[c for c in info['candidates'] if c['motion']>.12 and c['strength']>.31 and c['ring'][3]>.19]
     if len(candidates)!=1:return
     c=candidates[0]
-    if c.get('outer',0)<.055 or not button_fit(meta,c['ring']):return
+    if c.get('outer',0)<.055:return
+    fitted=button_fit(meta,c['ring'])
+    if not fitted:return
+    # A weak box may stop short of the frame edge when stripes or a hand
+    # hide part of the rim. Do not stretch this visible slice to a full screen.
+    x,y,w,h=c['ring']
+    near_edge=min(x/w,y/h,(1-x-w)/w,(1-y-h)/h)<=.1
+    if (near_edge and not info.get('capture') and
+            (c.get('rim_coverage',0)<.72 or c.get('rim_error',1.)>.024)):
+        found=_arc_fits(meta,edge_seed=c['ring'])
+        if len(found)==1:
+            alt=found[0]
+            arc=alt['physical']
+            import button_rim
+            if (arc['clipped'] and button_rim._agreement(alt['ring'],c['ring'])>=.65 and
+                    arc['residual']<=min(.006,.8*fitted['residual']) and
+                    arc['votes']>=fitted['votes'] and not marker_fit(meta,c['ring'])):
+                return dict(info,code='OK',layout='handcam',hand_ring=alt['ring'],capture=None,
+                            candidates=[alt,*info['candidates'][:3]],ring_fit=arc,
+                            message='已通过多帧内外弧校正出画圆屏，请确认操作中的手和实体按键。')
     return dict(info,code='OK',layout='handcam',hand_ring=c['ring'],capture=None,
                 message='已由多帧外键内外圈定位。请核实操作中的手和实体按键。')
 

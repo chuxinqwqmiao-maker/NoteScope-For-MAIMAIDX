@@ -527,12 +527,16 @@ def _oblique(frames, gray, hint):
                 strength=round(float(inner),3),physical=view,plane=plane.ravel().round(9).tolist())
 
 
-def recover(frames, hint=None):
+def recover(frames, hint=None, *, edge_seed=None):
     """Recover cabinet geometry from incomplete arcs. Hints only propose search areas."""
     if len(frames)<3:
         return []
     gray = np.median(frames,axis=0).astype(np.float32)
     seeds = _arc_seeds(gray)
+    # A weak detector box only proposes additional starting positions. It
+    # cannot authorize guided calibration, narrow the search or choose a view.
+    if edge_seed is not None and hint is None:
+        seeds = list(_hint_seeds(edge_seed,gray.shape[::-1])) + seeds
     # The corrected ROI is also the key used after a restart. Measure once
     # more from that key, so re-opening a review reproduces the same matrix.
     for _ in range(3):
@@ -564,8 +568,14 @@ def _search(frames,gray,proposals,hint):
             trials.append((strength,matrix,k))
     accepted = []
     for _,seed,k in sorted(trials,key=lambda p:-p[0])[:18]:
-        if any(_agreement(_bounds(seed,[w,h])[0],other['ring'])>.78 for _,other in accepted):
-            continue
+        if accepted:
+            rect,low,high = _bounds(seed,[w,h])
+            # Overlap of the visible boxes does not imply equal full circles.
+            # Score the extrapolated solution too before merging duplicates.
+            clipped = bool((low<0).any() or (high>1).any())
+            if any(clipped==other['physical']['clipped'] and
+                   _agreement(rect,other['ring'])>.78 for _,other in accepted):
+                continue
         refined = _refine(gray,seed,k)
         if refined is None:
             continue
