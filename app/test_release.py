@@ -20,6 +20,22 @@ class PublicBuild(unittest.TestCase):
             self.assertIn('core.CALIBRATION_SCHEMA', (base/'studio.py').read_text('utf8'))
             self.assertIn('app_version=core.APP_VERSION', (base/'calibrate.py').read_text('utf8'))
 
+    def test_dsh_tool_manifest(self):
+        # Exercise the installer's exact tool set, not only the source server.
+        import os
+        entry = pack_release.ROOT/'DSH'/'dsh'
+        with tempfile.TemporaryDirectory(prefix='NoteScope adapter ') as path:
+            env = dict(os.environ)
+            for key in ('HOME','USERPROFILE','APPDATA','LOCALAPPDATA','DSH_HOME','CODEX_HOME',
+                        'NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY','NOTESCOPE_JUDGE_MODEL',
+                        'NOTESCOPE_DX_MODEL','NOTESCOPE_R61_MODELS','NOTESCOPE_R8_MODELS'):
+                env[key] = str(Path(path)/key.lower())
+            env.update(NOTESCOPE_DEVICE='cpu', PYTHONDONTWRITEBYTECODE='1')
+            subprocess.run([sys.executable,'-B','-X','utf8','-c',
+                            'import setup_dsh as d,sys;d.APP=d.Path(sys.argv[1]);d.verify(d.build([]))',
+                            path], cwd=entry, env=env, timeout=90, check=True)
+            self.assertFalse(Path(env['NOTESCOPE_LIBRARY']).exists())
+
     def test_invalid_members(self):
         for path in ('../out.txt', 'C:'+'/x.txt', r'..\escape.txt', 'db.sqlite3', 'db.sqlite3-wal',
                      'private.age', 'picture.png', 'picture.jpeg', 'weights.onnx', 'array.npz',

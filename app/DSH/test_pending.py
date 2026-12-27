@@ -43,6 +43,10 @@ def gates(tmp):
     assert not g11.strict(*pair("GREAT")[:2],times,pictures*0)
     assert not g11.strict(*pair("GREAT")[:2],np.ones(18),pictures)
     assert g11.conflict({},[dict(grade="MISS",score=.99)],decide())
+    flat = dict(sequence_trace=dict(flat_before_key=True))
+    assert g11.conflict(flat,[],dict(grade="MISS"))
+    assert not g11.conflict({},[],dict(grade="MISS"))
+    assert not g11.conflict(flat,[],decide())
     assert g11.conflict(dict(sequence_trace=dict(votes=[0,0,0,.99,.01])),[],decide())
     for field, val in (("tail",True),("kind","TOUCH"),("raw","NORMAL"),("raw","GOOD")):
         assert g11.eligible([dict(seq[0],**{field:val})],0,0,3)=="outside_word_scope"

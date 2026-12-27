@@ -215,7 +215,14 @@ def _evaluate(j,x,net,mr,fps):
                 duplicates.update((i,prev[0]))
         recent[key]=(i,r['q'],stamp)
     for i in duplicates:j['final'][i]=pending(i,'同位置连打可能重复')
-    if j.get('temporal_models'):sequence_review._apply_impact(j,fps)
+    if j.get('temporal_models'):
+        sequence_review._apply_impact(j,fps)
+        for row in rows:
+            # Make this a first-pass uncertainty before queueing R8 or AI.
+            i=row['i']
+            if (j['final'][i]['grade']=='MISS' and 'slide' not in row
+                    and row.get('sequence_trace',{}).get('flat_before_key')):
+                j['final'][i]=pending(i,'判定前按键区域无可辨认的画面，需复核 MISS 字样')
     if j.get('sampling',{}).get('word_probes'):
         j['sampling']['word_confirmed']=sum(v.get('source')=='word_track' for v in j['final'].values())
 

@@ -237,6 +237,8 @@ def conflict(row, hits, vote):
     # An existing confident incompatible reading must remain available for review.
     grade = vote["grade"]
     trace = row.get("sequence_trace", {})
+    if grade == "MISS" and trace.get("flat_before_key"):
+        return True
     for label, score in zip(rr.GRADES, trace.get("votes", ())):
         if score >= 0.95 and label != grade:
             return True
