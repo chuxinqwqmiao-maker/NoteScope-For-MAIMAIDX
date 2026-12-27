@@ -116,10 +116,12 @@ def verify(dest):
     raw=sp.run(cmd,cwd=folder,input=data,stdout=sp.PIPE,check=True,timeout=55)
     results=[json.loads(line)['result'] for line in raw.stdout.splitlines()]
     names={t['name'] for t in results[1]['tools']}
-    if 'notescope_pending' not in names:raise ValueError('缺少待核复查入口。')
-    wanted={'notescope_'+n for n in ('task','scan','reconcile','resume','info','inspect','chart','mix','render','status','vision','model_read','music_search','music_verify','evidence','verify','ready','library','test')}
+    wanted={'notescope_'+n for n in ('task','scan','reconcile','resume','info','inspect','chart','mix','render','status','vision','model_read','music_search','music_verify','evidence','verify','ready','library','pending','test')}
     if names!=wanted:raise ValueError('DSH 工具清单不完整。')
     schemas={t['name']:t['inputSchema'].get('properties',{}) for t in results[1]['tools']}
+    if (schemas['notescope_test'].get('ai_review',{}).get('default') is not True or
+            not {'action','review_id','decisions','code'}<=schemas['notescope_pending'].keys()):
+        raise ValueError('待核复核参数不完整，请更新 DSH 插件。')
     chart=next(t['inputSchema'] for t in results[1]['tools'] if t['name']=='notescope_chart')
     if ('chart' in chart['required'] or not {'chart_type','refresh_chart','replay','identify'}<=chart['properties'].keys()
             or 'title' not in chart['properties']['replay'].get('enum',[])

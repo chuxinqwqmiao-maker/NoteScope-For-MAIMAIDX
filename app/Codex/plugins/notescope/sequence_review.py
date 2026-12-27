@@ -639,6 +639,12 @@ def _read_notes(j, batch, net, mr, spans, fps, predict, delayed):
                 touch = _touch_track(row,spans[i],out[2],find)
                 if touch:
                     out = touch
+            # On a nearly uniform crop, grey text or a timing-only label can
+            # resemble MISS even to several independent classifiers. The
+            # first three slices precede the hit. Ignore rotated black corners.
+            if (row['label'] in tuple('12345678') and
+                    np.ptp(clips[idx][:3, :, 12:44, 12:60], axis=(0, 2, 3)).max() <= 6 / 255.):
+                out[2]['flat_before_key'] = True
             out[2]['center'] = [row['u'], row['v'], row['a']]
             if i in proposals:
                 prev = proposals[i][1][0]

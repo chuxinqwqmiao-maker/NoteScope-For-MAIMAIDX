@@ -28,12 +28,15 @@ def verify(expected_python='python'):
     if info.get('chart_regions') != ['cn','jp']:
         raise ValueError('尚未加载国服与日服自动查谱，请检查插件实际加载目录。')
     schemas={t['name']:t['inputSchema'].get('properties',{}) for t in names['tools']}
-    required={'notescope_'+key for key in ('ready','chart','test','render','status','task','resume')}
+    required={'notescope_'+key for key in ('ready','chart','test','pending','render','status','task','resume')}
     if (info['platform']!='Codex' or info['version']!=VERSION or not info['local_judgement']
             or not required.issubset(schemas) or len(schemas)!=20 or pic['content'][1]['type']!='image'
             or info.get('default_workflow')!='test' or info.get('modes')!={'test':'onnx_then_review'}
             or set(schemas).intersection({'notescope_practice','notescope_analyze_by_ai','notescope_model_start'})):
         raise ValueError('运行版本或公开版分析入口不符，请更新 Codex 插件。')
+    if (schemas['notescope_test'].get('ai_review',{}).get('default') is not True or
+            not {'action','review_id','decisions','code'}<=schemas['notescope_pending'].keys()):
+        raise ValueError('待核复核参数不完整，请更新 Codex 插件。')
     chart=next(t['inputSchema'] for t in names['tools'] if t['name']=='notescope_chart')
     if ('chart' in chart['required'] or not {'chart_type','refresh_chart','replay','identify'}<=chart['properties'].keys()
             or 'title' not in chart['properties']['replay'].get('enum',[])

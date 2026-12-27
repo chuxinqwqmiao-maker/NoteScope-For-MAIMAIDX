@@ -122,6 +122,9 @@ def test(tmp):
     assert len(stamps) == 16
     assert {p.name for p in word.iterdir()} == {'visual2.onnx', 'visual3.onnx'}
     stamps.update({p: p.stat().st_mtime_ns for p in word.iterdir()})
+    g11 = home / '.notescope/r8-g11'
+    assert len(list(g11.glob('*.onnx'))) == 10
+    stamps.update({p: p.stat().st_mtime_ns for p in g11.iterdir()})
     run([launcher, 'install', 'both', '--models', '--r61'], home, env)
     assert all(p.stat().st_mtime_ns == n for p, n in stamps.items())
     moved = tmp/'移动后的安装文件'
