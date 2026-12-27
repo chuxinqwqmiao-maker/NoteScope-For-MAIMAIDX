@@ -225,11 +225,12 @@ def locate_letters(job, options, net):
 
 
 def delayed_times(rows,window):
+    from pending_review import TOUCH_OFFSETS
     # MISS text often follows the hit window and can stay behind a hand
     # until 400 ms. Never sample past the selected interval.
     start,end=window
     def offsets(r):
-        if r.get('kind')=='TOUCH':return (.205,.240,.270,.305,.425)
+        if r.get('kind')=='TOUCH':return TOUCH_OFFSETS[3:]
         if 'slide' in r and r.get('wide_tail'):return (.01,.105,.195,.315,.43)
         return (.19,.25,.31,.37,.43)
     return {r['i']:[round(r['q']+dt,5) for dt in offsets(r)
@@ -240,6 +241,7 @@ def late_frames(m,area,rows,window):
     return times,frames(m,area,[dict(r,times=times[r['i']]) for r in rows])
 
 def capture_batch(j,rows):
+    from pending_review import TAIL_OFFSETS
     # Decode both sets together, without adding five images per note to
     # the conversation. Only shortlisted evidence appears in verify.
     for r in rows:
@@ -248,9 +250,9 @@ def capture_batch(j,rows):
         if (r.get('slide',{}).get('shape')=='normal' and not r['slide'].get('stack_ids')
                 and j.get('focused') and not j.get('source_folder') and
                 i not in j.get('marks',{}) and i not in j.get('reviewed_ids',()) and
-                not calibrate.tile(j,i,1).exists() and r['q']-.31>=j['window'][0]):
+                not calibrate.tile(j,i,1).exists() and r['q']+TAIL_OFFSETS[0]>=j['window'][0]):
             r['wide_tail']=True
-            r['times']=[round(r['q']+dt,5) for dt in (-.31,-.235,-.105)]
+            r['times']=[round(r['q']+dt,5) for dt in TAIL_OFFSETS[:3]]
     later=delayed_times(rows,j['window'])
     batch=[dict(r,times=r['times'][:3]+later[r['i']]) for r in rows]
     imgs=frames(j['m'],j['area'],batch)

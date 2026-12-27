@@ -15,8 +15,8 @@ GRADES = ("CRITICAL_PERFECT", "PERFECT", "GREAT", "GOOD", "MISS", "UNCERTAIN")
 OFFSETS = (-0.105, -0.035, 0.025, 0.085, 0.145, 0.215, 0.285, 0.365)
 # Keep eight tiles, including two before the early slide banner vanishes
 # and a closely spaced pair when a hand first lifts off a TOUCH zone.
-TAIL_OFFSETS = (-0.310, -0.235, -0.120, -0.025, 0.070, 0.180, 0.305, 0.455)
-TOUCH_OFFSETS = (-0.035, 0.060, 0.155, 0.205, 0.240, 0.270, 0.305, 0.425)
+TAIL_OFFSETS = (-0.270, -0.210, -0.120, -0.025, 0.070, 0.180, 0.305, 0.455)
+TOUCH_OFFSETS = (-0.035, 0.060, 0.155, 0.205, 0.240, 0.280, 0.315, 0.425)
 INSTRUCTION = (
     "只看本页局部图。每行一颗，左到右 F1–F8。读出页首 READ 六位数，以 action=submit、code 和 decisions "
     "回传本页全部 noteId。只有两帧看清同一等级且能唯一归属时，填 grade 和两帧的编号 frames。"
