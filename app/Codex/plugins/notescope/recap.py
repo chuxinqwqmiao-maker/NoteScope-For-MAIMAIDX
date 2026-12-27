@@ -294,12 +294,13 @@ def timeline(project, events, items, start, duration):
     tags = patterns(project["notes"], launches, reasons)
     breakdown = {}
     totals = Counter()
+    unchecked = set((project.get("model_review") or {}).get("unchecked_note_ids", ()))
     event_times = {e.get("noteId"): e["t"] for e in project["events"]}
     for idx, note in enumerate(project["notes"], 1):
         t = event_times.get(idx)
         if t is None:
             t = core.judgement_time(project, note)
-        if start <= t < start + duration:
+        if start <= t < start + duration and idx not in unchecked:
             totals[tags[idx]] += 1
             breakdown.setdefault(tags[idx],Counter())[note['type'].upper()]+=1
     # If a known BREAK group straddles a time bin, never assign its P2s
@@ -612,7 +613,7 @@ def write_page(folder, project, start, duration, visible, fps=30):
         row["loss"] = core.loss_text(row)
     overview = timeline(project, events, items, start, duration)
     data = dict(
-        theme="circle", hud=core.result_hud(project), review=project.get("model_review"),
+        theme="circle", hud=core.result_hud(project), review={k:v for k,v in (project.get("model_review") or {}).items() if k!="unchecked_note_ids"} or None,
         chart=dict(chart_info(project), visible=visible),
         stats=shown, title=project["title"], fileStem=review_stem(project["title"]), fps=fps, timeline=overview,
         subtitle=f"{project['difficulty']}  ·  {visible} / {len(project['notes'])} NOTES",

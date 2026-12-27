@@ -228,7 +228,11 @@ def delayed_times(rows,window):
     # MISS text often follows the hit window and can stay behind a hand
     # until 400 ms. Never sample past the selected interval.
     start,end=window
-    return {r['i']:[round(r['q']+dt,5) for dt in (.19,.25,.31,.37,.43)
+    def offsets(r):
+        if r.get('kind')=='TOUCH':return (.205,.240,.270,.305,.425)
+        if 'slide' in r and r.get('wide_tail'):return (.01,.105,.195,.315,.43)
+        return (.19,.25,.31,.37,.43)
+    return {r['i']:[round(r['q']+dt,5) for dt in offsets(r)
                     if start<=r['q']+dt<=end-.035] for r in rows}
 
 def late_frames(m,area,rows,window):
@@ -238,6 +242,15 @@ def late_frames(m,area,rows,window):
 def capture_batch(j,rows):
     # Decode both sets together, without adding five images per note to
     # the conversation. Only shortlisted evidence appears in verify.
+    for r in rows:
+        i=r['i']
+        # Never retime a saved decision or an image already shown to a reviewer.
+        if (r.get('slide',{}).get('shape')=='normal' and not r['slide'].get('stack_ids')
+                and j.get('focused') and not j.get('source_folder') and
+                i not in j.get('marks',{}) and i not in j.get('reviewed_ids',()) and
+                not calibrate.tile(j,i,1).exists() and r['q']-.31>=j['window'][0]):
+            r['wide_tail']=True
+            r['times']=[round(r['q']+dt,5) for dt in (-.31,-.235,-.105)]
     later=delayed_times(rows,j['window'])
     batch=[dict(r,times=r['times'][:3]+later[r['i']]) for r in rows]
     imgs=frames(j['m'],j['area'],batch)
@@ -406,8 +419,8 @@ def record(job,rows,answers,uncertain,*,conflicts=None,protected=()):
             continue
         if g not in ('PERFECT','GREAT','GOOD','MISS') or (g=='PERFECT' and r['kind']!='BREAK'):raise ValueError('普通 PERFECT 不扣分。绝赞须看清 PERFECT，排除 CRITICAL。')
         if direction not in ('FAST','LATE',None):raise ValueError('快慢未看清应省略')
-        if type(k)!=int or not 1<=k<=len(r['times']) or (k>3 and (g!='MISS' or not job.get('verify'))):
-            raise ValueError('首读只用 F1–3。复核 MISS 可以选择给出的延迟帧。')
+        if type(k)!=int or not 1<=k<=len(r['times']) or (k>3 and (not job.get('verify') or g!='MISS' and not calibrate.extra_word(r,a))):
+            raise ValueError('首读只用 F1–3。复核可用已展示的 MISS、TOUCH 和星尾原字补帧。')
         t=r['times'][k-1]
         ev=dict(noteId=idx,t=t,grade=g,observed=g,basis='judge')
         if g=='MISS' and k>3:ev.update(miss_frame=k,memo=f'延迟 MISS · F{k} · {t:.3f}s')
@@ -424,6 +437,8 @@ def record(job,rows,answers,uncertain,*,conflicts=None,protected=()):
         if g=='MISS' and direction:raise ValueError('MISS 不能带快慢方向')
         if direction:ev['direction']=direction
         slide_review.decorate(ev,r,a)
+        if 'slide' in r and t<r['q']-.20 and calibrate.extra_word(r,a):
+            ev.update(early_word=True)
         for other,old in {**job['marks'],**result}.items():
             if slide_review.confirmed_pair(r,a,other,old['event']):continue
             if other!=idx and (old['event'].get('keyframe')==ev.get('keyframe') if 'keyframe' in ev and 'keyframe' in old['event'] else abs(old['event']['t']-ev['t'])<.088) and old['rect']==r['rect'] and old['event']['grade']==g and (not direction or not old['event'].get('direction') or direction==old['event']['direction']):
@@ -524,6 +539,7 @@ def export(m,p,x):
 
     if j.get('focused'):
         p['model_review'].update(**focused.counts(j),score_region=j.get('score_region'))
+        p['model_review']['unchecked_note_ids']=[r['i'] for r in j['rows'] if r['i'] not in j['verified_ids']]
 def stop(review_id,reason='user'):
     j=get(review_id)
     return session_store.cancel(j['host'],j['task_id'],reason)

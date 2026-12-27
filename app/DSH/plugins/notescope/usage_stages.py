@@ -25,6 +25,53 @@ def valid(n):
     return type(n) is int and n>=0
 
 
+def unavailable(run):
+    hints={
+        'no_thread':'Codex 没有提供本次对话编号。',
+        'invalid_thread':'无法核实本次 Codex 对话编号。',
+        'no_rollout':'找不到本次对话的本地 Codex 计量记录。',
+        'no_active_turn':'未找到当前这轮的开始记录。',
+        'no_turn_counts':'当前这轮还没有可核验的 Codex token 读数。',
+        'no_usage_id':'DSH 没有传入本次用量编号。',
+        'no_dsh_counts':'DSH 暂无本次可读取的 token 计数，可在结束后用 /ns usage 查询。',
+        'no_client_counts':'当前客户端未提供本轮 token 计数。'}
+    key=run.get('missing') if run['host']=='Codex' else None
+    if run['host']=='DSH':key='no_dsh_counts' if run.get('key') else 'no_usage_id'
+    if key not in hints:key='no_client_counts'
+    return key,hints[key]+' token 及吞吐量未知，仍统计本机耗时。'
+
+
+def positive(n):
+    return type(n) in (int,float) and 0<n<1e12
+
+
+def render_metrics(data):
+    seconds=data.get('render_elapsed_seconds')
+    frames,length=data.get('render_frames'),data.get('video_seconds')
+    if not positive(seconds):return {}
+    info=dict(render_elapsed_seconds=seconds)
+    if valid(frames) and 0<frames<1e10:
+        info.update(render_frames=frames,render_fps=round(frames/seconds,2))
+    if positive(length):
+        info.update(video_seconds=length,render_realtime_factor=round(length/seconds,3))
+    return info
+
+
+def add_rates(s,run):
+    """Whole-run rates. Never divide counts by the time spent inside an MCP tool."""
+    elapsed=s.get('elapsed_seconds')
+    s.update(run.get('render_metrics',{}))
+    for key in ('input_tokens','output_tokens','total_tokens'):
+        value=s.get(key)
+        s[key+'_per_wall_second']=round(value/elapsed,2) if positive(elapsed) and valid(value) else None
+    if not valid(s.get('total_tokens')):
+        s['meter_reason'],s['meter_note']=unavailable(run)
+    else:
+        s['meter_note']=('仅计已上报部分。' if s.get('status')=='partial' else '')+(
+            '平均 token/s 按本轮计量经过的秒数计算，含本地处理和等待。缓存已计入输入。' if positive(elapsed)
+            else '计时不足，暂不计算平均 token/s。')
+
+
 def values(s):
     return {k:s.get(k) if valid(s.get(k)) else None for k in FIELDS}
 

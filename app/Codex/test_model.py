@@ -27,6 +27,8 @@ def blocked(n,**x):
 def test():
     info,_=call('info')
     assert info['ai_review'] and 'notescope_pending' in info['tools']
+    assert info['natural_workflow']=='test' and info['delivery_policy']=='notescope_only'
+    assert info.get('natural_first_tool',info.get('first_tool'))=='notescope_ready'
     assert info['local_judgement'] and len(info['tools'])==20
     version=json.loads((Path(__file__).resolve().parent/'plugins'/'notescope'/'.codex-plugin'/'plugin.json').read_text('utf-8-sig'))['version']
     assert info['version']==info['workflow']==ds.server.SERVICE_VERSION==version

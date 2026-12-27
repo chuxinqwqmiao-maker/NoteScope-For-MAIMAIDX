@@ -66,6 +66,28 @@ def exercise(home):
                 ids=[item['noteId'] for item in data['items']]
                 assert pic and len(ids)<=focused.PAGE and not seen.intersection(ids)
                 seen.update(ids);pages+=1
+                if pages==1:
+                    pin=job['verify_code']
+                    fields=('pages_sent','verified_ids','current_segment','at')
+                    before=copy.deepcopy([job.get(k) for k in fields])
+                    request=dict(review_id=rid,code='wrong',decisions=[])
+                    try:call('verify',**request)
+                    except ValueError as exc:
+                        assert 'NS_VERIFY_CODE' in str(exc)
+                        args2=exc.notescope_replay
+                        detail=server._failure_details('notescope_verify',request,exc)
+                        assert detail['replay_args']==args2==dict(review_id=rid,replay=True)
+                        assert detail['checkpoint']['saved_reviews']==0
+                    else:raise AssertionError('incorrect code accepted')
+                    blocked('verify',**args2,decisions=[])
+                    blocked('verify',**args2,code=pin)
+                    blocked('verify',review_id=rid,replay=1)
+                    again,no_pic=call('verify',review_id=rid)
+                    assert no_pic is None and again['replay_args']==args2
+                    page2,pic2=call('verify',**args2)
+                    assert pic2 and page2['replayed'] and page2['items']==data['items']
+                    assert job['verify_code']==pin and 'code' not in page2
+                    assert before==[job.get(k) for k in fields]
                 votes=[]
                 for i in ids:
                     if i in goals:
@@ -74,6 +96,7 @@ def exercise(home):
                     else:votes.append(dict(noteId=i,grade='NORMAL'))
                 data,pic=call('verify',review_id=rid,code=job['verify_code'],decisions=votes)
                 assert data['state']=='score_review' and not pic
+                blocked('verify',review_id=rid,replay=True)
             elif data['next_action']=='next':
                 data,pic=call('reconcile',**nxt)
             else:break

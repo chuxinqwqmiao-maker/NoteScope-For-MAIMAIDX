@@ -89,6 +89,47 @@ class Preparation(unittest.TestCase):
             self.assertEqual(paused['state'],'paused')
             m.wait.assert_not_called()
 
+    def test_export_failure_keeps_checkpoint_and_never_serves_a_partial_viewer(self):
+        from unittest.mock import Mock
+        import session_store
+        job='failed-local'
+        m=Mock()
+        m.poll.return_value=1
+        file=self.root/'log.txt'
+        file.write_text('disk full\n{"state":"done","files":["html"],"viewer":{"html":"wrong"}}\n','utf8')
+        record=(m,self.root,False,'task-fixture','review-local',7)
+        saved=dict(run_id=7,state='failed',saved_reviews=69,current_page=4,snapshot={'secret':True})
+        with patch.dict(server.jobs,{job:record}),patch.object(session_store,'status',return_value=saved),\
+             patch.object(session_store,'fail_export') as fail:
+            out,pic=server.status(job)
+            self.assertFalse(pic)
+            self.assertEqual((out['state'],out['next_action'],out['task_id']),('failed','stop','task-fixture'))
+            self.assertEqual(out['checkpoint']['saved_reviews'],69)
+            self.assertFalse({'files','folder','viewer','present_args'}&set(out))
+            self.assertNotIn('snapshot',out['checkpoint'])
+            self.assertIn('disk full',out['error'])
+            fail.assert_called_once()
+            m.poll.return_value=0
+            missing,_=server.status(job)
+            self.assertEqual(missing['state'],'failed')
+            self.assertIn('NS_EXPORT_INCOMPLETE',missing['error'])
+            file.unlink()
+            m.poll.return_value=17
+            gone,_=server.status(job)
+            self.assertIn('17',gone['error'])
+            saved['run_id']=8
+            self.assertNotIn('checkpoint',server.status(job)[0])
+        fail.reset_mock()
+        with patch.dict(server.jobs,{job:(m,self.root,True,None,None,None)}):
+            out,_=server.status(job)
+            self.assertEqual((out['state'],out['stage']),('failed','preview'))
+        failure=server.rpc(dict(method='tools/call',params=dict(name='notescope_status',arguments={'job':'invalid-job'})))
+        self.assertTrue(failure['isError'])
+        message=json.loads(failure['content'][0]['text'])
+        self.assertIn('invalid-job',message['message'])
+        self.assertEqual(message['next_action'],'stop')
+        self.assertNotIn('checkpoint',message)
+
     def test_verified_audio_echo(self):
         import time,music_source
         token=uuid.uuid4().hex

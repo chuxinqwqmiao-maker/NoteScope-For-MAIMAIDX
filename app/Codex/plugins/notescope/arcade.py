@@ -364,7 +364,9 @@ def frame(proj,visible,total):
         d.rounded_rectangle((18,y-13,100,y+13),12,navy)
         heavy(d,59,y,kind,14,note_colors[j],bound=72)
     d.line((22,587,487,587),'#efddee',2)
-    txt(d,482,602,'仅统计已识别判定',15,muted,'rm')
+    coverage=proj.get('model_review',{}).get('review_counts')
+    suffix='未逐颗复核 %d'%coverage['unreviewed'] if coverage else '仅统计已识别判定'
+    txt(d,482,602,suffix,16 if coverage else 15,muted,'rm',185)
     d.rounded_rectangle((9,630,500,854),16,white,navy,2)
     heading(im if skin else d,630,'掉分记录','JUDGE LOG')
     return im
@@ -614,7 +616,10 @@ def panel(template,proj,events,n,seconds,active,patch=None):
     label=('复盘掉分  %d  ·  待核  %d' if (proj.get('model_review',{}).get('ai_review') or {}).get('applied') else '神经网络掉分  %d  ·  待核  %d')%(stats['confirmed'],proj['statistics']['pending']) if neural else '已核实  %d  个'%stats['confirmed']
     if not neural and proj.get('score_review',{}).get('needs_human'):
         label='已记 %d · 待核 %d'%(stats['confirmed'],proj['statistics']['pending'])
-    txt(d,25,602,label,18,'#9a2473','lm',235)
+    coverage=proj.get('model_review',{}).get('review_counts')
+    if coverage:
+        label='已确认 %d · 待核 %d'%(coverage['confirmed'],coverage['pending'])
+    txt(d,25,602,label,18,'#9a2473','lm',253)
     if not n:
         sparse=neural and proj['model_review'].get('low_coverage')
         txt(d,255,749,'判定证据不足' if sparse else '暂未检出掉分' if neural else '暂无已核实的掉分',22,muted,'mm')

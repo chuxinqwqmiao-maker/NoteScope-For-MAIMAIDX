@@ -68,7 +68,7 @@ def collect(report,folder,edited=None):
                 continue
             if r['decision']['noteId']!=i:raise ValueError('无效编号')
             if not (human or r['verified']):raise ValueError('采集尚未复核完毕')
-            v=calibrate.validate(dict(i=i,kind=r.get('kind','BREAK'),times=r.get('times',range(8)),slide=r.get('slide')),r['decision'],report.get('judge_display','auto'))
+            v=calibrate.validate(dict(i=i,kind=r.get('kind','BREAK'),q=r.get('q'),times=r.get('times',range(8)),slide=r.get('slide')),r['decision'],report.get('judge_display','auto'))
             boxed='box' in v
             if not boxed and not human:
                 counts['skipped']+=1

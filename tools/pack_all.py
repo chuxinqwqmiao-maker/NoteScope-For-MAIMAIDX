@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Build v1.0.2 archives and SHA256SUMS.txt. Optional OCR inputs stay separate."""
+"""Build v1.0.2.1 archives and SHA256SUMS.txt. Optional OCR inputs stay separate."""
 
 import argparse
 from hashlib import sha256
@@ -18,7 +18,7 @@ from app.clients import build as clients
 from tools.dual_check import build_check as dual_check
 import manage_models
 
-MODEL_DIR = "NoteScope-v1.0.2-Models-R6.1"
+MODEL_DIR = "NoteScope-v1.0.2.1-Models-R6.1"
 
 
 def model_zip(dest):
@@ -53,7 +53,7 @@ def model_zip(dest):
 def windows_update(base, target):
     # The small update carries only the new R8 models and corresponding source.
     # Existing base networks and any locally trained models are left intact.
-    prefix = 'NoteScope-v1.0.2/'
+    prefix = 'NoteScope-v1.0.2.1/'
     files = {prefix+key:value for key,value in pack_open.verified_files().items()
              if key.startswith('supplements/r8/')}
     with ZipFile(base) as src, ZipFile(target,'x') as dst:
@@ -72,7 +72,7 @@ def windows_update(base, target):
 
 def card_packages(stage, sources):
     """Build only from verified upstream OCR files and the current program archives."""
-    version = "NoteScope-v1.0.2"
+    version = "NoteScope-v1.0.2.1"
     cards = ROOT / "app/clients/cards"
     addon = stage / (version + "-Cards.zip")
     sp.run(
@@ -144,7 +144,7 @@ def build(output, cards_from=None):
             ],
             check=True,
         )
-        name = "NoteScope-v1.0.2-Windows.zip"
+        name = "NoteScope-v1.0.2.1-Windows.zip"
         windows_update(root / "app" / name, stage / name)
         pack_open.write(root / "windows")
         shutil.copyfile(root / "windows" / pack_open.NAME, stage / pack_open.NAME)

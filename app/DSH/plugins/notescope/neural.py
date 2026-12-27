@@ -257,6 +257,7 @@ def record(j,r):
         if 'onset' in v:
             e.update(t=v['onset'],feedback_time=v['onset'],evidence_time=e['t'],chart_time=r['q'])
             if v.get('source') not in ('delayed','detector'):e.update(memo='ONNX 滑尾判定条' if 'slide' in r else 'ONNX 连续帧复核')
+        if v.get('source')=='pad_word':e.update(memo='TOUCH 延迟判定字 · 双取景多帧核对')
         if v.get('source')=='r8_g11':
             e.update(memo='ONNX R8 G11 多帧补判')
         if v.get('source')=='feedback':
@@ -333,7 +334,7 @@ def decision_source(v):
         'word_track':'多帧文字框与字形', 'feedback':'判定线与按键灯', 'contact':'接触反馈', 'motion':'击打动作与反馈',
         'rim':'外圈反馈', 'arrival':'到达判定线', 'strip':'滑尾判定条',
         'early_strip':'提前滑尾判定条', 'native':'原片判定字样', 'branch_strip':'分支滑尾判定条',
-        'bloom':'命中特效', 'impact':'击打时序',
+        'bloom':'命中特效', 'impact':'击打时序', 'pad_word':'TOUCH 延迟判定字 · 双取景多帧核对',
     }.get(method,'时序判定')
 
 

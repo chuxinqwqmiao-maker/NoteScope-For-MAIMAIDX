@@ -154,8 +154,9 @@ def public(doc,folder):
                     data.update(consumed=meter['total_tokens'],usage_status=meter.get('status'),
                                 usage={k:meter.get(k) for k in ('input_tokens','output_tokens','cached_input_tokens','total_tokens','elapsed_seconds')})
         except (ValueError,TypeError,OSError):pass
-    if not data.get('consumed'):
-        data['usage_status']='unavailable'
+    # Old task snapshots used zero as the placeholder for an absent reading.
+    if not data.get('consumed') and not data.get('usage'):
+        data.update(consumed=None,usage_status='unavailable')
     return dict(data,folder=str(folder))
 
 
@@ -237,7 +238,7 @@ def checkpoint(job):
         doc=document(job['host'],job['task_id'])
         if doc['run_id']!=job['task_run_id'] or doc['mode']!=job['mode_name'] or doc['snapshot']['id']!=job['id']:
             raise ValueError('旧任务已失效，请使用恢复后返回的编号。')
-        if doc['state']=='completed' or (doc.get('delivery')=='failed' and job.get('export_job')):
+        if doc['state']=='completed' or doc.get('delivery')=='failed':
             return public(doc,folder)
         if job['mode_name']!='scan':
             assert_inputs(doc,job['m'])
@@ -395,6 +396,9 @@ def restore(host,task_id,meta=None,*,budget=None,invocation=None):
             j['scan'].update(state='running',progress=0,frames=[])
         atomic(folder/'run',str(j['task_run_id']).encode('ascii'))
         (folder/'pause.json').unlink(missing_ok=True)
+        if doc.get('delivery')=='failed':
+            doc.pop('error',None)
+            doc.pop('delivery',None)
         _commit(j,folder,doc)
         return j
 
@@ -403,7 +407,7 @@ def fail_export(host,task_id,run_id,error):
     folder=directory(host,task_id)
     with lock(folder):
         doc=document(host,task_id)
-        if (doc['mode']!='practice' or doc['run_id']!=run_id or doc['state']=='completed'
+        if (doc['mode']=='scan' or doc['run_id']!=run_id or doc['state'] in ('completed','paused') or doc.get('delivery')=='failed'
                 or (folder/'pause.json').exists()):return
         doc.update(state='failed',delivery='failed',next_action='resume',
                    error=str(error)[-500:],updated_epoch=time.time())
@@ -417,6 +421,9 @@ def complete_render(task,folder,score_review=None):
     with lock(base):
         doc=document(task['host'],task['task_id'])
         if doc['run_id']!=task['task_run_id'] or (base/'pause.json').exists():raise InterruptedError()
+        if doc.get('delivery')=='failed':
+            doc.pop('error',None)
+            doc.pop('delivery',None)
         if doc['mode']=='practice' and doc.get('collection'):
             doc['delivery']='complete' if doc['collection'].get('status')=='written' else 'partial'
             if score_review:doc['score_review']=score_summary(score_review)

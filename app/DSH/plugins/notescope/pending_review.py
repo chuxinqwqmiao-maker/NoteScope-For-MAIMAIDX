@@ -13,10 +13,14 @@ from PIL import Image, ImageDraw, ImageFont
 COUNT = 4
 GRADES = ("CRITICAL_PERFECT", "PERFECT", "GREAT", "GOOD", "MISS", "UNCERTAIN")
 OFFSETS = (-0.105, -0.035, 0.025, 0.085, 0.145, 0.215, 0.285, 0.365)
-TAIL_OFFSETS = (-0.165, -0.080, 0.010, 0.090, 0.180, 0.265, 0.365, 0.475)
+# Keep eight tiles, including two before the early slide banner vanishes
+# and a closely spaced pair when a hand first lifts off a TOUCH zone.
+TAIL_OFFSETS = (-0.310, -0.235, -0.120, -0.025, 0.070, 0.180, 0.305, 0.455)
+TOUCH_OFFSETS = (-0.035, 0.060, 0.155, 0.205, 0.240, 0.270, 0.305, 0.425)
 INSTRUCTION = (
     "只看本页局部图。每行一颗，左到右 F1–F8。读出页首 READ 六位数，以 action=submit、code 和 decisions "
     "回传本页全部 noteId。只有两帧看清同一等级且能唯一归属时，填 grade 和两帧的编号 frames。"
+    "星尾先查 F1–F3 的提前判定条和等级小字，与同键星头分开。TOUCH 查 F5–F8 手移开时的原字，排除邻键。"
     "星星尾灰条 TOO LATE 填 MISS 和 too_late=true。FAST/LATE 单独出现不能定等级。"
     "遮挡、残影、只有特效、相邻音符难区分或看不清均填 UNCERTAIN，省略 frames。"
     "禁止按分数反推。按 next_action 继续到结束。图没显示可重新 show，无法看图用 finish 保留待核。"
@@ -44,7 +48,7 @@ def register(server):
     test["description"] = (
         "/ns test。校时后传 test_args，按需合入 audio_args 和任务计量编号。仅 NS_TEST_ARGUMENTS 可在原轮更正。"
         "本地 ONNX 与 R8 先判。若 next_action=notescope_pending，用 pending_args 看待核图并复核。"
-        "收到 render_args 后预览再导出。禁止注入结算、手填事件或入库。")
+        "收到 render_args 后只用 notescope_render 预览和正式导出，完成后交付 viewer。失败报原错和任务号，不另做 HTML 或视频。禁止注入结算、手填事件或入库。")
 
 
 def begin(job, enabled):
@@ -92,7 +96,7 @@ def result(job, data=None):
         data.update(state="done", next_action="notescope_render",
                     render_args=dict(s["render"], review_id=job["id"]),
                     instruction="沿用 render_args，补充 output_dir 和 preview=true。预览确认后改 preview=false。"
-                    "分别报告本地补判、AI 补判和剩余待核数，未核实的音符不计掉分。")
+                    "只用 notescope_render 和 notescope_status，交付正式导出的 viewer。失败报告任务号和原错，不另做 HTML 或视频。分别报告本地补判、AI 补判和剩余待核数，未核实的音符不计掉分。")
     return data, None
 
 
@@ -104,7 +108,11 @@ def capture(job, rows):
     low, high = job["window"]
     batches = []
     for r in rows:
-        offsets = TAIL_OFFSETS if "slide" in r else OFFSETS
+        offsets = TOUCH_OFFSETS if r.get("kind")=="TOUCH" else OFFSETS
+        if "slide" in r:
+            options=r["slide"]
+            offsets = (TAIL_OFFSETS if options.get("shape")=="normal" and not options.get("stack_ids")
+                       else (-.165, -.080, .010, .090, .180, .265, .365, .475))
         times = [min(high-0.001, max(low, r["q"]+dt)) for dt in offsets]
         item = dict(r, times=times)
         if not batches or r["q"]-batches[-1][0]["q"] > 1.4:
@@ -115,7 +123,7 @@ def capture(job, rows):
     for batch in batches:
         if mr.stopped(job):
             raise ValueError("NS_TASK_STOPPED")
-        local = dict(job, rows=batch, temporal_models={})
+        local = dict(job, rows=batch, temporal_models={}, _motion_cache=job.setdefault("_motion_cache", {}))
         with timeline_frames.Sampler(local, mr) as reader:
             tiles.update(reader.frames(job["m"], job["area"], batch))
         for r in batch:
@@ -149,6 +157,8 @@ def show(job):
         title = f"#{i}      {q:.3f}s      {r['kind']}     {r['label']}     " + ("SLIDE END" if tail else "")
         draw.text((13, y), title, font=font(size=19), fill="#76f6ef")
         notes.append(dict(noteId=i, kind=r["kind"], lane=r["label"], slide_end=tail, q=round(q, 4)))
+        if tail:
+            notes[-1]["route"]=str(r["slide"].get("start",""))+r["slide"].get("route","")
         hashes = []
         for k, t in enumerate(samples[i]):
             tile = tiles[i, k]
@@ -196,8 +206,19 @@ def read_vote(job, row, item, evidence):
     if (not low <= t < u < high or hashes[a] == hashes[b] or
             not 0.005 < u-t <= (0.205 if tail else 0.155)):
         return None, "insufficient_frames"
-    if not (q-0.19 <= t <= q+(0.55 if tail else 0.43 if g == "MISS" else 0.27)):
+    touch = row["kind"] == "TOUCH"
+    early = (tail and t < q-.19 and q-.37 <= t and u < q+.02 and
+             item.get("direction") == "FAST" and g in ("GREAT","GOOD") and
+             not row["slide"].get("stack_ids") and row["slide"].get("shape") == "normal")
+    end = .55 if tail else .43 if g=="MISS" else .33 if touch else .27
+    if not early and not q-.19 <= t <= q+end:
         return None, "outside_feedback_window"
+    if tail and g=="MISS" and t<q-.04:
+        return None, "premature_miss"
+    if touch and g in ("GREAT","GOOD") and t>q+.21:
+        if any(o["i"]!=i and o.get("kind")=="TOUCH" and o["label"]==row["label"] and
+               t-.22<o["q"]<=u+.075 for o in job["rows"]):
+            return None, "same_key_overlap"
     if not tail and row["kind"] == "TAP" and g == "MISS" and t < q+0.060:
         return None, "premature_miss"
     # A single word must not be attached to two adjacent notes, including a
@@ -303,7 +324,14 @@ def handle(args):
         job.pop("_pending_page", None)
         job["pending_review"]["state"] = "skipped"
         return result(job)
-    batch = submit(job, args) if action == "submit" else None
+    cursor = job["pending_review"]["cursor"]
+    try:
+        batch = submit(job, args) if action == "submit" else None
+    except ValueError as exc:
+        if (action == "submit" and awaiting(job) and not mr.stopped(job)
+                and job["pending_review"]["cursor"] == cursor):
+            exc.notescope_replay = dict(review_id=job["id"], action="show")
+        raise
     if awaiting(job):
         try:
             data, picture = show(job)

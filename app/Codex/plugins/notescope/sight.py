@@ -327,6 +327,74 @@ def _verified_ring(meta,info):
                 message='已用圆屏外缘与八个判定点交叉定位，仍需核实手部操作。')
 
 
+_button_fits={}
+
+
+def button_fit(meta,ring):
+    """Cache the physical button fit independently from the note sampling plane."""
+    if not meta.get('video'):
+        return
+    key=sig(meta),tuple(ring)
+    if key in _button_fits:
+        return _button_fits[key]
+    try:
+        import button_rim
+    except ImportError:
+        return
+    import subprocess
+    # Portrait overviews can shrink the bezel to a few pixels. Recheck the
+    # same physical area at source detail, never by upscaling the thumbnail.
+    result=None
+    errors=(ValueError,OSError,subprocess.SubprocessError,button_rim.cv2.error,np.linalg.LinAlgError)
+    try:
+        samples=frames(meta)
+        width=min(meta['width'],960,round(1280*meta['width']/meta['height']),
+                  round(344/max(.1,ring[2])))
+        if ring[2]*samples.shape[2]<190 and width>1.25*samples.shape[2]:
+            try:
+                detailed=[]
+                for pos in (.09,.24,.41,.56,.72,.86,.94):
+                    image=frame(meta,pos*meta['duration'],width=width)
+                    with Image.open(io.BytesIO(image)) as raw:
+                        detailed.append(np.asarray(raw.convert('L')))
+                result=button_rim.detect(detailed,ring)
+            except errors:
+                pass
+        if not result:result=button_rim.detect(samples,ring)
+    except errors:
+        result=None
+    if len(_button_fits)>=24:_button_fits.pop(next(iter(_button_fits)))
+    _button_fits[key]=result
+    return result
+
+
+def _physical_handcam(meta,info):
+    # A single weak circular candidate may be a machine with timing markers off.
+    # Never use a lone circle, a static photo or a choice between two views.
+    if info.get('code') not in ('NS_HANDCAM_UNCLEAR','NS_NOT_MAIMAI'):
+        return
+    candidates=[c for c in info['candidates'] if c['motion']>.12 and c['strength']>.31 and c['ring'][3]>.19]
+    if len(candidates)!=1:return
+    c=candidates[0]
+    if c.get('outer',0)<.055 or not button_fit(meta,c['ring']):return
+    return dict(info,code='OK',layout='handcam',hand_ring=c['ring'],capture=None,
+                message='已由多帧外键内外圈定位。请核实操作中的手和实体按键。')
+
+
+def display_view(meta,scene,ring,quad,matched):
+    """Use manual framing or the physical cabinet. Never chase a software ring."""
+    if scene=='dual':return None
+    if quad:return dict(method='manual_quad',quad=list(quad))
+    if matched:
+        fitted=button_fit(meta,ring)
+        if fitted:return fitted
+    # With only a partial rim keep a steady, untracked selection. In particular
+    # don't silently use marker_fit (the judgement model's geometry) here.
+    x,y,w,h=ring
+    return dict(method='fixed_region' if matched else 'manual_region',
+                quad=[x,y,x+w,y,x,y+h,x+w,y+h])
+
+
 def describe(meta):
     k=sig(meta)
     if k in layouts:return layouts[k]
@@ -334,7 +402,7 @@ def describe(meta):
     found=locate(meta)
     layouts[k]=classify(found)
     if layouts[k]['code'] in ('NS_HANDCAM_UNCLEAR','NS_NOT_MAIMAI'):
-        layouts[k]=moving_layout(meta) or _verified_ring(meta,layouts[k]) or layouts[k]
+        layouts[k]=_physical_handcam(meta,layouts[k]) or moving_layout(meta) or _verified_ring(meta,layouts[k]) or layouts[k]
     return layouts[k]
 
 def portrait(meta,ring,cap,cabinet=None):
@@ -450,7 +518,8 @@ def layout(meta,args):
     if not quad and fitted.get('rim_quad') and (fitted['rim_coverage']>.73 or fitted.get('rim_support',0)>=2) and fitted['rim_error']<.024:
         corners=fitted['rim_quad']
         if max(abs(corners[0]-corners[4]),abs(corners[1]-corners[3]))>.002:quad=corners
-    return dict(scene=scene,ring=ring,capture=cap,cabinet=side,quad=quad,
+    display=display_view(meta,scene,ring,args.get('quad'),bool(fitted))
+    return dict(scene=scene,ring=ring,capture=cap,cabinet=side,quad=quad,left_view=display,
                 focus_source='capture' if cap else 'handcam',focus_roundness=fitted.get('roundness'),
                 marker_fit={k:v for k,v in plane.items() if k!='quad'} if plane else None)
 
@@ -519,6 +588,8 @@ def bind_review(meta, event, rect, rotation, *, independent=False, restart=None,
     # separately. Bind both timestamps before filtering the export.
     key=uuid.uuid4().hex
     ticket=(sig(meta),event['t'],rect,rotation)
+    if not independent and event.get('early_word') is True:
+        ticket+=(('early_word',event.get('noteId'),event.get('grade'),event.get('slide_text')),)
     if independent and 'feedback_time' in event:
         ticket+=(event['evidence_time'],)
         if early is not None:
@@ -556,7 +627,11 @@ def filter_events(meta,p,start,dur,events):
         if p['notes']:
             if type(idx)!=int or not 1<=idx<=len(p['notes']):rejected+=1;continue
             n=p['notes'][idx-1];q=n['t']+p['offset']
-            if measured and slide_review.tail(n):
+            if (not measured and slide_review.tail(n) and len(evidence)==5 and
+                    evidence[4]==('early_word',idx,grade,'FAST '+grade) and grade in ('GREAT','GOOD')
+                    and e.get('direction')=='FAST' and e.get('slide_text')=='FAST '+grade):
+                inside=q+n['len']-.38<=t<q+n['len']-.20
+            elif measured and slide_review.tail(n):
                 inside=q+n['len']-.45<=t<=q+n['len']+.80
                 if not inside and len(evidence)==7 and evidence[6]==(idx,e.get('early_head')):
                     inside=slide_review.early_good(p,idx,e,t) and evidence[4]-t<=.343

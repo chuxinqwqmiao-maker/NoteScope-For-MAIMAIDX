@@ -463,6 +463,88 @@ def _late_touch(j, r, net, reader, spans, response, trace, fps):
                 glyph=chars.round(5).tolist(), confirmed=t[matches].tolist())
 
 
+def _pad_evidence(stamps, tiles, glyph):
+    """Look for a newly printed grade at the pad itself, between the radial crops.
+
+    The second line is only a timing cue. It cannot supply the grade. Two
+    crops of one frame are a consistency check, never two independent hits.
+    """
+    cv = slide_review._cv()
+    if cv is None or len(tiles) < 3 or len(stamps) != len(tiles):
+        return
+    def measure(im):
+        h,s,v = cv.split(cv.cvtColor(np.asarray(im), cv.COLOR_RGB2HSV))
+        grade = (s > 65) & (v > 115)
+        timing = (s > 105) & (v > 100)
+        counts=[]
+        for mask in (grade & (h>=145) & (h<=177), grade & (h>=48) & (h<=88)):
+            # A small isolated sparkle or a single edge is not a word.
+            blocks=mask[74:98,52:127].reshape(24,3,25).sum(axis=(0,2))
+            counts.append(int(blocks.sum()) if (blocks>=20).sum()>=2 else 0)
+        for mask in (timing & ((h<9)|(h>174)), timing & (h>=99) & (h<=125)):
+            counts.append(int(mask[102:123,52:127].sum()))
+        return counts
+    evidence=np.asarray([measure(tile) for tile in tiles])
+    pairs=[]
+    for k in range(1,len(tiles)-1):
+        a,b,c=stamps[k-1:k+2]
+        if not (.005<b-a<=.086 and .015<c-b<=.086):
+            continue
+        if np.array_equal(tiles[k],tiles[k+1]):
+            continue
+        current=evidence[k:k+2]
+        for g in range(2):
+            if (evidence[k-1,g]>=72 or current[:,g].min()<150 or
+                    current[:,1-g].max()>=80 or current[:,g].max()<245):
+                continue
+            timing=int(current[0,2:].argmax())
+            if (current[:,2+timing].min()<100 or current[:,3-timing].max()>=85
+                    or evidence[k-1,2+timing]>=95):
+                continue
+            pairs.append((k,g,timing))
+    if len(pairs)!=1:
+        return
+    k,g,timing=pairs[0]
+    crops=((20,45,160,115),(27,53,153,115))
+    block=_batch([_tensor(im.crop(box),(112,56)) for im in tiles[k-1:k+2] for box in crops])
+    output,=glyph(block)
+    prob=output[:,g+2].reshape(3,2)
+    if not (np.all(np.isfinite(prob)) and prob[0].max()<.35 and
+            prob[1:].min()>=.86 and prob[1:].max()>=.96):
+        return
+    return k,detector.CLASSES[g+2],('LATE','FAST')[timing],round(float(prob[1:].min()),5)
+
+
+def _pad_word(j, row, net, reader, span, trace, fps):
+    if (fps<18 or 'glyph' not in net.temporal or row['kind']!='TOUCH'
+            or row.get('slide') or not row.get('label') or row['label'][0] not in 'ABCDE'
+            or min(-span[0],span[1])<.43 or trace.get('touch_conflict')
+            or j.get('judge_display')=='fast_late' or row.get('rivals')
+            or len(row.get('sample_times',()))!=13 or row.get('scale')!=.23):
+        return
+    # Do not transfer an adjacent pad's word, even when a chord is staggered.
+    for other in j['rows']:
+        if (other['i']!=row['i'] and other['kind']=='TOUCH' and abs(other['q']-row['q'])<.32
+                and math.hypot(other['u']-row['u'],other['v']-row['v'])<.19):
+            return
+    times=row['sample_times'][6:]
+    if len(set(times))<4 or times[-1]-row['q']>.33:
+        return
+    ask=dict(row,times=list(times))
+    tiles=reader.frames(j['m'],j['area'],[ask])
+    if any(abs(a-b)>.001 for a,b in zip(times,ask['times'])):
+        return
+    hit=_pad_evidence(times,[tiles[row['i'],k] for k in range(len(times))],net.temporal['glyph'])
+    if not hit:
+        return
+    k,grade,direction,score=hit
+    if any(name!=detector.CLASSES.index(grade) and name<5 and p>.72
+           for name,p in zip(trace.get('letter',()),trace.get('confidence',()))):
+        return
+    return dict(noteId=row['i'],grade=grade,frame=k+7,onset=times[k],evidence_time=times[k+1],
+                track=[k+7,k+8],source='pad_word',direction=direction,score=score,touch=True)
+
+
 def _edge_touch(j, row, net, reader, span, trace, fps, predict):
     """Follow a TOUCH word cut off by the right edge of the 13-frame clip."""
     if (fps<18 or 'glyph' not in net.temporal or min(-span[0],span[1])<.42 or
@@ -670,6 +752,9 @@ def _read_notes(j, batch, net, mr, spans, fps, predict, delayed):
             if edge:
                 _store(j,r,*edge)
                 continue
+            pad=_pad_word(j,r,net,mr,spans[i],result[2],fps)
+            if pad:
+                result[2]['_pad_word']=pad
             pair = _batch([[_tensor(images[z,k], (80,64)) for z in (i,-i)] for k in range(13)])
             result[2]['_bloom'] = tuple(y[0] for y in net.temporal['bloom'](pair[None]))
             result[2]['_outer_touch'] = np.rint(pair[:,1].transpose(0,2,3,1)*255).astype(np.uint8)
@@ -772,6 +857,7 @@ def _apply_bloom(j, spans, fps):
         trace = row.get('sequence_trace') or {}
         response = trace.pop('_bloom', None)
         outer = trace.pop('_outer_touch',None)
+        pad = trace.pop('_pad_word',None)
         i = row['i']
         if response is None or j['final'][i]['grade'] != 'UNCERTAIN':
             continue
@@ -791,6 +877,12 @@ def _apply_bloom(j, spans, fps):
             vote = expanding_touch(row,spans[i],trace,response,outer,hidden,fps)
         if vote is None:
             vote = touch_word(*args)
+        if pad and not hidden:
+            if vote and vote['grade']!=pad['grade']:
+                trace['touch_conflict']=True
+                continue
+            vote=pad
+            trace['pad_check']=dict(frames=pad['track'],verified=True)
         if vote:
             j['final'][i] = vote
             trace['touch_effect'] = dict(signal=np.round(response[0], 4).tolist(),
