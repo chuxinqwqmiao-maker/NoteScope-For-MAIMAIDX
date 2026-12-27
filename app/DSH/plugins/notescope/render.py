@@ -125,13 +125,19 @@ def panel(n,active):
  return build_panel(template,proj,events,n,task['seconds'],active,patch)
 # Fixed-width tiles avoid allocating a duration-sized strip for a long source video.
 scale=203;at=538;X0=176;right=1904;wid=right-X0;chunk=2048
+# Keep the full look-ahead and a separate footer below all eight lanes and TOUCH.
+track_top=43
+lane_step=14
+touch_top=8*lane_step
+track_height=touch_top+18
+def lane(j):return 7+lane_step*j
 def px(t):return round(scale*t)+at
 def bar(d,x,y,X,Y,c):d.rectangle((x,y,X,Y),fill=c)
 touches={}
 notes=[]
 for i,t,k,m,h,part in song:
  if t+h<task['start'] or t>=task['start']+task['seconds']:continue
- x=px(t);tail=px(t+h);y=7+15*((k or 4)-1)
+ x=px(t);tail=px(t+h);y=lane((k or 4)-1)
  z=proj['notes'][i-1].get('zone')
  if m==3 or z:touches.setdefault(tail,[]).append((z or '?',key.get(i)))
  notes.append((x,y,m,tail-x,part,i,z))
@@ -146,10 +152,10 @@ for x,items in sorted(touches.items()):
 @functools.lru_cache(4)
 def track_tile(index):
  begin=index*chunk
- tr=Image.new('RGB',(chunk,144),'#211744');d=ImageDraw.Draw(tr)
+ tr=Image.new('RGB',(chunk,track_height),'#211744');d=ImageDraw.Draw(tr)
  for j in range(8):
-  y=7+15*j
-  if j%2:bar(d,0,y-7,chunk,y+7,'#302052')
+  y=lane(j)
+  if j%2:bar(d,0,y-6,chunk,y+6,'#302052')
   bar(d,0,y+7,chunk,y+7,'#3a2865')
  if bpm:
   end=math.ceil(max(0,(begin+chunk-at)/scale-offset)*bpm/54)+2
@@ -157,13 +163,13 @@ def track_tile(index):
    x=px(chart_time(proj,60/bpm*j))-begin
    if x< -1:continue
    if x>=chunk:break
-   bar(d,x,0,x+(j%4==0),143,'#805899' if j%4==0 else '#503672')
+   bar(d,x,0,x+(j%4==0),track_height-1,'#805899' if j%4==0 else '#503672')
  for a,y,m,h,part,i,z in notes:
   x=a-begin
   if x+h< -12 or x>chunk+12:continue
   color=note_colors[m]
   if m==3 or z:
-   if h:bar(d,x,139,x+h,141,'#59c4ab')
+   if h:bar(d,x,track_height-4,x+h,track_height-2,'#59c4ab')
    continue
   if h:
    d.rounded_rectangle((x-3,y-3,x+h+3,y+3),3,color)
@@ -178,13 +184,13 @@ def track_tile(index):
    c=light[key[i]]
    d.ellipse((x-7,y-7,x+7,y+7),c,white,1)
    bar(d,x-1,y-4,x+1,y,navy);bar(d,x-1,y+2,x+1,y+4,navy)
- bar(d,0,120,chunk,120,'#4d879d')
+ bar(d,0,touch_top,chunk,touch_top,'#4d879d')
  for a,label,g in zones:
   x=a-begin
   if not -100<x<chunk+100:continue
   c=light[g] if g is not None else '#8efce5'
-  bar(d,x-1,121,x+1,124,c)
-  if label:txt(d,x,133,label,14,c,'mm')
+  bar(d,x-1,touch_top+1,x+1,touch_top+3,c)
+  if label:txt(d,x,touch_top+10,label,13,c,'mm')
  return tr
 rail=gradient((1920,196),'#ff66b9','#fd3298')
 grid(rail,22,'#ff90c9')
@@ -199,10 +205,12 @@ d.rounded_rectangle((15,12,131,39),13,pink)
 if appearance.enabled():appearance.paste(rail,'circle/title',(14,9,119,34))
 heavy(d,73,25,'NOTES',14 if appearance.enabled() else 16,navy if appearance.enabled() else white,bound=76)
 for j in range(8):
- y=50+j*15
- d.rounded_rectangle((140,y-7,170,y+6),6,'#593688' if j%2 else '#804ab2')
- txt(d,154,y,j+1,14,white,'mm')
-txt(d,154,175,'区',15,'#a6dec0','mm')
+ y=track_top+lane(j)
+ d.rounded_rectangle((140,y-6,170,y+6),6,'#593688' if j%2 else '#804ab2')
+ txt(d,154,y,j+1,13,white,'mm')
+txt(d,154,track_top+touch_top+10,'区',14,'#a6dec0','mm')
+# Draw once on the static rail. A re-export uses the running plugin's manifest.
+txt(d,right-6,181,f'NoteScope v{APP_VERSION} · Designed By chuxin',15,'#c9c0e6','rm')
 for j,lab in enumerate(KINDS):
  x=18+(j%2)*59;y=101+29*(j//2)
  heavy(d,x,y,lab,12,note_colors[j],'lm',55)
@@ -220,14 +228,15 @@ def video(t):
  a=round(t*scale);left=a+X0;end=a+right
  for j in range(left//chunk,(end-1)//chunk+1):
   x0=max(left,j*chunk);x1=min(end,(j+1)*chunk)
-  im.paste(track_tile(j).crop((x0-j*chunk,0,x1-j*chunk,144)),(x0-a,43))
- bar(d,at-1,43,at+1,186,'#ffee46')
+  im.paste(track_tile(j).crop((x0-j*chunk,0,x1-j*chunk,track_height)),(x0-a,track_top))
+ bottom=track_top+track_height
+ bar(d,at-1,track_top,at+1,bottom-1,'#ffee46')
  if effects:
   for when,idx,k,g in pulses[bisect.bisect_left(pulse_times,t-.29):bisect.bisect_right(pulse_times,t+.5/fps-1e-8)]:
    dx,crowded=star_slots[idx]
-   star_flash(d,at+dx,50+15*(k-1),max(0.,t-when),g,crowded)
+   star_flash(d,at+dx,track_top+lane(k-1),max(0.,t-when),g,crowded)
  d.polygon([(at-8,40),(at+8,40),(at,50)],'#ffee46')
- d.polygon([(at-8,190),(at+8,190),(at,180)],'#ffee46')
+ d.polygon([(at-8,bottom+3),(at+8,bottom+3),(at,bottom-7)],'#ffee46')
  x=timeline(t);bar(d,X0,22,x,26,sky)
  for when,idx,g,dr in marks:
   if not start_time<=when<start_time+length:continue

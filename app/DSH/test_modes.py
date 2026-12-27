@@ -86,7 +86,7 @@ def exercise(tmp):
     blocked('practice',**args,judge_model=str(path))
     assert call('ready')[0]['ready']
     assert call('library')[0]['samples']==0 and not db.path().exists()
-    result,img=call('test',**args)
+    result,img=call('test',ai_review=False,**args)
     assert result['method']=='onnx_only' and result['marks']==4 and result['uncertain']==[5] and result['coverage']==.8 and not img,result
     assert 'rapidocr_onnxruntime' not in sys.modules and not mr.verified
     key=result['review_id']

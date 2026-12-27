@@ -33,13 +33,14 @@ def test():
     assert info['version']==info['workflow']==ds.server.SERVICE_VERSION==version
     verdict=next(t for t in ds.server.tools if t['name']=='notescope_verify')['inputSchema']['properties']['decisions']['items']
     assert 'text_issue' not in verdict['properties']
-    assert info['default_workflow']=='test' and info['modes']=={'test':'onnx_only'}
+    assert info['default_workflow']=='test' and info['modes']=={'test':'onnx_then_review'}
     assert set(info['tools']).isdisjoint(_LEGACY)
     for name in _LEGACY:
         try:ds.dispatch(name,{})
         except ValueError as e:assert '/ns test' in str(e)
         else:raise AssertionError(name)
-    assert info['local_judgement'] and len(info['tools'])==19
+    assert info['ai_review'] and 'notescope_pending' in info['tools']
+    assert info['local_judgement'] and len(info['tools'])==20
     assert not any('changes' in t or 'local_scan' in t for t in info['tools'])
     blocked('inspect',video='invalid')
     challenge,img=call('vision')

@@ -119,6 +119,16 @@ def alignment():
     pts[800:]+=.12
     assert fit(pts) is None
 
+def check_credit(pixels):
+    # Compare glyphs, not raw RGB. H.264 and the PNG preview use different colour paths.
+    ref=Image.new('RGB',(400,16),arcade.navy)
+    arcade.txt(ImageDraw.Draw(ref),398,7,f'NoteScope v{core.APP_VERSION} · Designed By chuxin',
+               15,'#c9c0e6','rm')
+    mask=np.asarray(ref)[:,:,1]>110
+    assert mask.sum()>400
+    errors=np.count_nonzero((pixels[:,:,:,1]>110)!=mask,axis=(1,2))
+    assert errors.max()<.12*mask.sum(),(errors.max(),mask.sum())
+
 def movie(folder,rate):
     meta=core.probe(folder/'test.mp4')
     path=folder/str(rate)
@@ -144,6 +154,9 @@ def movie(folder,rate):
                          'crop=12:884:4:0,format=rgb24','-f','rawvideo','-'])
     frames=np.frombuffer(buf,np.uint8).reshape(-1,884,12,3)
     assert len(frames)==round(1.2*rate)
+    credit=core.run(['ffmpeg','-v','error','-i',out,'-an','-vf',
+                     'crop=400:16:1500:1058,format=rgb24','-f','rawvideo','-'])
+    check_credit(np.frombuffer(credit,np.uint8).reshape(len(frames),16,400,3))
     for e in p['events'][:-1]:
         colors=frames[round(e['t']*rate),::30,4:9,:].mean(1)
         color=ImageColor.getrgb(arcade.light[arcade.group(e)])
@@ -184,6 +197,8 @@ def test_closeup(folder):
         (out/'job.json').write_text(json.dumps(job),'utf8')
         sp.run([sys.executable,'-B','-X','utf8',str(script),str(out)],check=True)
     assert (out/'preview.png').is_file() and not (out/'tracked-focus.mp4').exists()
+    with Image.open(out/'preview.png') as preview:
+        check_credit(np.asarray(preview.crop((1500,1058,1900,1074)).convert('RGB'))[None])
     stats=json.loads((out/'closeup.json').read_text('utf8'))
     assert stats['frames']==24 and stats['locked']==0 and stats['moving'] is False
     video=out/'NoteScope.mp4'

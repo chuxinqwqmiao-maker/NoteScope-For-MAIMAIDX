@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix='仅合成信号-') as tmp:
  wav(raw,np.r_[np.zeros(4000),tone[:-4000]]+.12*np.sin(2*np.pi*910*t))
  sp.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=400x400:duration=6:rate=30','-i',raw,'-c:a','aac','-c:v','libx264',vid],check=True)
  info=call('info')[0]
- assert info['version']=='1.0.1.5' and info['test_chart_checks'] and info['test_argument_retry']
+ assert info['version']=='1.0.2' and info['test_chart_checks'] and info['test_argument_retry']
  assert info['r61']==dict(version='R6.1',scope='word_suggestions',state='enabled',networks=2)
  assert info['local_export_wait'] and info['sync_binding']
  assert call('ready')[0]['ready']
@@ -43,6 +43,11 @@ with tempfile.TemporaryDirectory(prefix='仅合成信号-') as tmp:
   assert set(synced['test_args'])=={'video','sync_id'}
   ret,img=call('test',**synced['test_args'],reference=str(ref),audio_offset=mix['offset'],require_music=True)
   assert ret['method']=='onnx_only' and not img
+  if ret['state']=='pending_review':
+   page,pic=call('pending',**ret['pending_args'])
+   assert page['state']=='pending_review' and pic
+   ret,_=call('pending',review_id=ret['review_id'],action='finish')
+   assert ret['ai_review']['state']=='skipped'
   assert ret['render_args']['review_id']==ret['review_id']
   opts=dict(ret['render_args'],output_dir=str(folder),chart_type='dx',note_total=4,scope='full')
   pre,_=call('render',**opts,preview=True)

@@ -95,9 +95,16 @@ def activation(folder, env):
     assert not where.exists()
     child(script, ['enable'], folder, env, b'Y\n')
     manager.verify(where)
+    r8 = folder/'.notescope/r8-g11'
+    group = manager.r8_runtime()
+    assert {p.name for p in r8.iterdir()} == set(group.WEIGHTS)
+    for name in group.WEIGHTS:
+        group.payload(r8,name)
+    before8 = {p.name:p.stat().st_mtime_ns for p in r8.iterdir()}
     before = {p.name: p.stat().st_mtime_ns for p in where.iterdir()}
     child(script, ['enable'], folder, env, b'Y\n')
     assert before == {p.name: p.stat().st_mtime_ns for p in where.iterdir()}
+    assert before8 == {p.name:p.stat().st_mtime_ns for p in r8.iterdir()}
     word = folder/'.notescope/r6.1'
     child(script, ['enable-r61'], folder, env, b'n\n')
     assert not word.exists()
@@ -138,6 +145,8 @@ def main():
         env['NOTESCOPE_R61_MODELS']=str(home/'.notescope/r6.1')
         example_checks(home, env)
         activation(home, env)
+        child(ROOT/'supplements/r8/verify.py', [], home, env)
+        print('R8 G11 CPU and numeric parameters passed.')
         public=ROOT/'supplements/r6.1'
         child(public/'test_r61.py', [], home, env)
         print('R6.1 CPU, geometry, masked inputs, two-view agreement and file protection passed.')

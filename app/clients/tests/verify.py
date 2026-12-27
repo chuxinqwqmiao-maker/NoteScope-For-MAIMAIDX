@@ -27,6 +27,7 @@ def isolated(root):
                NOTESCOPE_CHARTS=str(root/"charts"), NOTESCOPE_TASK_HOME=str(root/"tasks"),
                NOTESCOPE_JUDGE_MODEL=str(root/".notescope/models/judge.onnx"),
                NOTESCOPE_DX_MODEL=str(root/".notescope/models/dx-simple.npz"),
+               NOTESCOPE_R8_MODELS=str(root/".notescope/r8-g11"),
                NOTESCOPE_R61_MODELS=str(root/".notescope/r6.1"), PYTHONDONTWRITEBYTECODE="1",
                PYTHONUTF8="1", DO_NOT_TRACK="1")
     for key in ["APPDATA", "LOCALAPPDATA"]:
@@ -101,11 +102,11 @@ def smoke(env, client, command, weights, network):
     packets = [json.loads(line) for line in raw.splitlines()]
     rows = [p["result"] for p in packets if "id" in p]
     assert len(rows) == len(calls)
-    assert rows[0]["serverInfo"]["version"] == "1.0.1.5"
+    assert rows[0]["serverInfo"]["version"] == "1.0.2"
     tools = {t["name"]:t["inputSchema"] for t in rows[1]["tools"]}
-    assert len(tools) == 19 and "check_chart" in tools["notescope_info"]["properties"]
+    assert len(tools) == 20 and "check_chart" in tools["notescope_info"]["properties"]
     data = decode(rows[2])
-    assert data["default_workflow"] == "test" and data["modes"] == {"test":"onnx_only"}
+    assert data["default_workflow"] == "test" and data["modes"] == {"test":"onnx_then_review"}
     assert set(tools).isdisjoint({"notescope_practice","notescope_analyze_by_ai","notescope_model_start"})
     assert "分析手元" in rows[0]["instructions"] and "/ns test" in rows[0]["instructions"]
     assert data["platform"] == client and data["chart_download"] and data["chart_cache"]
@@ -129,6 +130,7 @@ def smoke(env, client, command, weights, network):
     if weights:
         assert data["r61"]["networks"] == 2 and decode(rows[5])["method"] == "onnx_only"
         profile = decode(rows[5])["model_profile"]
+        assert profile["r8"]["tested"] == profile["r8"]["verified"] == 10 and data["ai_review"]
         assert profile["matches_public"] and profile["loaded"] == profile["expected"] == 14
     if network:
         diag = decode(rows[-1])
@@ -147,7 +149,7 @@ def verify(root, opts):
     env = isolated(root/"isolated")
     build = root/"build"
     pin = (["--open-zip",opts.models] if opts.models and opts.models.is_file()
-           and opts.models.name == "NoteScope-v1.0.1.5-Open-Windows.zip" else [])
+           and opts.models.name == "NoteScope-v1.0.2-Open-Windows.zip" else [])
     invoke(env,*PYTHON,TESTS.parent/"build.py","--out",build,*pin)
     mobile, _ = unpack(build,root,"DSHA")
     desktop, archive = unpack(build,root,"Antigravity")
@@ -180,6 +182,12 @@ def verify(root, opts):
             invoke(prior,*PYTHON,app/"setup.py","models",opts.previous_open,"--r61")
             assert Path(prior["NOTESCOPE_JUDGE_MODEL"]).is_file()
             assert len(list(Path(prior["NOTESCOPE_R61_MODELS"]).glob("*.onnx")))==2
+            assert not Path(prior["NOTESCOPE_R8_MODELS"]).exists()
+            if opts.models:
+                original = Path(prior["NOTESCOPE_JUDGE_MODEL"]).stat().st_mtime_ns
+                invoke(prior,*PYTHON,app/"setup.py","models",opts.models)
+                assert len(list(Path(prior["NOTESCOPE_R8_MODELS"]).glob("*.onnx")))==10
+                assert Path(prior["NOTESCOPE_JUDGE_MODEL"]).stat().st_mtime_ns == original
         print("Previous Open Windows import OK on both adapters",flush=True)
     if opts.models:
         for app in (mobile,desktop):
@@ -215,7 +223,7 @@ def verify(root, opts):
         for app, client in [(desktop,"Antigravity"),(mobile,"DSHA")]:
             out = root/("delivery-"+client)
             child = isolated(out)
-            for key in ("NOTESCOPE_JUDGE_MODEL","NOTESCOPE_R61_MODELS","NOTESCOPE_DX_MODEL"):
+            for key in ("NOTESCOPE_JUDGE_MODEL","NOTESCOPE_R61_MODELS","NOTESCOPE_R8_MODELS","NOTESCOPE_DX_MODEL"):
                 child[key] = env[key]
             print(invoke(child,*PYTHON,TESTS/"media.py",app,client,out,timeout=210),flush=True)
 

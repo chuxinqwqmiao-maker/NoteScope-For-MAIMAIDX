@@ -6,7 +6,7 @@ if (ROOT/'runtime.json').is_file():
     bins=json.loads((ROOT/'runtime.json').read_text('utf8'))['bins']
     os.environ['PATH']=os.pathsep.join([*bins,os.environ.get('PATH','')])
 else:sys.path.insert(0,str(ROOT.parent/'plugins'/'notescope'))
-import server,model_review as model,calibrate,detector,practice_db,neural,r61_review
+import server,model_review as model,calibrate,detector,practice_db,neural,r61_review,r8_review
 import workflow,dx_scan,run_usage,session_store
 server.HOST='DSH'
 PLATFORM='DSH'
@@ -34,8 +34,8 @@ def execute(name,x):
             return chart_source.diagnose(PLATFORM,server.progress),None
         return dict(version=VERSION,platform=PLATFORM,theme='circle',vision='分析手元、复盘视频和查掉分默认 /ns test。先用 notescope_ready 读取视频，按返回的 test_id 查谱。',local_judgement=True,execution='local_python',ocr='song_lookup_only',training=False,
                     workflow=VERSION,display_version='v'+VERSION,default_workflow='test',default_command='/ns test',first_tool='notescope_ready',default_review_scope='focused',usage_reporting='per_turn',restartable=True,work_roles=['sources','layout','judge'],default_token_budget=session_store.default_budget('DSH'),token_budget_enabled=session_store.default_budget('DSH') is not None,focused_limits={'notes':4,'pages':None,'splits':None},
-                    chart_download=True,chart_cache=True,chart_regions=['cn','jp'],inline_replay=True,test_chart_checks=True,test_argument_retry=True,local_export_wait=True,sync_binding=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(test='onnx_only'),weights_path=str(detector.default_path()),
-                    separate_api=False,calibration='chart_sync',weights_found=detector.default_path().is_file(),r61=r61_review.status(),video_search=bool(server.music_source.downloader()),tools=[t['name'] for t in server.tools],
+                    chart_download=True,chart_cache=True,chart_regions=['cn','jp'],inline_replay=True,test_chart_checks=True,test_argument_retry=True,local_export_wait=True,sync_binding=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(test='onnx_then_review'),ai_review=True,weights_path=str(detector.default_path()),
+                    separate_api=False,calibration='chart_sync',weights_found=detector.default_path().is_file(),r61=r61_review.status(),r8=r8_review.status(),video_search=bool(server.music_source.downloader()),tools=[t['name'] for t in server.tools],
                     tail_feedback=neural.tail_status(),chart_sources=['simai','wmc'],
                     song_lookup=song_match.status(),
                     binaries={k:bool(shutil.which(k)) for k in ('ffmpeg','ffprobe','node')}),None
@@ -52,6 +52,9 @@ def execute(name,x):
         invalid=set(x)-set(schema['properties'])
         x=test_prep.bind_sync(x)
         server.check_test_arguments(x,invalid,{'video','chart','scene'}-set(x))
+    if name=='notescope_pending':
+        import pending_review
+        return pending_review.handle(x)
     if name=='notescope_verify':return calibrate.verify(model.get(x['review_id']),x)
     if name=='notescope_vision':return model.check(x)
     if name=='notescope_model_read':return model.read(x)
@@ -92,13 +95,15 @@ def main():
     server.tools.extend([
         tool('ready','新视频、分析手元、复盘、查掉分或 /ns 默认走 /ns test，第一步只调用本工具一次。传 video，检查权重、类别和实际推理。直接看内嵌样帧，勿用 read_image。用 test_id 调 notescope_chart。认不清曲名先传 replay=title 补图，再单独用 identify=true 查候选。确认后沿用原编号查谱。model_profile 显示实际加载的基础网络。',[],judge_model=weights,**V),
         tool('library','统计本机训练库的可用样本、来源数量、缺少的类别及人工标注。不会开始训练。',[]),
-        tool('test','/ns test 独立测试。确认校时图后只需传 test_args 里的 video 和 sync_id，另合入 audio_args、任务和计量编号。不要重写时间轴或传 test_id。仅 NS_TEST_ARGUMENTS 表示尚未启动，可更正参数后原轮提交。仅 ONNX，无 OCR、补判或入库。推理失败即停。成功按 render_args 预览再导出。',['video'],**common,judge_model=weights,sync_id=s('本轮确认过的校时编号，自动还原谱面、取景、镜像和时间轴。不使用编号时需手动传 chart、scene 和准确校时。'))])
+        tool('test','/ns test 独立测试。确认校时图后只需传 test_args 里的 video 和 sync_id，另合入 audio_args、任务和计量编号。不要重写时间轴或传 test_id。仅 NS_TEST_ARGUMENTS 表示尚未启动，可更正参数后原轮提交。先由 ONNX 判定，只复核本轮待核关键帧，不入库。推理失败即停。成功按 render_args 预览再导出。',['video'],**common,judge_model=weights,sync_id=s('本轮确认过的校时编号，自动还原谱面、取景、镜像和时间轴。不使用编号时需手动传 chart、scene 和准确校时。'))])
     verdict=field('object',required=['noteId','grade'],additionalProperties=False,properties=dict(
         noteId=field('integer'),fresh=field('boolean','同键连打时，确认本颗新出现判定字或星簇才传 true'),grade=field('string',enum=calibrate.LABELS),frame=field('integer','F4–F8 仅用于本页可见的延迟 MISS',enum=list(range(1,9))),shared_miss=field('boolean','同键同类重叠且确认只有一次 MISS 时选一颗代表，其他候选留待核'),
         drop_frame=field('integer','遮挡时复核同键灯和快慢对应的单次实读顶屏扣分帧，禁止按分数推断'),keyframe=field('integer','复核图 DX 条全局 F 编号'),effect=effect,direction=field('string',enum=['FAST','LATE']),box=field('array','单图 180×140 中判定文字像素框 x1,y1,x2,y2',items=field('number'),minItems=4,maxItems=4)))
     server.tools.append(tool('verify','仅在 state=verify 时提交当前图 VERIFY 数字和每个编号的决定。回到 score_review 后按 next_action 核分或结束。',['review_id'],
         review_id=s('本次复核编号'),code=s('图片 VERIFY 数字'),decisions=field('array',items=verdict,maxItems=8)))
     workflow.register(server)
+    import pending_review
+    pending_review.register(server)
     schemas={t['name']:t['inputSchema']['properties'] for t in server.tools}
     for target in ('notescope_test','notescope_render'):
         for key in ('chart_type','note_total'):

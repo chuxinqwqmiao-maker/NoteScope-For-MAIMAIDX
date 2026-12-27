@@ -1,0 +1,92 @@
+{
+  "anchors-0": {
+    "stage": "anchors",
+    "member": 0,
+    "sha256": "7683cf06e3b25ef98913cc593f650f9457bf46f78125da5d1effe5d4101f13c1",
+    "weights_sha256": "cdea03d146633a45505f8b8068fdbd763a37c83cf8707b41a6ef9b011fe44f75",
+    "seed": 322705,
+    "epochs": 11,
+    "max_error": 6.67572021484375e-06
+  },
+  "anchors-1": {
+    "stage": "anchors",
+    "member": 1,
+    "sha256": "312b79e97ebab21e2482cdb8896e28a99b36f414bb26b1240287c9c85c112427",
+    "weights_sha256": "3e821ff743cba46b49f4081777103ed6e7dac48f7b334f9b28cc63f0b36bce40",
+    "seed": 323214,
+    "epochs": 11,
+    "max_error": 5.900859832763672e-06
+  },
+  "field-0": {
+    "stage": "field",
+    "member": 0,
+    "sha256": "44ed0c240accc9f551023359935be1f8a935fca1c30b0a4b139a67cb3a60119e",
+    "weights_sha256": "2468d502dc581d85a5c0cb2e8de8e6fdae5b707362b6a660726e602a692597ac",
+    "seed": 417994,
+    "epochs": 10,
+    "max_error": 7.271766662597656e-06
+  },
+  "field-1": {
+    "stage": "field",
+    "member": 1,
+    "sha256": "ad1d4a2a2ccf5c898a23da3a43baf47a2f4b451873d59abf3630eb518ce3d8de",
+    "weights_sha256": "f7cdd2f1ad234d0c146a2342b03a54025fe07b1e47591f9c1ba42f6cfab775ea",
+    "seed": 418503,
+    "epochs": 10,
+    "max_error": 1.0251998901367188e-05
+  },
+  "lesson-0": {
+    "stage": "lesson",
+    "member": 0,
+    "sha256": "c1ab83ad4428084f0e6227d7fa09fec8c68b36c36b0738964cbd161649f1e814",
+    "weights_sha256": "0ae777e5604e29f3e87a4aa73161cdb775b602b5a3c490f999be0499dde490ff",
+    "seed": 665087,
+    "epochs": 11,
+    "max_error": 9.5367431640625e-06
+  },
+  "lesson-1": {
+    "stage": "lesson",
+    "member": 1,
+    "sha256": "358d255563fbbd8bde3330f9368d5a44343b803ade9c8a8b412b47e37ac0324d",
+    "weights_sha256": "2c5add2bcc4ecbdaa4af45edcc01733b67e7407991b9e9a867057f48ad7a3331",
+    "seed": 665596,
+    "epochs": 11,
+    "max_error": 6.258487701416016e-06
+  },
+  "passage-0": {
+    "stage": "passage",
+    "member": 0,
+    "sha256": "17370dcddc10e5de1596fba5f4c1cac97e2214fc4d66c11ffc8789a3a97a9d82",
+    "weights_sha256": "f99f2fae1cdf991337c8050ab17d8add112e9d7e16fd482f110f3f50dff3941c",
+    "seed": 765143,
+    "epochs": 10,
+    "max_error": 6.67572021484375e-06
+  },
+  "passage-1": {
+    "stage": "passage",
+    "member": 1,
+    "sha256": "4973d8d113d6e74f9d2dbfd612368f78602f2b8d817b0477d7666a0b5280b08f",
+    "weights_sha256": "e7bcbd7dcba3694abb61df4fd584a0ba1c0d252369bcc1a79415c9f109307c0b",
+    "seed": 765652,
+    "epochs": 10,
+    "max_error": 9.5367431640625e-06
+  },
+  "relay-0": {
+    "stage": "relay",
+    "member": 0,
+    "sha256": "d5a63e70d6153461e59e211254aa09d1f8475226f546e259f0d0351d5ad856c2",
+    "weights_sha256": "11324ab70dab0e8dc7955615de24996287f99b8f1870741dc4950dbf49f08695",
+    "seed": 872927,
+    "epochs": 11,
+    "max_error": 7.867813110351562e-06
+  },
+  "relay-1": {
+    "stage": "relay",
+    "member": 1,
+    "sha256": "c76f75804af2b4631b52d6f8126a46e3fd34d2866519cc2aff5ac07115b2db99",
+    "weights_sha256": "1404f5decb1e82d28bf83588be3763684a8d32d85a061f974ba81aee184c929c",
+    "seed": 873436,
+    "epochs": 11,
+    "max_error": 9.119510650634766e-06
+  }
+}

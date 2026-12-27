@@ -574,7 +574,9 @@ def stage(im,proj,n,seconds,e,patch,stats=None):
         if live=='—':txt(d,244,74,live,39,lemon,'mm')
         else:txt(d,244,74,live,47,lemon,'mm',377,1)
         tag='   '.join(filter(None,[proj.get('rank') if proj.get('combo') else None, '已记掉分  %d'%n if n else '暂无已记录掉分']))
-        if proj.get('model_review',{}).get('mode')=='test':tag='ONNX 独立测试   ·   全段待核 %d'%proj['statistics']['pending']
+        if proj.get('model_review',{}).get('mode')=='test':
+            ai=(proj['model_review'].get('ai_review') or {}).get('applied',0)
+            tag=('ONNX + AI' if ai else '本地 ONNX')+'   ·   全段待核 %d'%proj['statistics']['pending']
         txt(d,244,124,tag or ('已核实掉分   %d'%n if n else '暂无已核实的掉分'),17,white,'mm',366)
     mask=Image.new('L',stage.size)
     ImageDraw.Draw(mask).rounded_rectangle((0,0,487,147),13,255)
@@ -609,7 +611,7 @@ def panel(template,proj,events,n,seconds,active,patch=None):
             txt(d,x,y,val if events and (k or j==4) else '–',20,navy if val else muted,'mm',33)
         txt(d,413,y,(loss_text(v)+('%' if not v.get('unknown') else '')) if events else '—',18,ink if v['count'] else muted,'mm',159)
     neural=proj.get('model_review',{}).get('mode')=='test'
-    label='神经网络掉分  %d  ·  待核  %d'%(stats['confirmed'],proj['statistics']['pending']) if neural else '已核实  %d  个'%stats['confirmed']
+    label=('复盘掉分  %d  ·  待核  %d' if (proj.get('model_review',{}).get('ai_review') or {}).get('applied') else '神经网络掉分  %d  ·  待核  %d')%(stats['confirmed'],proj['statistics']['pending']) if neural else '已核实  %d  个'%stats['confirmed']
     if not neural and proj.get('score_review',{}).get('needs_human'):
         label='已记 %d · 待核 %d'%(stats['confirmed'],proj['statistics']['pending'])
     txt(d,25,602,label,18,'#9a2473','lm',235)

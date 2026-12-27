@@ -52,7 +52,7 @@ try {
   process.argv[1]=join(req.resolve('@deepseek-ai/dsh/package.json'),'..','lib','bin.js')
   try {await attach(plugin)} finally {process.argv[1]=prior}
   const tools=ctx.tools.definitions()
-  assert.equal(tools.length,19)
+  assert.equal(tools.length,20)
   const messages=[]
   const agent={session:{id:'isolated',requestHeader:()=>({config:{provider:'fixture',model:'fixture'}})},
       followup:msg=>messages.push(msg)}

@@ -29,7 +29,7 @@ def run(app, client, out):
                     "testsrc2=size=400x400:duration=6:rate=30","-an","-c:v","libx264",
                     "-threads","2",str(video)],check=True,timeout=30)
     info, _ = call("info")
-    assert info["platform"] == client and len(info["tools"]) == 19 and info["default_workflow"] == "test" and info["weights_found"]
+    assert info["platform"] == client and len(info["tools"]) == 20 and info["default_workflow"] == "test" and info["weights_found"]
     assert info["r61"]["state"] == "enabled"
     # Synthetic frames contain no cabinet. Supply only the known framing.
     geom = dict(scene="handcam",ring=[0,0,1,1],capture=None,cabinet=[0,0,1,1])
@@ -43,6 +43,11 @@ def run(app, client, out):
         assert images[0]["type"] == "image" and set(sync["test_args"]) == {"video","sync_id"}
         test, images = call("test",**sync["test_args"])
         assert test["method"] == "onnx_only" and not images
+        if test["state"]=="pending_review":
+            part,images=call("pending",**test["pending_args"])
+            assert images and part["state"]=="pending_review"
+            test,images=call("pending",review_id=test["review_id"],action="finish")
+            assert test["ai_review"]["state"]=="skipped"
         common = dict(test["render_args"],output_dir=str(out),chart_type="dx",note_total=4,scope="full")
         preview, _ = call("render",**common,preview=True)
         assert preview
