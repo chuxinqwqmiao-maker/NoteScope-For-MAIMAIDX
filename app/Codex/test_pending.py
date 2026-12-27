@@ -60,6 +60,14 @@ def late_words(tmp):
     def vote(row,frames,direction='FAST',grade='GREAT'):
         return pending.read_vote(job,row,dict(noteId=row['i'],grade=grade,frames=frames,direction=direction),
                                  (row['times'],list('abcdefgh')))
+    # The banner appears only briefly. At 30 fps two distinct samples
+    # must hit its fully visible section, excluding onset and occlusion.
+    # A delayed TOUCH can occupy the last two frames before 330 ms.
+    def inside(offsets, start, end):
+        return len({round(t*30) for t in offsets if start <= t <= end})
+    assert inside(pending.TAIL_OFFSETS,-.280,-.195)>=2
+    assert inside(pending.TOUCH_OFFSETS,.273,.330)>=2
+    assert mr.delayed_times([touch],job["window"])[1]==[round(t,5) for t in touch["times"][3:]]
     assert vote(slide,[1,2])[0]['grade']=='GREAT'
     assert vote(slide,[1,2],'LATE')[0] is None
     assert vote(slide,[1,2],grade='GOOD')[0] is None
