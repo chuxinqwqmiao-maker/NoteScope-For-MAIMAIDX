@@ -30,6 +30,7 @@ def run_script(client, file, logs):
             iso = Path(name)
             env = dict(os.environ, TEMP=name, TMP=name, TMPDIR=name,
                        NOTESCOPE_TASK_HOME=str(iso / 'tasks'),
+                       NOTESCOPE_R8_MODELS=str(iso / 'r8-g11'),
                        NOTESCOPE_LIBRARY=str(iso / 'library.db'),
                        NOTESCOPE_JUDGE_MODEL=str(iso / 'absent.onnx'),
                        NOTESCOPE_DX_MODEL=str(iso / 'blank.npz'),

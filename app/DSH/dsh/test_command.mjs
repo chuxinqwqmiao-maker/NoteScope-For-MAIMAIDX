@@ -400,7 +400,7 @@ try {
   assert.equal((await tool(submit.name)).kind,'deny')
   assert.equal((await tool('notescope_render')).kind,'deny')
   local('turn/end',{turn:91,reason:{kind:'completed'}},9480)
-  // Completed inference releases only the export path, with no second test.
+  // Only the current pending sheet is allowed before export. No second test.
   local('turn/start',{turn:10},9500)
   const clean={...user('@D:/records/song.mp4 /ns test'),id:'8079455a-d85d-4c94-af3a-34834cf30e87'}
   local('user/message',(await enter(desktop,10,1,[clean])).messages[0])
@@ -411,7 +411,18 @@ try {
   assert.equal((await tool('notescope_render')).kind,'deny')
   assistant(10,2,70,[{...ready,id:'go',name:'notescope_test'}])
   assert.equal(read(clean.id).stage,'inference')
-  local('tool/result',{turn:10,message:{toolCallId:'go',content:[{type:'text',text:JSON.stringify({state:'done',review_id:'b'.repeat(32)})}]}},9550)
+  const activeReview='b'.repeat(32)
+  local('tool/result',{turn:10,message:{toolCallId:'go',content:[{type:'text',text:JSON.stringify({state:'pending_review',review_id:activeReview})}]}},9525)
+  assert.equal(read(clean.id).stage,'pending')
+  assert.equal((await tool('notescope_test')).kind,'deny')
+  assert.equal((await tool('notescope_render')).kind,'deny')
+  assert.equal((await tool('notescope_pending',desktop,{review_id:ticket})).kind,'deny')
+  const follow={...ready,name:'mcp__notescope__notescope_pending',id:'follow',arguments:{review_id:activeReview,action:'finish'}}
+  assert.equal((await tool(follow.name,desktop,follow.arguments)).kind,'allow')
+  assistant(10,3,12,[follow])
+  assert.equal(read(clean.id).stages.pending.calls,1)
+  local('tool/result',{turn:10,message:{toolCallId:'follow',content:[{type:'text',text:JSON.stringify({state:'done',next_action:'notescope_render',review_id:activeReview})}]}},9550)
+  assert.equal((await tool(follow.name,desktop,follow.arguments)).kind,'deny')
   assert.equal(read(clean.id).stage,'result')
   const viewer={video:'out/song-review.mp4',html:'out/song-review.html',zip:'out/song-review.zip',summary:'out/song-review.png'}
   const files=Object.values(viewer)
@@ -424,17 +435,17 @@ try {
       files:[...files,'out/inference.json'],viewer:{...viewer,source:'input.mp4'}}
     local('tool/result',{turn:10,message:{toolCallId:id,content:[{type:'text',text:JSON.stringify(data)}]}},9551)
   }
-  finishViewer(3,'c'.repeat(32))
+  finishViewer(4,'c'.repeat(32))
   assert.equal((await present(...files)).kind,'deny')
-  finishViewer(4,'b'.repeat(32))
+  finishViewer(5,'b'.repeat(32))
   assert.equal((await present(...files)).kind,'allow')
   assert.equal((await present(viewer.zip)).kind,'allow')
   for(const forbidden of ['input.mp4','out/inference.json','out/preview.png','other/song-review.mp4'])
     assert.equal((await present(viewer.video,forbidden)).kind,'deny')
   assert.equal((await present()).kind,'deny')
-  assistant(10,5,12,[{type:'tool-call',name:'present',arguments:{files:[]},id:'local-cards'}])
+  assistant(10,6,12,[{type:'tool-call',name:'present',arguments:{files:[]},id:'local-cards'}])
   assert.equal(read(clean.id).stages.present.calls,1)
-  for(let i=6;i<11;i++)assistant(10,i,12)
+  for(let i=7;i<11;i++)assistant(10,i,12)
   assert.equal((await enter(desktop,10,11)).kind,'enter')
   assert.equal((await tool('notescope_render')).kind,'allow')
   assert.equal((await tool('notescope_status')).kind,'allow')

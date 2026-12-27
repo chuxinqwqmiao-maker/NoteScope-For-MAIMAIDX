@@ -486,7 +486,7 @@ if(data.r61){
    q('#r61-list').append(button);
  }
 }
-q('#sum').textContent=(data.review?.mode==='test'?'ONNX 独立测试 · 识别 '+data.review.recognized+' / '+data.review.total+' 颗 · 检出掉分 ':'手元分析 · 已核掉分 ')+data.stats.confirmed+' 个，待核 '+data.stats.pending+' 个。点击表格按类型筛选。';
+q('#sum').textContent=(data.review?.mode==='test'?'本地首轮'+(data.review.r8?.state==='complete'?' · R8 补判 '+data.review.r8.applied+' 颗':'')+(data.review.ai_review?.reviewed?' · AI 复核 '+data.review.ai_review.reviewed+' 颗，补判 '+data.review.ai_review.applied+' 颗':'')+' · 识别 '+data.review.recognized+' / '+data.review.total+' 颗 · 检出掉分 ':'手元分析 · 已核掉分 ')+data.stats.confirmed+' 个，待核 '+data.stats.pending+' 个。点击表格按类型筛选。';
 for(let [nt,r] of Object.entries(data.stats.byType)){
  const tr=document.createElement('tr');tr.dataset.kind=nt;
  for(const v of [nt,r.count,nt==='BREAK'?r.PERFECT:'—',r.GREAT,r.GOOD,r.MISS,r.pending,r.loss]){

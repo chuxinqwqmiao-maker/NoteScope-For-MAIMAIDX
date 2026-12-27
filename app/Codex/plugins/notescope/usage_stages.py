@@ -7,7 +7,7 @@ FIELDS=('input_tokens','cached_input_tokens','cache_write_input_tokens','output_
 LABELS={
     'initial':'首次读数前','ready':'模型自检与取景','vision':'视觉自检','inspect':'画面检查',
     'chart':'谱面与首中尾校时','music_search':'音源检索','music_verify':'音源比对与对齐',
-    'mix':'混音','test':'本地 ONNX 判定','scan':'本地扫描','review':'发起复核',
+    'mix':'混音','test':'本地 ONNX 判定','pending':'AI 待核复查','scan':'本地扫描','review':'发起复核',
     'verify':'逐项复核','reconcile':'核分与收尾','preview':'预览','render':'正式导出',
     'status':'查询与验收','resume':'恢复','workers':'协作任务','shared':'混合调用',
     'reply':'对话与答复','other':'其他调用','gap':'未能分摊'}

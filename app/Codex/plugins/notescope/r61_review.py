@@ -189,16 +189,28 @@ def read_project(video, folder):
     p = json.loads((folder / "review.notescope.json").read_text("utf-8-sig"))
     r = json.loads((folder / "inference.json").read_text("utf-8-sig"))
     h = p.get("model_review") or {}
+    # v1.0.2 may have a page-bound second pass. Only suggest on the remainder.
+    ai = r.get("ai_review") or {}
+    reviewed = ai.get("reviewed",0)
+    applied = ai.get("applied",0)
+    if (type(reviewed) is not int or type(applied) is not int or not 0 <= applied <= reviewed
+            or (h.get("ai_review") or {}) != ai):
+        raise ValueError("Mismatched AI review")
+    if reviewed:
+        rows = r.get("rows",())
+        if (sum(bool(x.get("ai_review")) for x in rows) != reviewed
+                or sum(x.get("decision",{}).get("source")=="ai_pending" for x in rows) != applied):
+            raise ValueError("Mismatched reviewed notes")
     if not (
         r.get("schema") == "NoteScope/Inference-1"
-        and r.get("method") == h.get("method") == "onnx_only"
+        and r.get("method") == h.get("method") == ("onnx_plus_ai" if applied else "onnx_only")
         and r.get("mode") == h.get("mode") == "test"
         and r.get("model_id") == h.get("model_id") == JUDGE_SHA
         and r.get("review_id")
         and r["review_id"] == h.get("review_id")
         and r.get("min_score") == 0.8
         and r.get("ocr") is False
-        and r.get("visual_review") is False
+        and r.get("visual_review") is bool(reviewed)
         and p.get("scene") in ("handcam","dual")
     ):
         raise ValueError("Need a matching unedited v1.0.x /ns test project")

@@ -15,7 +15,7 @@ MODELS = ROOT / 'models'
 HEADS = ('sequence', 'strip', 'feedback', 'timing', 'glyph', 'impact', 'arrival',
          'motion', 'bloom', 'contact', 'rim', 'strike', 'ribbon')
 FILES = {'judge.onnx', 'dx-simple.npz', 'judge.bundle.json'} | {'judge.'+k+'.onnx' for k in HEADS}
-VERSION = 'v1.0.1.5'
+VERSION = 'v1.0.2'
 
 
 def digest(p):
@@ -59,7 +59,34 @@ def r61_index():
     return json.loads(index.read_text('utf8'))
 
 
+def r8_runtime():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('r8_review',ROOT/'app/Codex/plugins/notescope/r8_review.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+R8 = ROOT/'supplements/r8'
+
+
+def verify_r8():
+    runtime = r8_runtime()
+    meta = json.loads((R8/'networks.json').read_text('utf8'))
+    require({name+'.onnx' for name in meta} == set(runtime.WEIGHTS),'R8 网络清单不完整。')
+    for name, info in meta.items():
+        runtime.payload(R8/'models',name+'.onnx')
+        require(info['sha256']==runtime.WEIGHTS[name+'.onnx'] and
+                digest(R8/'parameters'/(name+'.npz'))==info['weights_sha256'],'R8 模型与参数不一致。')
+
+
+def deploy_r8():
+    verify_r8()
+    return r8_runtime().deploy(R8/'models')
+
+
 def verify_supplement():
+    verify_r8()
     info = r61_index()
     require(len(info) == 15 and all(k in info for k in R61_WORD), 'R6.1 网络清单不完整')
     for section, ext, field in (('models', '.onnx', 'sha256'), ('parameters', '.npz', 'npz_sha256')):
@@ -118,7 +145,7 @@ def deploy_words():
 def preflight(full=False):
     verify(MODELS)
     verify_supplement()
-    print('NoteScope '+VERSION+' · 14 个基础网络、15 个 R6.1 网络、DX 参数和清单已核验。', flush=True)
+    print('NoteScope '+VERSION+' · 14 个基础网络、10 个 R8 判定字网络、15 个 R6.1 网络、DX 参数和清单已核验。', flush=True)
     cmd = [sys.executable, '-B', '-u', '-X', 'utf8', str(ROOT/'app/quickcheck.py'), '--models', str(MODELS)]
     if full:
         cmd.append('--full')
@@ -145,7 +172,8 @@ def deploy():
             verify(target)
         except (ValueError, OSError) as err:
             raise ValueError('原目录中存在其他文件，已保留。请参考说明中的独立目录用法。') from err
-        return '同一套模型已经就绪，未重复写入。'
+        deploy_r8()
+        return '同一套模型已经就绪，未重复写入。R8 G11 已核验。'
     target.parent.mkdir(parents=True, exist_ok=True)
     check_location(target)
     with tempfile.TemporaryDirectory(dir=target.parent, prefix='notescope-setup-') as tmp:
@@ -156,6 +184,7 @@ def deploy():
         verify(staged)
         require(not target.exists(), '目标已存在，取消启用')
         check_location(target)
+        deploy_r8()
         staged.rename(target)
     verify(target)
     return '模型已启用。安装对应插件后，重启客户端并新建会话。'
@@ -169,7 +198,7 @@ def main():
     if args.action == 'verify':
         verify(MODELS)
         verify_supplement()
-        print('基础模型目录和 R6.1 模型、可编辑参数校验通过。尚未调用推理。')
+        print('基础模型目录、R8 G11 和 R6.1 模型、可编辑参数校验通过。尚未调用推理。')
         return
     preflight(args.full)
     if args.action == 'enable-r61':
@@ -186,7 +215,7 @@ def main():
         return
     if args.action == 'enable':
         target = destination()
-        print('准备将模型复制到 '+str(target))
+        print('准备将基础模型复制到 '+str(target)+'，R8 复制到同级 r8-g11。')
         print('不会替换其他权重，不会写入训练库。已设置自定义环境变量时，环境变量优先。')
         if input('确认启用？输入 Y 继续，其他输入取消。 ').strip().upper() == 'Y':
             print(deploy())

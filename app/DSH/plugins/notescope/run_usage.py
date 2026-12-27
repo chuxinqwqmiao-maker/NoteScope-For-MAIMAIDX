@@ -76,7 +76,7 @@ def snapshot(run):
 
 
 START=('notescope_model_start','notescope_analyze_by_ai','notescope_practice','notescope_resume','notescope_test')
-ADVANCE=('notescope_verify','notescope_reconcile','notescope_model_read')
+ADVANCE=('notescope_pending','notescope_verify','notescope_reconcile','notescope_model_read')
 
 
 def linked_run(x):

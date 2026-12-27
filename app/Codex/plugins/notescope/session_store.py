@@ -13,7 +13,7 @@ focused local_trace pages_sent splits weak_pages current_segment segment_history
 checked_endpoints last_split limited score_finished collection params soundtrack sample_page sample_error sample_status practice_output
 ref_id local_ref require_music audio_file_id reuse_mix mix_meta reviewed_segments
 miss_cost user_labels invocation provider local_score_status chain screened""".split()
-FIELDS += "task_id task_run_id budget token_usage paused completed delegate outstanding decisions_file review_file judge_model".split()
+FIELDS += "pending_review sampling temporal_models scene task_id task_run_id budget token_usage paused completed delegate outstanding decisions_file review_file judge_model".split()
 
 
 def uid(value):
@@ -191,6 +191,7 @@ def next_action(j):
     if j.get('completed'):return 'done'
     if j['mode_name']=='scan':return 'merge' if j['scan']['state']=='ready' else 'scan'
     if j.get('export_job'):return 'status'
+    if (j.get('pending_review') or {}).get('state')=='awaiting':return 'pending_review'
     if j.get('score_finished') or j['mode_name']=='test':return 'render'
     if j.get('queue') and not j.get('closed'):return 'verify'
     if not j.get('focused') and j['at']<len(j['rows']):return 'model_read'

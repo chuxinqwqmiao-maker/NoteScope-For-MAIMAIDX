@@ -54,3 +54,5 @@ venv/
 !/training/parameters/*.npz
 !/data/synthetic/images/*/*.png
 !/data/synthetic/manifest.jsonl
+!/supplements/r8/models/*.onnx
+!/supplements/r8/parameters/*.npz

@@ -1,4 +1,4 @@
-"""Standalone ONNX scoring. There is no visual adjudication path in this module."""
+"""Local inference, event construction and evidence summaries."""
 from collections import Counter
 import slide_review
 from fractions import Fraction
@@ -38,13 +38,13 @@ def predict(net,im):
     except Exception as exc:
         raise sight.Reject('NS_INFERENCE_FAILED','神经网络推理失败，整次测试已停止。'+str(exc)[:260]) from exc
 
-def model_profile(net):
+def model_profile(net, probe=False):
     """Compare the networks actually loaded by the reader, not just filenames.
 
     The public bundle ID is computed from the 14 name/digest pairs, omitting
     manifest formatting and model location. Custom deployments remain valid.
     """
-    import r61_review, sequence_review
+    import r61_review, r8_review, sequence_review
     temporal = getattr(net,'temporal_info',None) or {}
     hashes = {'judge': net.model_id}
     hashes.update({name: entry.get('sha256') for name,entry in temporal.items()
@@ -57,13 +57,14 @@ def model_profile(net):
               if missing else '基础网络与公开版版本不同，可能使用了自定义模型。')
     return dict(loaded=len(hashes),expected=1+len(sequence_review.SHAPES),
                 matches_public=exact,missing=missing,summary=status,
+                r8=r8_review.status(probe=probe),r8_use='基础网络匹配公开版时，自动复查待核按键。',
                 r61=r61_review.status(),r61_use='仅提供待核建议，不参与认歌、查谱或基础判定。')
 
 
 def ready(x):
     net=load(x)
     predict(net,Image.new('RGB',(180,140)))
-    profile=model_profile(net)
+    profile=model_profile(net, probe=True)
     return dict(ready=True,model_id=net.model_id,method=METHOD,model_profile=profile,
                 temporal_models=getattr(net,'temporal_info',None),side=net.side,provider=getattr(net,'provider',None),
                 provider_warning=getattr(net,'provider_warning',None),
@@ -227,39 +228,53 @@ def run(j,x,*,project=None,view=None):
     if j.get('scene')=='dual' and j.get('temporal_models'):
         import dual_review
         dual_review.recover(j,project,view,x,net,mr,_evaluate,fps)
+    if j.get('mode_name')=='test' and j.get('temporal_models'):
+        import r8_review
+        r8_review.review(j,project,view,x,model_profile(net),mr.stopped)
     rows=j['rows']
-    for r in rows:
-        i=r['i']
-        v=j['final'][i]
-        if v['grade']=='UNCERTAIN':j['pending'].add(i)
-        elif calibrate.loss(r['kind'],v['grade']):
-            e=dict(noteId=i,grade=v['grade'],observed=v['grade'],basis='judge',t=evidence_times(r)[v['frame']-1],
-                   memo='ONNX 延迟 MISS 复核' if v.get('late_miss') else 'ONNX 独立测试')
-            # Printed grades are rule-based evidence. Never label a template
-            # correlation as a network probability or create a training box.
-            if v.get('strip_method') not in ('too_late','printed_grade'):
-                e['confidence']=v['score']
-            if 'onset' in v:
-                e.update(t=v['onset'],feedback_time=v['onset'],evidence_time=e['t'],chart_time=r['q'])
-                if v.get('source') not in ('delayed','detector'):e.update(memo='ONNX 滑尾判定条' if 'slide' in r else 'ONNX 连续帧复核')
-            if v.get('source')=='feedback':
-                e.update(effect=v['effect'],memo='ONNX 判定线和按键灯')
-            if v.get('strip_method')=='printed_grade':
-                e['memo']='滑尾 · 快慢条附带等级'
-            elif v.get('strip_method')=='center_strip':
-                e['memo']='滑尾 · 快慢字与判定条模型复查'
-            if v.get('direction') in ('FAST','LATE'):
-                e['direction']=v['direction']
-            if v.get('strip_method'):
-                e['strip_method']=v['strip_method']
-            if v.get('view')=='handcam':
-                e.update(evidence_view='handcam',memo='ONNX 实体手元复查 · '+e['memo'])
-            slide_review.decorate(e,r,v)
-            j['marks'][i]=dict(event=e,rect=r['rect'],rotation=r['a'])
+    for r in rows:record(j,r)
     j.update(at=len(rows),closed=True)
+    return response(j)
+
+def record(j,r):
+    i=r['i']
+    v=j['final'][i]
+    if v['grade']=='UNCERTAIN':j['pending'].add(i)
+    elif calibrate.loss(r['kind'],v['grade']):
+        e=dict(noteId=i,grade=v['grade'],observed=v['grade'],basis='judge',t=v.get('evidence_time',evidence_times(r)[v['frame']-1]),
+               memo='ONNX 延迟 MISS 复核' if v.get('late_miss') else 'ONNX 独立测试')
+        # Printed grades are rule-based evidence. Never label a template
+        # correlation as a network probability or create a training box.
+        if v.get('strip_method') not in ('too_late','printed_grade') and v.get('source')!='ai_pending':
+            e['confidence']=v['score']
+        if 'onset' in v:
+            e.update(t=v['onset'],feedback_time=v['onset'],evidence_time=e['t'],chart_time=r['q'])
+            if v.get('source') not in ('delayed','detector'):e.update(memo='ONNX 滑尾判定条' if 'slide' in r else 'ONNX 连续帧复核')
+        if v.get('source')=='r8_g11':
+            e.update(memo='ONNX R8 G11 多帧补判')
+        if v.get('source')=='feedback':
+            e.update(effect=v['effect'],memo='ONNX 判定线和按键灯')
+        if v.get('strip_method')=='printed_grade':
+            e['memo']='滑尾 · 快慢条附带等级'
+        elif v.get('strip_method')=='center_strip':
+            e['memo']='滑尾 · 快慢字与判定条模型复查'
+        if v.get('direction') in ('FAST','LATE'):
+            e['direction']=v['direction']
+        if v.get('strip_method'):
+            e['strip_method']=v['strip_method']
+        if v.get('view')=='handcam':
+            e.update(evidence_view='handcam',memo='ONNX 实体手元复查 · '+e['memo'])
+        slide_review.decorate(e,r,v)
+        if v.get('source')=='ai_pending':
+            e.update(origin='ai_pending',memo='AI 关键帧复核'+(' · TOO LATE' if v.get('slide_text')=='TOO LATE' else ''))
+        if v.get('source')=='r8_g11':e['origin']='r8_g11'
+        j['marks'][i]=dict(event=e,rect=r['rect'],rotation=r['a'])
+
+
+def response(j):
     response=summary(j)
     response['pending_count']=len(j['pending'])
-    notice='本地独立测试。覆盖率不是准确率，待核未计分。用相同参数和 review_id 预览、导出。'
+    notice='覆盖率不是准确率，待核未计分。用相同参数和 review_id 预览、导出。'
     if response['low_coverage']:
         notice='至少一半音符待核，无法可靠估算达成率。请说明已识别数和主要待核原因，不能把未检出掉分解释为全准。'+notice
     if len(j['pending'])>16:
@@ -271,20 +286,24 @@ def summary(j):
     total=len(j['rows'])
     recognized=total-len(j['pending'])
     methods=Counter(v['strip_method'] for v in j['final'].values() if v.get('strip_method'))
-    return dict(method=METHOD,mode='test',provider=j.get('provider'),temporal_models=j.get('temporal_models'),sampling=j.get('sampling'),review_id=j['id'],model_id=j['model_id'],reviewed=total,
+    import pending_review
+    ai=pending_review.summary(j)
+    return dict(method='onnx_plus_ai' if ai and ai['applied'] else METHOD,ai_review=ai,mode='test',provider=j.get('provider'),temporal_models=j.get('temporal_models'),sampling=j.get('sampling'),review_id=j['id'],model_id=j['model_id'],reviewed=total,
                 recognized=recognized,total=total,coverage=round(recognized/total,5),window=j['window'],
                 low_coverage=recognized*2<=total,
                 grades=dict(Counter(v['grade'] for v in j['final'].values())),uncertain=sorted(j['pending']),
-                tail_recovered=dict(methods),
+                tail_recovered=dict(methods),r8=(j.get('sampling') or {}).get('r8'),
                 reasons=dict(Counter(j['final'][i]['reason'] for i in j['pending'])))
 
 def save(j,p,folder):
     report=dict(schema='NoteScope/Inference-1',**summary(j),source=p['source_stamp'],area=j['area'],
-                min_score=THRESHOLD,ocr=False,visual_review=False,rows=[])
+                min_score=THRESHOLD,ocr=False,visual_review=bool(j.get("pending_review",{}).get("cursor")),rows=[])
     for r in j['rows']:
         i=r['i']
         report['rows'].append(dict(noteId=i,kind=r['kind'],position=r['label'],q=r['q'],times=evidence_times(r),
                                    rect=r['rect'],rotation=r['a'],detections=j['signals'][i],decision=j['final'][i],
+                                   **({'ai_review':r['ai_review']} if 'ai_review' in r else {}),
+                                   **({'r8':r['r8_review']} if 'r8_review' in r else {}),
                                    **({'sequence':r['sequence_trace']} if 'sequence_trace' in r else {}),
                                    **({'slide':r['slide']} if 'slide' in r else {})))
     (folder/'inference.json').write_text(json.dumps(report,ensure_ascii=False,allow_nan=False,indent=2),'utf8')
@@ -303,7 +322,7 @@ def decision_source(v):
     if v.get('strip_method')=='center_strip':return '滑尾快慢字 · 双取景判定条'
     method=v.get('source') or ('delayed' if v.get('late_miss') else 'detector')
     return {
-        'detector':'判定字样', 'delayed':'延迟 MISS', 'sequence':'连续帧判定字样',
+        'ai_pending':'AI 关键帧复核', 'r8_g11':'R8 G11 多帧补判', 'detector':'判定字样', 'delayed':'延迟 MISS', 'sequence':'连续帧判定字样',
         'word_track':'多帧文字框与字形', 'feedback':'判定线与按键灯', 'contact':'接触反馈', 'motion':'击打动作与反馈',
         'rim':'外圈反馈', 'arrival':'到达判定线', 'strip':'滑尾判定条',
         'early_strip':'提前滑尾判定条', 'native':'原片判定字样', 'branch_strip':'分支滑尾判定条',
@@ -319,10 +338,10 @@ def save_csv(report, path):
                         '反馈起点（秒）','快慢','模型证据','判定来源'])
         for row in report['rows']:
             v=row['decision']
-            t=row['times'][v['frame']-1] if 'frame' in v else ''
+            t=v.get('evidence_time',row['times'][v['frame']-1] if 'frame' in v else '')
             pending=v['grade']=='UNCERTAIN'
             loss='' if pending else int(calibrate.loss(row['kind'],v['grade']))
             table.writerow([row['noteId'],round(row['q'],4),row['kind'],row['position'],v['grade'],t,v.get('score',''),loss,
                             v.get('reason',''),v.get('onset',''),v.get('direction',''),decision_source(v),
-                            '本机模型待核' if pending else '本机星星判定条复查' if v.get('strip_method')
-                            else '本机 ONNX 自动判定'])
+                            '仍待核' if pending and row.get('ai_review') else '本机模型待核' if pending else 'AI 关键帧复核' if v.get('source')=='ai_pending' else '本机星星判定条复查' if v.get('strip_method')
+                            else '本机 R8 多帧补判' if v.get('source')=='r8_g11' else '本机 ONNX 自动判定'])

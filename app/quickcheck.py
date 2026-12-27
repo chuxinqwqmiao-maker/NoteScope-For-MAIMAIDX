@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.0.1.5'
+VERSION = '1.0.2'
 
 
 def require(ok, message):
@@ -40,6 +40,7 @@ def isolated(directory, models):
     env.update(PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1', OPENBLAS_NUM_THREADS='1',
                OMP_NUM_THREADS='2', MKL_NUM_THREADS='1', NOTESCOPE_DEVICE='cpu',
                NOTESCOPE_TASK_HOME=str(directory / 'tasks'), NOTESCOPE_LIBRARY=str(directory / 'empty.db'),
+               NOTESCOPE_R8_MODELS=str(models.parent / 'supplements/r8/models'),
                NOTESCOPE_DX_MODEL=str(models / 'dx-simple.npz'), NOTESCOPE_JUDGE_MODEL=str(models / 'judge.onnx'),
                NOTESCOPE_STATIC='', NOTESCOPE_CHARTS=str(directory / 'charts'),
                CODEX_HOME=str(directory / 'codex'), DSH_HOME=str(directory / 'dsh'),
@@ -66,7 +67,11 @@ def model_probe():
     dx = dx_net.load()
     if dx_net.location().is_file():
         require(dx and all(np.isfinite(a).all() for arrays in dx.values() for a in arrays), 'DX 参数不完整')
-    print(json.dumps(dict(models=1 + len(extra), dx=sorted(dx), provider=net.provider)))
+    import r8_review
+    r8 = r8_review.status(probe=True)
+    if r8['state'] != 'absent':
+        require(r8.get('tested') == 10, 'R8 G11 未能通过推理自检')
+    print(json.dumps(dict(models=1 + len(extra), r8=r8.get('tested',0), dx=sorted(dx), provider=net.provider)))
 
 
 def verify_adapter(name, env, weights):
@@ -100,10 +105,10 @@ def verify_adapter(name, env, weights):
     required = {'notescope_chart', 'notescope_music_search', 'notescope_music_verify',
                 'notescope_ready', 'notescope_test', 'notescope_resume',
                 'notescope_scan', 'notescope_task', 'notescope_render'}
-    require(info.get('default_workflow')=='test' and info.get('modes')=={'test':'onnx_only'}
+    require(info.get('default_workflow')=='test' and info.get('modes')=={'test':'onnx_then_review'}
             and names.isdisjoint(retired) and info.get('first_tool')=='notescope_ready',
             name+' 公开版新分析入口必须是 /ns test')
-    require(required <= names and len(names) == 19, f'{name} 入口不齐。{sorted(required-names)}')
+    require(required <= names and len(names) == 20, f'{name} 入口不齐。{sorted(required-names)}')
     props = {t['name']: t['inputSchema']['properties'] for t in tools['tools']}
     require(all({'chart_type', 'note_total'} <= props[k].keys() for k in ('notescope_test','notescope_render'))
             and info.get('test_chart_checks') and info.get('test_argument_retry') and info.get('local_export_wait') and info.get('sync_binding')
@@ -127,7 +132,7 @@ def verify_adapter(name, env, weights):
     if weights:
         result = run([*py, str(ROOT / 'quickcheck.py'), '--probe-models'], plugin, env)
         info = json.loads(result.splitlines()[-1])
-        print(f"  真实权重自检 · {info['models']} 个 ONNX 文件，DX {len(info['dx'])} 组，{info['provider']}")
+        print(f"  真实权重自检 · {info['models']} 个基础网络，R8 {info['r8']} 个，DX {len(info['dx'])} 组，{info['provider']}")
     return names
 
 

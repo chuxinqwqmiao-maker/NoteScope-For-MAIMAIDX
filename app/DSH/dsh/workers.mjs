@@ -140,7 +140,7 @@ export function registerWorkers(ctx,tracker,children,timeout=90000) {
       if(r.independent) {
         // Permit only NoteScope and public source discovery while preparing.
         // File contents, ad-hoc scripts, and external image tools never enter this turn.
-        const allowed=['notescope_ready','notescope_chart','notescope_test','notescope_music_search',
+        const allowed=['notescope_ready','notescope_chart','notescope_test','notescope_pending','notescope_music_search',
           'notescope_music_verify','notescope_info','notescope_status','notescope_render','notescope_task']
         if(r.stage==='failed' && !['notescope_info','notescope_task','notescope_status'].includes(key))
           return {kind:'deny',reason:'本轮测试无法继续。请直接告知用户失败原因和所缺资料，禁止重试或另行分析。'}
@@ -150,7 +150,11 @@ export function registerWorkers(ctx,tracker,children,timeout=90000) {
              files.every(item=>r.viewerPaths.has(item?.path)))return next()
           return {kind:'deny',reason:'只能展示本轮正式导出完成后 viewer 中列出的观看文件。请勿展示原片、预览或工程。'}
         }
-        if(!r.preparing && !['notescope_render','notescope_status','notescope_info','notescope_task'].includes(key))
+        if(key==='notescope_pending' && (r.stage!=='pending'||!r.testReview||exec.arguments?.review_id!==r.testReview))
+          return {kind:'deny',reason:'仅可复核刚完成首轮判定的当前任务。'}
+        if(key==='notescope_render'&&r.stage==='pending')
+          return {kind:'deny',reason:'请先完成 notescope_pending。无法看图可用 finish 保留待核。'}
+        if(!r.preparing && !['notescope_pending','notescope_render','notescope_status','notescope_info','notescope_task'].includes(key))
           return {kind:'deny',reason:'本机推理已完成。仅可用原编号导出或报告现有结果。'}
         if(r.preparing && key==='notescope_render')
           return {kind:'deny',reason:'测试尚未完成，不可导出。'}

@@ -1,0 +1,322 @@
+# SPDX-License-Identifier: MIT
+"""Optional visual review of unresolved test rows in the current conversation.
+
+The local first pass never receives decisions from a model provider. Only this
+MCP step can display note crops and accept image-bound, partial corrections.
+"""
+from collections import Counter
+from hashlib import sha256
+import secrets
+
+from PIL import Image, ImageDraw, ImageFont
+
+COUNT = 4
+GRADES = ("CRITICAL_PERFECT", "PERFECT", "GREAT", "GOOD", "MISS", "UNCERTAIN")
+OFFSETS = (-0.105, -0.035, 0.025, 0.085, 0.145, 0.215, 0.285, 0.365)
+TAIL_OFFSETS = (-0.165, -0.080, 0.010, 0.090, 0.180, 0.265, 0.365, 0.475)
+INSTRUCTION = (
+    "只看本页局部图。每行一颗，左到右 F1–F8。读出页首 READ 六位数，以 action=submit、code 和 decisions "
+    "回传本页全部 noteId。只有两帧看清同一等级且能唯一归属时，填 grade 和两帧的编号 frames。"
+    "星星尾灰条 TOO LATE 填 MISS 和 too_late=true。FAST/LATE 单独出现不能定等级。"
+    "遮挡、残影、只有特效、相邻音符难区分或看不清均填 UNCERTAIN，省略 frames。"
+    "禁止按分数反推。按 next_action 继续到结束。图没显示可重新 show，无法看图用 finish 保留待核。"
+)
+
+
+def register(server):
+    f = server.field
+    decision = f("object", additionalProperties=False, required=["noteId", "grade"], properties=dict(
+        noteId=f("integer", minimum=1), grade=f("string", enum=list(GRADES)),
+        frames=f("array", "两张清晰的证据帧，按时间顺序填 1 至 8", minItems=2, maxItems=2,
+                 items=f("integer", minimum=1, maximum=8)),
+        direction=f("string", "可见的快慢", enum=["FAST", "LATE"]),
+        too_late=f("boolean", "仅星星尾清晰显示 TOO LATE 时填 true")))
+    server.tools.append(server.tool(
+        "pending", "接续 notescope_test，仅复核本轮剩余待核。show 取局部关键帧，submit 提交整页并取下一页。"
+        "看不到图片、用户拒绝复核或要求跳过时用 finish，余下保留待核。不要重跑 test。",
+        ["review_id", "action"], review_id=f("string", "本轮 review_id"),
+        action=f("string", enum=["show", "submit", "finish"]),
+        code=f("string", "本页图里 READ 后的六位数字"),
+        decisions=f("array", "本页逐颗结论", minItems=1, maxItems=COUNT, items=decision)))
+    test = next(t for t in server.tools if t["name"] == "notescope_test")
+    test["inputSchema"]["properties"]["ai_review"] = f(
+        "boolean", "默认开启。仅对待核音符返回局部关键帧给当前对话复核。用户要求纯本地判定时传 false。", default=True)
+    test["description"] = (
+        "/ns test。校时后传 test_args，按需合入 audio_args 和任务计量编号。仅 NS_TEST_ARGUMENTS 可在原轮更正。"
+        "本地 ONNX 与 R8 先判。若 next_action=notescope_pending，用 pending_args 看待核图并复核。"
+        "收到 render_args 后预览再导出。禁止注入结算、手填事件或入库。")
+
+
+def begin(job, enabled):
+    if type(enabled) is not bool:
+        raise ValueError("ai_review 必须是布尔值。")
+    queue = [r["i"] for r in job["rows"] if r["i"] in job["pending"]]
+    if len(queue) != len(job["pending"]) or len(set(queue)) != len(queue):
+        raise ValueError("待核清单与谱面不一致。")
+    job["pending_review"] = dict(enabled=enabled, ids=queue, cursor=0, applied=0, lost=0, pages=0,
+                                 state=("awaiting" if queue else "complete") if enabled else "disabled")
+
+
+def summary(job):
+    s = job.get("pending_review")
+    if not s:
+        return None
+    return dict(state=s["state"], enabled=s["enabled"], initial=len(s["ids"]), reviewed=s["cursor"],
+                applied=s["applied"], losses=s["lost"], pages=s["pages"],
+                unreviewed=len(s["ids"])-s["cursor"], remaining=len(job["pending"]))
+
+
+def awaiting(job):
+    return (job.get("pending_review") or {}).get("state") == "awaiting"
+
+
+def result(job, data=None):
+    import neural
+
+    if data is None:
+        data, _ = neural.response(job)
+    s = job["pending_review"]
+    if "render_args" in data:
+        s["render"] = data.pop("render_args")
+    data["ai_review"] = summary(job)
+    data["task_id"] = job.get("task_id")
+    data["review_id"] = job["id"]
+    if awaiting(job):
+        data.update(state="pending_review", next_action="notescope_pending",
+                    pending_args=dict(review_id=job["id"], action="show"),
+                    instruction="首轮结束。用 pending_args 调 notescope_pending 获取剩余待核音符的局部关键帧。"
+                    "若不支持图片，传 action=finish 保留待核。请勿重跑首轮或提前导出。")
+        data["notice"] = ("首轮超过一半待核，请检查取景和校时。可用 finish 跳过复核。" if data.get("low_coverage")
+                          else "首轮覆盖率仅表示已有判定的比例。结果以复核完成后为准。")
+    else:
+        data.update(state="done", next_action="notescope_render",
+                    render_args=dict(s["render"], review_id=job["id"]),
+                    instruction="沿用 render_args，补充 output_dir 和 preview=true。预览确认后改 preview=false。"
+                    "分别报告本地补判、AI 补判和剩余待核数，未核实的音符不计掉分。")
+    return data, None
+
+
+def capture(job, rows):
+    """Reuse source timestamps and the calibrated playfield. Keep one page in RAM."""
+    import timeline_frames
+    import model_review as mr
+
+    low, high = job["window"]
+    batches = []
+    for r in rows:
+        offsets = TAIL_OFFSETS if "slide" in r else OFFSETS
+        times = [min(high-0.001, max(low, r["q"]+dt)) for dt in offsets]
+        item = dict(r, times=times)
+        if not batches or r["q"]-batches[-1][0]["q"] > 1.4:
+            batches.append([])
+        batches[-1].append(item)
+    tiles = {}
+    samples = {}
+    for batch in batches:
+        if mr.stopped(job):
+            raise ValueError("NS_TASK_STOPPED")
+        local = dict(job, rows=batch, temporal_models={})
+        with timeline_frames.Sampler(local, mr) as reader:
+            tiles.update(reader.frames(job["m"], job["area"], batch))
+        for r in batch:
+            samples[r["i"]] = r["times"]
+    return samples, tiles
+
+
+def show(job):
+    import server
+
+    state = job["pending_review"]
+    start = state["cursor"]
+    ids = state["ids"][start:start+COUNT]
+    rows = [r for r in job["rows"] if r["i"] in ids]
+    if [r["i"] for r in rows] != ids or not set(ids).issubset(job["pending"]):
+        raise ValueError("待核页已变化，请核对当前任务。")
+    samples, tiles = capture(job, rows)
+    pin = str(100000 + secrets.randbelow(900000))
+    canvas = Image.new("RGB", (1480, 58+203*len(rows)), "#111827")
+    draw = ImageDraw.Draw(canvas)
+    font = ImageFont.load_default
+    draw.text((14, 8), "READ   "+pin, font=font(size=32), fill="#f5e568")
+    draw.text((395, 16), "NoteScope    /    Pending notes       F1 - F8    /    relative time in ms",
+              font=font(size=20), fill="white")
+    evidence = {}
+    notes = []
+    for n, r in enumerate(rows):
+        i, q = r["i"], r["q"]
+        y = 57+n*203
+        tail = "slide" in r
+        title = f"#{i}      {q:.3f}s      {r['kind']}     {r['label']}     " + ("SLIDE END" if tail else "")
+        draw.text((13, y), title, font=font(size=19), fill="#76f6ef")
+        notes.append(dict(noteId=i, kind=r["kind"], lane=r["label"], slide_end=tail, q=round(q, 4)))
+        hashes = []
+        for k, t in enumerate(samples[i]):
+            tile = tiles[i, k]
+            hashes.append(sha256(tile.tobytes()).hexdigest())
+            x = 8 + k*183
+            canvas.paste(tile, (x, y+26))
+            draw.text((x+4, y+169), f"F{k+1}    {(t-q)*1000:+.0f} ms", font=font(size=16),
+                      fill="#ffd095" if t < q else "#d1dcea")
+        evidence[i] = (samples[i], hashes)
+    picture = server.picture(canvas)
+    # Excluded from session_store snapshots. Resuming requires a newly drawn page.
+    job["_pending_page"] = dict(code=pin, evidence=evidence, cursor=start)
+    return dict(state="pending_review", review_id=job["id"], next_action="notescope_pending",
+                action="submit", notes=notes, ai_review=summary(job), instruction=INSTRUCTION), picture
+
+
+def read_vote(job, row, item, evidence):
+    """Validate the two cited source frames and chart ownership before accepting a reading."""
+    import neural
+
+    if set(item) - {"noteId", "grade", "frames", "direction", "too_late"}:
+        raise ValueError("复核只接收本页编号、判定、帧号、快慢或 TOO LATE。")
+    i, g, q = row["i"], item.get("grade"), row["q"]
+    if g not in GRADES:
+        raise ValueError("不支持的判定等级。")
+    if g == "UNCERTAIN":
+        if set(item) != {"noteId", "grade"}:
+            raise ValueError("待核请只填 noteId 和 UNCERTAIN。")
+        return None, "unclear"
+    pair = item.get("frames")
+    if not (isinstance(pair, list) and len(pair) == 2 and all(type(k) is int for k in pair)
+            and 1 <= pair[0] < pair[1] <= 8):
+        raise ValueError("每个可辨认的等级都要提供两个不同帧号，按 F1 至 F8 的先后顺序填写。")
+    tail = "slide" in row
+    late = item.get("too_late", False)
+    if type(late) is not bool or late and (not tail or g != "MISS"):
+        raise ValueError("TOO LATE 仅用于星星尾的 MISS。")
+    if "direction" in item and (item["direction"] not in ("FAST", "LATE") or
+                                g not in ("PERFECT", "GREAT", "GOOD")):
+        raise ValueError("该判定的快慢标记无效。")
+    times, hashes = evidence
+    a, b = (k-1 for k in pair)
+    t, u = times[a], times[b]
+    low, high = job["window"]
+    if (not low <= t < u < high or hashes[a] == hashes[b] or
+            not 0.005 < u-t <= (0.205 if tail else 0.155)):
+        return None, "insufficient_frames"
+    if not (q-0.19 <= t <= q+(0.55 if tail else 0.43 if g == "MISS" else 0.27)):
+        return None, "outside_feedback_window"
+    if not tail and row["kind"] == "TAP" and g == "MISS" and t < q+0.060:
+        return None, "premature_miss"
+    # A single word must not be attached to two adjacent notes, including a
+    # previously confirmed note or a decision from another page.
+    for other in job["rows"]:
+        if other["i"] == i or other["label"] != row["label"] or abs(other["q"]-q) > 0.8:
+            continue
+        other_v = job["final"][other["i"]]
+        onset = other_v.get("onset")
+        if onset is not None and other_v["grade"] == g and t-0.096 <= onset <= u+0.060:
+            return None, "already_assigned"
+        if ("slide" in other) == tail:
+            delta = other["q"]-q
+            if (abs(delta) < 0.115 or 0 < delta <= t-q+0.040 or
+                    (delta < 0 and t-other["q"] < 0.135)):
+                return None, "same_key_overlap"
+    stamps = neural.evidence_times(row)
+    k = min(range(len(stamps)), key=lambda n: abs(stamps[n]-u))
+    v = dict(noteId=i, grade=g, source="ai_pending", frame=k+1, onset=t, evidence_time=u,
+             evidence_frames=pair, ai_times=[t, u], prior_reason=job["final"][i].get("reason", ""))
+    if tail:
+        v["slide_text"] = "TOO LATE" if late else g
+    if "direction" in item:
+        v["direction"] = item["direction"]
+    return v, None
+
+
+def submit(job, args):
+    import neural
+    import calibrate
+
+    page = job.get("_pending_page")
+    state = job["pending_review"]
+    if (not page or page["cursor"] != state["cursor"] or args.get("code") != page["code"]):
+        raise ValueError("请读取本页 READ 六位数。页面过期时用 show 重新查看当前页。")
+    inputs = args.get("decisions")
+    allowed = set(page["evidence"])
+    if (not isinstance(inputs, list) or len(inputs) != len(allowed) or
+            any(not isinstance(d, dict) or type(d.get("noteId")) is not int for d in inputs) or
+            {d["noteId"] for d in inputs} != allowed or
+            any(i not in job["pending"] or job["final"][i]["grade"] != "UNCERTAIN" for i in allowed)):
+        raise ValueError("请仅提交当前图的全部编号，每颗一次。不能修改已有判定。")
+    rows = {r["i"]: r for r in job["rows"] if r["i"] in allowed}
+    votes = {}
+    rejected = {}
+    for item in inputs:
+        i = item["noteId"]
+        v, reason = read_vote(job, rows[i], item, page["evidence"][i])
+        if reason:
+            rejected[i] = reason
+        else:
+            votes[i] = v
+    for i, v in votes.items():
+        for j, other in votes.items():
+            if i >= j or rows[i]["label"] != rows[j]["label"]:
+                continue
+            if (v["onset"] <= other["evidence_time"]+0.045 and
+                    other["onset"] <= v["evidence_time"]+0.045):
+                rejected[i] = rejected[j] = "shared_evidence"
+    # Build the complete next state before changing any live result.
+    next_job = dict(job, pending=job["pending"].copy(), marks=job["marks"].copy(),
+                    final=job["final"].copy())
+    losses = 0
+    for i in allowed - set(rejected):
+        vote = votes[i]
+        next_job["pending"].remove(i)
+        next_job["final"][i] = vote
+        neural.record(next_job, rows[i])
+        losses += int(calibrate.loss(rows[i]["kind"], vote["grade"]))
+    if job.get("stop_file"):
+        import model_review as mr
+        if mr.stopped(job):
+            raise ValueError("NS_TASK_STOPPED")
+    job.update({k:next_job[k] for k in ("pending", "marks", "final")})
+    for i in allowed:
+        rows[i]["ai_review"] = dict(state="retained", reason=rejected[i]) if i in rejected else dict(state="applied")
+    state["cursor"] += len(allowed)
+    state["pages"] += 1
+    state["applied"] += len(allowed)-len(rejected)
+    state["lost"] += losses
+    job.pop("_pending_page")
+    if state["cursor"] == len(state["ids"]):
+        state["state"] = "complete"
+    return dict(applied=sorted(allowed-set(rejected)), retained=dict(Counter(rejected.values())))
+
+
+def handle(args):
+    import model_review as mr
+
+    job = mr.get(args.get("review_id"))
+    if (job["mode_name"] != "test" or not awaiting(job) or job.get("completed")
+            or job.get("export_job") or mr.stopped(job)):
+        raise ValueError("当前任务没有待复核页或已停止，不能追加判定。")
+    action = args.get("action")
+    if action not in ("show", "submit", "finish"):
+        raise ValueError("请选择 show、submit 或 finish。")
+    fields = {"review_id", "action"}
+    if action == "submit":
+        fields |= {"code", "decisions"}
+    if set(args)-fields:
+        raise ValueError("该操作不接受额外参数。")
+    if action == "finish":
+        job.pop("_pending_page", None)
+        job["pending_review"]["state"] = "skipped"
+        return result(job)
+    batch = submit(job, args) if action == "submit" else None
+    if awaiting(job):
+        try:
+            data, picture = show(job)
+        except Exception as exc:
+            if mr.stopped(job) or "NS_TASK_STOPPED" in str(exc):
+                raise
+            # A bad video frame must not erase any previously accepted page.
+            job.pop("_pending_page", None)
+            job["pending_review"]["state"] = "unavailable"
+            data, picture = result(job)
+            data["warning"] = "局部关键帧不可用，未复核部分仍待核。"+type(exc).__name__
+    else:
+        data, picture = result(job)
+    if batch:
+        data["last_page"] = batch
+    return data, picture

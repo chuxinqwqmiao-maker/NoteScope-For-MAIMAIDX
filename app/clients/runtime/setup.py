@@ -20,6 +20,7 @@ CLIENTS = {"cursor": "Cursor", "claude": "ClaudeCode", "copilot": "Copilot",
 # A locally rebuilt adapter pins its matching full bundle in release.json.
 # Keep verified earlier public downloads usable as model sources too.
 PUBLIC_ARCHIVES = {
+    "ee7583aa660435dafecf71f0fca1ba7597f2a49586d1efbe272e7f8ff14f4e1d": "NoteScope-v1.0.1.5-Open/",
     "580f72b7b976cf02661c046a13dc227c862d2f0de1a675076e18cd79537eeb4a": "NoteScope-v1.0.1.4-Open/",
     "0c6e48c58d91b4046b727b794450356af5d82ee3d47d9e214ed89005e551a34f": "NoteScope-v1.0.1-Open/",
     "5c1747146b91d29d80c88cff0a9f54342e7eff04d4b764acf283d989c2b9f469": "NoteScope-v1.0.1.2-Open/",
@@ -78,10 +79,11 @@ def load_models(source, use_r61):
     expected = {}
     for entry in (ROOT / "public-models.sha256").read_text("ascii").splitlines():
         sha, name = entry.split("  ", 1)
-        group = "models" if name.startswith("models/") else "r6.1"
-        if group == "models" or use_r61:
+        group = ("models" if name.startswith("models/") else
+                 "r8-g11" if name.startswith("supplements/r8/models/") else "r6.1")
+        if group != "r6.1" or use_r61:
             expected.setdefault(group, {})[name] = sha
-    require(len(expected["models"]) == 16 and (not use_r61 or len(expected["r6.1"]) == 2),
+    require(len(expected["models"]) == 16 and len(expected["r8-g11"]) == 10 and (not use_r61 or len(expected["r6.1"]) == 2),
             "公开权重清单不完整。")
     source = source.expanduser().resolve(strict=True)
     zipped = source.is_file()
@@ -97,6 +99,10 @@ def load_models(source, use_r61):
         require(prefix, "ZIP 与已核验的 Open Windows 正式包不一致。也可以指定完整解压目录。")
     else:
         require(source.is_dir(), "请指定公开版根目录或 Open Windows ZIP。")
+    # Only legacy ZIPs whose complete bytes are pinned can omit the new models.
+    if zipped and prefix in PUBLIC_ARCHIVES.values():
+        del expected["r8-g11"]
+        print("这是旧版模型包，仅导入原有网络。需要 R8 时请再导入 v1.0.2 完整包。")
     safe_directory(HOME)
     HOME.mkdir(exist_ok=True)
     pending = []

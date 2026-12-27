@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Offline end-to-end star-tail regression against the published v1.0.1.5 weights.
+"""Offline end-to-end star-tail regression against the published v1.0.2 weights.
 
 Only generated, silent footage is accepted. This script never opens a player
 recording. The chart and the camera geometry are known by construction.
@@ -24,7 +24,7 @@ def isolate(tmp, models):
     config = json.loads((models/'judge.bundle.json').read_text('utf-8-sig'))
     payload = json.dumps(config,sort_keys=True,separators=(',',':')).encode()
     if hashlib.sha256(payload).hexdigest()!=BUNDLE:
-        raise ValueError('请使用 v1.0.1.5 完整公开包的 models 目录。')
+        raise ValueError('请使用 v1.0.2 完整公开包的 models 目录。')
     if hashlib.sha256((models/'judge.onnx').read_bytes()).hexdigest()!=config['judge']:
         raise ValueError('判定权重与清单不一致。')
     for key in ('NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY','NOTESCOPE_DX_MODEL','NOTESCOPE_HOME',
@@ -33,7 +33,8 @@ def isolate(tmp, models):
         os.environ[key] = str(tmp/key.lower())
         if not key.startswith('NOTESCOPE_'):
             Path(os.environ[key]).mkdir(exist_ok=True)
-    os.environ.update(NOTESCOPE_JUDGE_MODEL=str(models/'judge.onnx'),NOTESCOPE_DEVICE='cpu',
+    os.environ.update(NOTESCOPE_R8_MODELS=str(models.parent/'supplements/r8/models'),
+                      NOTESCOPE_JUDGE_MODEL=str(models/'judge.onnx'),NOTESCOPE_DEVICE='cpu',
                       NOTESCOPE_TEST='1',OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1',
                       MKL_NUM_THREADS='1',PYTHONDONTWRITEBYTECODE='1')
     os.environ.pop('CODEX_THREAD_ID',None)
@@ -85,7 +86,7 @@ def run(tmp,client,models):
     video,chart = fixture(tmp)
     geom = dict(scene='handcam',ring=[0,0,1,1],capture=None,cabinet=[0,0,1,1],quad=None)
     info,_ = call('info')
-    assert info['version']=='1.0.1.5'
+    assert info['version']=='1.0.2'
     assert info['tail_feedback']['revision']==1 and info['tail_feedback']['opencv']
     with (patch.object(sight,'describe',return_value={'code':'OK','layout':'handcam'}),
           patch.object(sight,'layout',return_value=geom),
@@ -96,6 +97,11 @@ def run(tmp,client,models):
         result,_ = call('test',**sync['test_args'])
         assert result['grades']=={'UNCERTAIN':3,'MISS':1,'GREAT':2},result['grades']
         assert result['tail_recovered']=={'too_late':1,'center_strip':1,'printed_grade':1}
+        assert result['next_action']=='notescope_pending' and result['ai_review']['initial']==3
+        page,picture=call('pending',**result['pending_args'])
+        assert page['state']=='pending_review' and picture and len(page['notes'])==3
+        result,_=call('pending',review_id=result['review_id'],action='finish')
+        assert result['ai_review']['remaining']==3 and result['ai_review']['applied']==0
         args = dict(result['render_args'],output_dir=str(tmp),chart_type='dx',note_total=6,scope='full')
         preview,_ = call('render',**args,preview=True)
         assert preview

@@ -353,6 +353,9 @@ def upgrade(job,x):
 def restart(job):
     # Rebuild only the unsubmitted image. Codes are never persisted.
     remember(job)
+    if job['mode_name']=='test' and job.get('pending_review'):
+        import pending_review
+        return pending_review.result(job)
     if job.get('score_finished') or job['mode_name']=='test':
         return dict(state='restored',next_action='render',review_id=job['id'],mode=job['mode_name'],
                     instruction='已恢复核分结果，沿用本任务参数导出。'),None
@@ -473,7 +476,7 @@ def star_feedback(p,j,a,b):
         q=core.judgement_time(p,note)
         if not a<=q<b:continue
         t=decision.get('onset')
-        limit=.80 if slide_review.tail(note) and decision.get('source') in ('strip','arrival') else .45
+        limit=.80 if slide_review.tail(note) and decision.get('source') in ('strip','arrival','ai_pending') else .45
         early=decision.get('source')=='early_strip' and slide_review.early_good(p,i,decision,t)
         if type(t) not in (int,float) or not a<=t<b or not (early or q-.45<=t<=q+limit):t=q
         times.append(dict(noteId=i,t=t))
@@ -489,6 +492,8 @@ def export(m,p,x):
         return
     j=get(x.get('review_id'))
     if stopped(j):raise ValueError('NS_TASK_STOPPED · 当前任务已停止，保留断点且未导出。')
+    if (j.get('pending_review') or {}).get('state')=='awaiting':
+        raise sight.Reject('NS_PENDING_REVIEW','请先用 notescope_pending 继续复核。无法看图可用 action=finish 保留待核。')
     if j['bind']!=binding(m,p,sight.layout(m,x)):raise ValueError('片源、取景、曲谱或偏移与本次模型复核不符。')
     if not j.get('focused') and j['at']!=len(j['rows']):raise ValueError('NS_REVIEW_INCOMPLETE · 尚有未读的谱面页，请继续 model_read，禁止把抽查当成全曲。')
     if not j['closed']:raise sight.Reject('NS_VERIFY_REQUIRED','请先由当前视觉会话自动完成 notescope_verify，再导出。')

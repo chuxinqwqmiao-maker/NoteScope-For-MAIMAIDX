@@ -30,8 +30,8 @@ def verify(expected_python='python'):
     schemas={t['name']:t['inputSchema'].get('properties',{}) for t in names['tools']}
     required={'notescope_'+key for key in ('ready','chart','test','render','status','task','resume')}
     if (info['platform']!='Codex' or info['version']!=VERSION or not info['local_judgement']
-            or not required.issubset(schemas) or len(schemas)!=19 or pic['content'][1]['type']!='image'
-            or info.get('default_workflow')!='test' or info.get('modes')!={'test':'onnx_only'}
+            or not required.issubset(schemas) or len(schemas)!=20 or pic['content'][1]['type']!='image'
+            or info.get('default_workflow')!='test' or info.get('modes')!={'test':'onnx_then_review'}
             or set(schemas).intersection({'notescope_practice','notescope_analyze_by_ai','notescope_model_start'})):
         raise ValueError('运行版本或公开版分析入口不符，请更新 Codex 插件。')
     chart=next(t['inputSchema'] for t in names['tools'] if t['name']=='notescope_chart')
@@ -65,6 +65,22 @@ def verify(expected_python='python'):
         if parsed['warn'] or [n['k'] for n in parsed['items']]!=[1,2,3,4]:
             raise ValueError('安装目录内 Simai 难度或计数核验失败。')
     print(f'Codex · NoteScope v{VERSION} 已通过工具清单、局部复核入口和图片输出检查，已检查可用的谱面读取器。更新后请重启 Codex 并新建会话。')
+def install_r8():
+    import importlib.util
+    plugin=ROOT/'plugins/notescope/r8_review.py'
+    base=ROOT.parent
+    if base.name=='app' and (base.parent/'manage_models.py').is_file():
+        base=base.parent
+    source=base/'supplements/r8/models'
+    if not source.is_dir():
+        print('当前目录只有程序。完整包或更新包附带 R8 G11，已安装的模型会保留。')
+        return
+    spec=importlib.util.spec_from_file_location('r8_review',plugin)
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    print('R8 G11',module.deploy(source),flush=True)
+
+
 def install():
     if sys.version_info<(3,10):raise ValueError('需要 Python 3.10 以上')
     if not all(shutil.which(f) for f in ('ffmpeg','ffprobe')):raise ValueError('未找到 FFmpeg 或 ffprobe')
@@ -73,6 +89,7 @@ def install():
         if tuple(map(int,PIL.__version__.split('.')[:2]))<(10,1):raise ImportError
     except ImportError:sp.check_call([sys.executable,'-m','pip','install','-r',str(ROOT/'requirements.txt')])
     if not shutil.which('node'):print('读取 Simai 需要 Node.js。')
+    install_r8()
     old=market()
     if old==ROOT:
         call('plugin','add','notescope@notescope-local','--json')
