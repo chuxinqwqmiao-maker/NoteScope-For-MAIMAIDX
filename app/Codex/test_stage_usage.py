@@ -51,7 +51,7 @@ class StageUsage(unittest.TestCase):
             current.update(reading(11))
             send('status',dict(job='movie',state='running'),job='movie')
             current.update(reading(13))
-            done=dict(job='movie',state='done',folder=str(self.root),render_elapsed_seconds=12.35)
+            done=dict(job='movie',state='done',folder=str(self.root),render_elapsed_seconds=12.35,render_frames=247,video_seconds=6.175)
             final=send('status',dict(done),job='movie')
             current.update(reading(99))
             later=send('status',dict(done),job='movie')
@@ -69,6 +69,8 @@ class StageUsage(unittest.TestCase):
         self.assertEqual(items['status']['tool_calls'],2)
         self.assertEqual(items['status']['total_tokens'],36)
         self.assertEqual(items['render']['render_seconds'],12.35)
+        self.assertEqual(detail['render_fps'],20)
+        self.assertEqual(detail['render_realtime_factor'],.5)
         self.assertEqual(items['preview']['total_tokens'],12)
         for k in ('input_tokens','cached_input_tokens','output_tokens','reasoning_output_tokens','total_tokens'):
             self.assertEqual(sum(r[k] or 0 for r in items.values()),detail[k])
@@ -76,6 +78,57 @@ class StageUsage(unittest.TestCase):
             rows=list(csv.reader(f))
         self.assertEqual(len(rows),1+len(items))
         self.assertEqual(sum(int(r[-2] or 0) for r in rows[1:]),156)
+
+    def test_rate_units_and_missing(self):
+        metrics=stages.render_metrics(dict(render_elapsed_seconds=12,render_frames=90,video_seconds=3))
+        self.assertEqual((metrics['render_fps'],metrics['render_realtime_factor']),(7.5,.25))
+        run=dict(host='Codex',meter=stages.Meter(),render_metrics=metrics)
+        data=usage.report(run,dict(reading(4),elapsed_seconds=2))
+        self.assertEqual([data[k+'_tokens_per_wall_second'] for k in ('input','output','total')],[20,4,24])
+        self.assertEqual(data['render_fps'],7.5)
+        zero=usage.report(run,dict(reading(0),elapsed_seconds=2))
+        self.assertEqual(zero['output_tokens_per_wall_second'],0)
+        self.assertIsNone(usage.report(run,dict(reading(4),elapsed_seconds=0))['total_tokens_per_wall_second'])
+        missing=usage.report(run,dict(status='unavailable',elapsed_seconds=20))
+        self.assertIsNone(missing['input_tokens_per_wall_second'])
+        self.assertIn('未知',missing['meter_note'])
+        self.assertEqual(usage.report(run,dict(total_tokens=7,status='partial',elapsed_seconds=2))['total_tokens_per_wall_second'],3.5)
+
+    def test_request_thread_metadata(self):
+        if not (Path(__file__).parent/'plugins'/'notescope'/'codex_usage.py').exists():
+            return
+        import server
+        a,b,c=[str(uuid.uuid4()) for _ in range(3)]
+        folder=self.root/'sessions'/'2026'/'12'/'01'
+        folder.mkdir(parents=True)
+        def create(thread,n):
+            rows=[dict(type='event_msg',payload=dict(type='task_started',turn_id='live'))]
+            if n is not None:
+                rows.append(dict(type='token_usage_record',payload=dict(thread_id=thread,turn_id='live',
+                      turn_token_usage=reading(n))))
+            log=folder/f'rollout-synthetic-{thread}.jsonl'
+            log.write_text(''.join(json.dumps(r)+chr(10) for r in rows),'utf8')
+        create(a,3)
+        create(b,5)
+        def query(meta):
+            result=server.rpc(dict(method='tools/call',params=dict(name='notescope_ready',arguments={},_meta=meta)))
+            self.assertFalse(result.get('isError'),result)
+            raw=result['content'][0]['text']
+            for secret in (a,b,c,str(self.root)):self.assertNotIn(secret,raw)
+            return json.loads(raw)
+        with patch.dict(os.environ,CODEX_HOME=str(self.root),CODEX_THREAD_ID=''), \
+             patch.object(server,'HOST','Codex'),patch.object(server,'handle',lambda n,x:(usage.report(usage.begin('Codex',x)),None)):
+            self.assertEqual(query({'threadId':a,'sessionId':b})['total_tokens'],36)
+            self.assertEqual(query({'threadId':b})['total_tokens'],60)
+            self.assertEqual(query({'sessionId':b})['meter_reason'],'no_thread')
+            self.assertEqual(query({'threadId':c})['meter_reason'],'no_rollout')
+            self.assertEqual(query({'threadId':'../invalid'})['meter_reason'],'invalid_thread')
+            create(c,None)
+            self.assertEqual(query({'threadId':c})['meter_reason'],'no_turn_counts')
+            with patch.dict(os.environ,CODEX_THREAD_ID=b):
+                self.assertEqual(query({'threadId':a})['total_tokens'],36)
+                self.assertEqual(query({})['total_tokens'],60)
+                self.assertIsNone(query({'threadId':False})['total_tokens'])
 
     def test_gaps_and_reset(self):
         m=stages.Meter()

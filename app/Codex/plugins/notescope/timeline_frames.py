@@ -320,6 +320,34 @@ def panel(pic, row, bezel=None):
     return _patch(pic, row, bezel)
 
 
+def camera_motion(job, quad, stopped):
+    """Keep a single track for this job, including a completed static result.
+
+    Pages are decoded in small groups. The motion scan, in contrast, spans the
+    entire gameplay window. Share only geometry, not images, between groups.
+    """
+    if stopped():
+        raise ValueError('NS_TASK_STOPPED · 已取消取景校准。')
+    from pathlib import Path
+    meta = job['m']
+    window = tuple(job['window'])
+    try:
+        video = Path(meta['video']).resolve()
+        info = video.stat()
+    except (KeyError, OSError, TypeError, ValueError):
+        return movement(meta, quad, window, stopped)
+    key = (video, info.st_size, info.st_mtime_ns, meta['width'], meta['height'],
+           window, tuple(quad), tuple(job['area']), job.get('scene'), cv2 is not None)
+    cache = job.setdefault('_motion_cache', {})
+    if cache.get('key') == key:
+        return cache['track']
+    track = movement(meta, quad, window, stopped)
+    if stopped():
+        raise ValueError('NS_TASK_STOPPED · 已取消取景校准。')
+    cache.update(key=key, track=track)
+    return track
+
+
 class Sampler:
     """Consume successive small batches. Output times refer to actual frames."""
     def __init__(self, job, review):
@@ -341,7 +369,7 @@ class Sampler:
         start, stop = self.job['window']
         # Do not track a separate, already stable digital capture.
         if self.quad and self.job.get('scene') != 'dual':
-            self.track = movement(self.meta,self.quad,(start,stop),lambda: self.review.stopped(self.job))
+            self.track = camera_motion(self.job,self.quad,lambda: self.review.stopped(self.job))
         if self.track:
             self.stats.update(stabilized=True, motion=self.track['motion'], support=self.track['fraction'])
         start = max(start,self.job['rows'][0]['q']-.66)

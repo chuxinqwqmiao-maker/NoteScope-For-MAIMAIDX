@@ -60,7 +60,9 @@ if tracked and side_monitor:raise ValueError('动态手元轨道不能与双机�
 # The original PTS and every model input remain untouched.
 detail=None
 detail_stats={}
-if proj.get('quad') and not (tracked or side_monitor or proj.get('scene')=='dual'):
+left_view=proj.get('left_view') or {}
+left_quad=left_view.get('quad') or proj.get('quad')
+if left_quad and not (tracked or side_monitor or proj.get('scene')=='dual'):
  try:
   import closeup
  except ModuleNotFoundError as exc:
@@ -245,24 +247,50 @@ def video(t):
  d.ellipse((x-7,17,x+7,31),white,sky,2)
  txt(d,73,65,tm(t),22,white,'mm',120)
  return im,n
-def report(stage,percent):
- print(json.dumps(dict(stage=stage,percent=percent,render_elapsed_seconds=round(time.monotonic()-render_begin,3))),flush=True)
-def graphic(t,close=None):
- canvas=Image.new('RGB',graphic_size,base)
- if close is not None:canvas.paste(close,(1076,0))
+def report(stage,percent,**metrics):
+ print(json.dumps(dict(stage=stage,percent=percent,**metrics,render_elapsed_seconds=round(time.monotonic()-render_begin,3))),flush=True)
+def graphic_parts(t):
  img,n=video(t)
  active=bool(effects and n and -1/60<=t-ts[n-1]<1.15)
  right=panel(n,active)
  if score_stamp:right=score_stamp(right,t)
+ return img,n,right
+
+def graphic(t,close=None):
+ canvas=Image.new('RGB',graphic_size,base)
+ if close is not None:canvas.paste(close,(1076,0))
+ img,n,right=graphic_parts(t)
  canvas.paste(right.transpose(Image.Transpose.ROTATE_90),(0,0))
  canvas.paste(img,(0,strip_y))
  canvas.paste(border(t,events,n,effects),(896,0))
  if side_monitor:canvas.paste(proof_strip(n),(928,0))
  return canvas
 
+def pipe_frame():
+ # Reuse one packed RGB frame. All visible regions are overwritten before
+ # each synchronous write. No queue, extra encoders, or change of pixel format.
+ if not detail:
+  return lambda t,tile:graphic(t,tile).tobytes()
+ import numpy as np
+ packed=np.empty((graphic_size[1],graphic_size[0],3),dtype=np.uint8)
+ packed[:]=Image.new('RGB',(1,1),base).getpixel((0,0))
+ data=memoryview(packed).cast('B')
+ previous=None
+ def build(t,tile):
+  nonlocal previous
+  img,n,right=graphic_parts(t)
+  if right is not previous:
+   packed[:510,:864]=np.asarray(right.transpose(Image.Transpose.ROTATE_90))
+   previous=right
+  packed[:844,1076:]=tile
+  packed[strip_y:]=np.asarray(img)
+  packed[:16,896:912]=np.asarray(border(t,events,n,effects))
+  return data
+ return build
+
 def graph():
  cap=proj.get('capture')
- focus=focus_filter(meta,cap or proj['ring'],proj.get('quad'),844)
+ focus=focus_filter(meta,cap or proj['ring'],left_quad,844)
  side=crop(meta,proj['cabinet'])
  def fit(w,h):
   return f'scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:0x241654,setsar=1'
@@ -303,7 +331,7 @@ def compose():
    raise ValueError('动态手元轨道需要与原片等长、与渲染帧率一致且分辨率为 844 × 844')
   track=['-ss',str(start),'-protocol_whitelist','file','-i',str(focus)]
  filt=['-filter_complex',graph(),'-map','[out]']
- tiles=closing(detail.stream(task,proj['quad'],fps,detail_stats,guard)) if detail else nullcontext()
+ tiles=closing(detail.stream(task,left_quad,fps,detail_stats,guard,left_view,as_array=not preview)) if detail else nullcontext()
  if preview:
   with tiles as stream:
    graphic(start,next(stream) if stream is not None else None).save(path/'layout.png')
@@ -330,13 +358,14 @@ def compose():
   aud=['-map','3:a:0' if tracked else '2:a:0','-c:a','copy']
  cmd=base+['-f','rawvideo','-pix_fmt','rgb24','-s',f'1920x{graphic_size[1]}','-r',str(fps),'-i','-']+track+extra+filt+aud+['-t',str(dur),'-c:v','libx264','-crf','17','-maxrate','22M','-bufsize','36M','-preset','veryfast','-pix_fmt','yuv420p','-movflags','+faststart',str(out)]
  frames=max(1,round(dur*fps))
+ pack=pipe_frame()
  with tiles as stream,sp.Popen(cmd,stdin=sp.PIPE) as proc:
   try:
    for f in range(frames):
     guard()
     if f%60==0:report('render',round(f*96/frames))
     tile=next(stream) if stream is not None else None
-    proc.stdin.write(graphic(start+f/fps,tile).tobytes())
+    proc.stdin.write(pack(start+f/fps,tile))
    if stream is not None and next(stream,None) is not None:raise ValueError('近景帧数与导出范围不一致。')
    proc.stdin.close()
    while proc.poll() is None:
@@ -378,7 +407,7 @@ def compose():
   except OSError as error:viewer=dict(warning='观看副本生成失败，仍可使用 review.html 和 NoteScope.mp4。'+type(error).__name__)
   if extra:viewer['r61']=r61_review.brief(extra)
   (path/'viewer.json').write_text(json.dumps(viewer,ensure_ascii=False),'utf8')
- report('done',100)
+ report('done',100,render_frames=frames,video_seconds=round(dur,4))
 try:
  compose()
  guard()

@@ -143,7 +143,7 @@ export function registerWorkers(ctx,tracker,children,timeout=90000) {
         const allowed=['notescope_ready','notescope_chart','notescope_test','notescope_pending','notescope_music_search',
           'notescope_music_verify','notescope_info','notescope_status','notescope_render','notescope_task']
         if(r.stage==='failed' && !['notescope_info','notescope_task','notescope_status'].includes(key))
-          return {kind:'deny',reason:'本轮测试无法继续。请直接告知用户失败原因和所缺资料，禁止重试或另行分析。'}
+          return {kind:'deny',reason:'本轮测试无法继续。请报告任务号、当前断点和原始错误，不另做 HTML 或视频。'}
         if(key==='present'){
           const files=exec.arguments?.files
           if(!r.preparing && r.viewerPaths?.size && Array.isArray(files) && files.length &&

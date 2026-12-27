@@ -81,14 +81,25 @@ def _recent(path, starting):
                     yield entry['payload']
 
 
-def begin(thread_id=None):
+def begin(thread_id=None, *, request_thread=None, diagnostics=None):
     """Pin the active thread and turn at invocation. Session IDs can refer to a parent."""
     try:
-        thread = str(UUID(os.environ.get('CODEX_THREAD_ID') or thread_id or ''))
+        raw = request_thread if request_thread is not None else os.environ.get('CODEX_THREAD_ID') or thread_id
+        if diagnostics is not None:
+            diagnostics['missing'] = 'invalid_thread' if raw is not None else 'no_thread'
+        if not isinstance(raw, str):
+            return None
+        thread = str(UUID(raw))
+        if diagnostics is not None:
+            diagnostics['missing'] = 'no_rollout'
         path = _rollout(thread)
         if path:
+            if diagnostics is not None:
+                diagnostics['missing'] = 'no_active_turn'
             task = next(_recent(path, True), None)
             if task and task.get('type') == 'task_started' and isinstance(task.get('turn_id'), str) and task['turn_id']:
+                if diagnostics is not None:
+                    diagnostics['missing'] = 'no_turn_counts'
                 return _Context(path, thread, task['turn_id'])
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         pass

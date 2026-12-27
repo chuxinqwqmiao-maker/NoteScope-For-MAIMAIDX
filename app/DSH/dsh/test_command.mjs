@@ -124,6 +124,7 @@ try {
   emit('turn/end',{turn:2,reason:{kind:'completed'}},4300)
   assert.equal(read(id2).status,'partial')
   assert.equal(read(id2).total_tokens,212)
+  assert.match(run('usage '+id).text,/平均 token\/s.*输入 78\.00.*输出 10\.00.*合计 88\.00/)
   assert.equal(read(id2).reported_calls,1)
   assert.equal(read(id2).calls,2)
   const length=messages.length
@@ -140,6 +141,7 @@ try {
   emit('turn/end',{turn:3,reason:{kind:'aborted'}},5300)
   assert.equal(read(id3).status,'unavailable')
   assert.equal(read(id3).total_tokens,null)
+  assert.match(run('usage '+id3).text,/平均 token\/s.*输入 未知.*输出 未知.*合计 未知/)
   assert.match(run('usage').text,/未知/)
   run('D:/demo.mp4')
   const message=messages.at(-1)
@@ -232,7 +234,7 @@ try {
     }
   }
   // Content order, user-only intent, local paths, no false positives for quoted examples.
-  for(const text of ['分析手元','分析一下这段手元','用notescope分析','用 NoteScope 分析这段视频','帮我复盘这段视频','能帮我分析手元吗？','可以帮我看看这把掉在哪吗？',
+  for(const text of ['分析手元','用 NoteScope 复盘','手元复盘','我没有开判定线，帮我分析这段手元','帮我分析一下我今天没判定线的手元','帮我看看上次的手元','帮我分析手元，别自己导出','分析一下这段手元','用notescope分析','用 NoteScope 分析这段视频','帮我复盘这段视频','能帮我分析手元吗？','可以帮我看看这把掉在哪吗？',
     '这把哪里掉分','看看这把掉在哪','请帮我复盘一下','帮我看看这局','复盘','分析这段舞萌 DX 手元',
     '分析一下手元，只显示 FAST/LATE','Use NoteScope to review this handcam','/ns','$ns','/ns test','/ns 分析这段手元']){
     for(const first of [true,false]){
@@ -257,7 +259,7 @@ try {
   for(const text of ['@D:/records/song.mp4 /ns practice','/ns analyzeByAI','分析手元','/ns','用NoteScope分析']){
     assert.equal((await enter({session:{}},61,1,[user(text)])).kind,'reject',text)
   }
-  for(const text of ['别帮我分析手元','怎么用 NoteScope 分析手元？','如何复盘手元','“分析手元”是什么意思',
+  for(const text of ['我今天自己拿歌测试了一下分析手元结果GPT给我用他自己的方式导出了咋办','分析手元出错','上次分析手元卡在哪','别帮我分析手元','怎么用 NoteScope 分析手元？','如何复盘手元','“分析手元”是什么意思',
     '取消分析','我在做手元征集海报','请写一句“帮我复盘手元”','复盘手元失败了','我的视频','分析今天的程序日志','分析 NoteScope 日志','看看 NoteScope 的代码',
     '先不要分析手元','不分析手元','可以用 NoteScope 分析手元吗？','/ns status','/ns stop','/ns help','/ns resume','/ns usage','/ns test 为什么慢？','https://example.com/movie.mp4']){
     const msg=user(text);msg.content.push(attachment)
@@ -274,6 +276,8 @@ try {
     assert.match(prompt,/notescope_ready.*只保留原声.*mode=test/,text)
     assert.doesNotMatch(prompt,/notescope_music_search|require_music=true/,text)
   }
+  const offline=user('用 NoteScope 复盘，只用本地判定');offline.content.push(attachment)
+  assert.match((await enter({session:{}},61,1,[offline])).messages[0].content.at(-1).text,/ai_review=false/)
   const targeted=user('分析手元 budget:5000');targeted.content.push(attachment)
   const admittedOnce=await enter({session:{}},61,1,[user('先前消息'),targeted])
   assert.match(admittedOnce.messages[1].content.at(-1).text,/token_budget=5000/)
@@ -402,7 +406,7 @@ try {
   local('turn/end',{turn:91,reason:{kind:'completed'}},9480)
   // Only the current pending sheet is allowed before export. No second test.
   local('turn/start',{turn:10},9500)
-  const clean={...user('@D:/records/song.mp4 /ns test'),id:'8079455a-d85d-4c94-af3a-34834cf30e87'}
+  const clean={...user('分析手元'),content:[{type:'file',attachment:{name:'handcam.mp4'}},{type:'text',text:'分析手元'}],id:'8079455a-d85d-4c94-af3a-34834cf30e87'}
   local('user/message',(await enter(desktop,10,1,[clean])).messages[0])
   assistant(10,1,50,[ready])
   const ticket='a'.repeat(32)
@@ -451,6 +455,11 @@ try {
   assert.equal((await tool('notescope_status')).kind,'allow')
   assert.equal((await tool('notescope_test')).kind,'deny')
   assert.equal((await tool('pwsh')).kind,'deny')
+  assistant(10,12,12,[{...ready,id:'failed-export',name:'mcp__notescope__notescope_status'}])
+  local('tool/result',{turn:10,message:{toolCallId:'failed-export',content:[{type:'text',text:'{"state":"failed","error":"write failed"}'}]}},9576)
+  assert.equal(read(clean.id).stage,'failed')
+  assert.equal((await present(viewer.video)).kind,'deny')
+  for(const name of ['notescope_render','write','bash','python'])assert.equal((await tool(name)).kind,'deny')
   local('turn/end',{turn:10,reason:{kind:'completed'}},9580)
   assert.equal(read(clean.id).status,'completed')
   // An error or paused service reply never enables the export path.

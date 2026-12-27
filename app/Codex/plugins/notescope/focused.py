@@ -185,9 +185,12 @@ def materialize(j,rows):
 
 
 def counts(j):
-    seen=j['verified_ids']
+    seen=set(j['verified_ids'])
+    unresolved=seen.intersection(j.get('pending',()))
     data=dict(review_scope='focused',reviewed=len(j['reviewed_ids']),verified=len(seen),
               total=len(j['rows']),unreviewed=len(j['rows'])-len(seen),marks=len(j['marks'])+len(j.get('unassigned',[])))
+    data['review_counts']=dict(confirmed=len(seen)-len(unresolved),pending=len(unresolved),
+                               unreviewed=data['unreviewed'],total=data['total'])
     if j.get('screened'):
         import local_review
         data.update(local_screened=j['screened'],local_only=local_review.count(j))
@@ -230,8 +233,11 @@ def plan(j,report):
                 j['min_miss']=min((v[0] for kind in core.KINDS if (v:=core.cost(info,kind,'MISS'))),default=0.)
             candidates.update(r['i'] for r in todo if lo-.4<=r['q']<a['window'][0] and
                 (a['observed']+audit.EPS>=j['min_miss'] or r.get('miss_hint')))
-        # A nearby slide may already have been judged early.
-        candidates.update(r['i'] for r in todo if 'slide' in r and a['window'][1]<r['q']<=hi+.18)
+        # The score jump can follow a late pad word or precede the chart
+        # endpoint of a slide. Expand the review set, never infer its grade.
+        if not counter and a['observed']>0:
+            candidates.update(r['i'] for r in todo if r.get('kind')=='TOUCH' and lo-.42<=r['q']<a['window'][0])
+        candidates.update(r['i'] for r in todo if 'slide' in r and a['window'][1]<r['q']<=hi+(.18 if counter else .38))
         ids=[r['i'] for r in todo if r['i'] in candidates]
         if counter:
             pending=set(a.get('pending_ids',()))
@@ -315,7 +321,7 @@ def reconcile(j,x):
     instruction={'check':'reconcile 用 check 读取起止达成率，整曲确认 whole_chart，片段另给 baseline。',
                  'next':'reconcile 用 next 只处理首个未核区段。无需 model_read 或自行截帧。',
                  'finish':'reconcile 用 finish 结束。保留差异提示和未审数量，不再扩展复核。'}[nxt]
-    if action=='finish':instruction='可按原参数导出。报告分数区间、未核数、首处未解分差及人工复查提示。'
+    if action=='finish':instruction='如需成片，按原参数用 notescope_render 预览再正式导出，完成后只交付本次输出。禁止改用脚本制作 HTML 或视频。报告分数区间、未核数、首处未解分差及人工复查提示。'
     data=dict(state='score_review',review_id=j['id'],mode=j['mode_name'],**counts(j),pending=len(j['pending']),
               score_review=audit.brief(report),collection=j.get('collection'),next_action='render' if action=='finish' else nxt,
               limited=False,instruction=instruction)

@@ -12,7 +12,7 @@ const focused = ' 启动传 review_scope=focused 和 chain=true，已知百分�
 const full = ' 用户明确要求全量，启动传 review_scope=full。仅看到 READ 页时用 notescope_model_read 提交，看到 VERIFY 页用 notescope_verify。done 后核分。'
 const check = ' state=score_review 时按 next_action 用 notescope_reconcile。action=check 看首尾达成率，action=next 传实读 actual、score_source、whole_chart，片段另传同段 baseline。0% 起加用 score_mode=accumulate，途中实读填 checkpoints，圆屏上沿 CP、P、GREAT、GOOD、MISS 累计数填 counter_points，只报能看清的列。整曲结算完整的五行明细才传 result_table。计数差额与候选键位只用来定位复核窗口。看不清传 score_source=unreadable。二分最早差异，need_checkpoint 时用 next 和 checkpoint={t,score} 只补一个清晰中点，勿重发历史。仅对 state=verify 当前编号提交 notescope_verify，verify 返回下一张图时直接核对这组，避免重复调用 next。按重算结果依次查下一处。next_action=finish 或证据不足时 action=finish。达到用户给出的 token 预算或手动暂停时停止扩查，禁止自行恢复、换工具拆图或追加预算。未核平仍交付并报告实读、区间、首处疑点与人工复核提示。'
 const evidence = ' 核实本键新星簇，粉 GREAT、绿 GOOD，报 effect=pink 或 green。TAP 快慢只表方向，绝赞本颗新快慢至少已落，配黄星报 PERFECT 和 effect=yellow。遮挡查灯、残星与顶屏，排除同键残留和 TAP 与绝赞串判。星簇快慢不标框。滑尾实读 slide_text，灰色 TOO LATE 记 MISS，不带方向也不标框。弧条 slide_shape=wifi，直条 normal，快慢不定级，另读 GREAT/GOOD 小字。stack_ids 各自核实，多条确实一起掉分分别传 stacked=true，一根 WiFi 只计一次。非滑尾延迟 MISS 查 F4–8 原字，同键同类共用一处时只报一次 shared_miss=true，归属不清留 UNCERTAIN。不得仅凭分数或连击推断。'
-const test = '公开版 /ns test 独立测试。第一步只调用一次 notescope_ready，传 video。直接查看随结果内嵌的图，不用 read_image。核实手元、完整曲名（保留标点）、谱种与难度。直接用插件查谱，勿手工搜索或原样反复重试。difficulty 只填难度名。传 video、test_id、scene、title、chart_type(dx/standard)、difficulty 给 notescope_chart，省略 chart 就会复用已验缓存或自动查国服，缺少该曲、谱种或难度才查日服，核验后缓存。用户指定文件时传 chart、level。图未显示仅用同一 video、test_id 调 notescope_chart，传 replay=overview 或 sync。曲名不清时先沿用 video、test_id 调 notescope_chart 传 replay=title 补看曲名卡和结算。仍不清楚再单独用 identify=true 查曲库，可传部分 title，省略时仅在本机读曲名卡。候选不作定论，必要时请玩家补充。同名时按曲师、BPM、物量确认后传 chart_id。只有确认地区才指定 chart_region=cn 或 jp。确认后去掉 identify 和 replay，沿用原编号查谱，不重开 ready。直接看首中尾校时图，沿用返回的 chart、level。不得用脚本下载、遍历目录、另行拆图或用 OCR 补判。无可靠匹配时核实本地候选，缺谱或校时证据不足则说明并停止。把 ready 的 meter_ref 传给 music_search 和 test 统计耗时。确认校时后把 test_args 里的 video、sync_id 和 audio_args 里的 reference_id、require_music 合并，附上任务与计量编号调用 notescope_test。校时值已由本机保管，不传 test_id，勿追加谱面字段、offset、anchors 或 mirror。只有 NS_TEST_ARGUMENTS 表示尚未启动，可保留原编号更正参数，成功后不得重复推理。先用本地 ONNX 和 R8 判定。有 next_action=notescope_pending 时，用 pending_args 调 notescope_pending，直接读内嵌 READ 图。逐页 submit 本页每颗编号和判定，看清同一等级且能唯一归属才附上两个帧号，否则填 UNCERTAIN。仅 FAST 或 LATE 不定等级。无图可 show，无法看图用 finish 保留待核。用户明确要求纯本地判定时，给 notescope_test 传 ai_review=false。收到 render_args 后再预览和导出。禁止另行截帧、读文件、OCR 补判、按分数反推或入库。推理失败或已暂停立即停止。成功后用 render_args，按实际整曲或片段补 scope 和本机新目录 output_dir，先 preview=true 再 preview=false。两次参数一致，勿自行补判或补填结算。预览已返回图片时直接检查图，不另读文件。正式导出 running 时仅用 notescope_status 传 job 至终态，由本地脚本等待，勿另用 wait_agent、cua_run_code、文件工具、task 或 info 等待。正式导出 done 后，按返回的 present_args 只调用一次 present 展示本轮观看文件。随后直接答复，缺项说明，不再调用任何工具，不查询资源、目录、插件或用量，不列出工程和原片。报告覆盖率、待核数，覆盖率不能当作准确率。'
+const test = '公开版 /ns test 独立测试。第一步只调用一次 notescope_ready，传 video。直接查看随结果内嵌的图，不用 read_image。核实手元、完整曲名（保留标点）、谱种与难度。直接用插件查谱，勿手工搜索或原样反复重试。difficulty 只填难度名。传 video、test_id、scene、title、chart_type(dx/standard)、difficulty 给 notescope_chart，省略 chart 就会复用已验缓存或自动查国服，缺少该曲、谱种或难度才查日服，核验后缓存。用户指定文件时传 chart、level。图未显示仅用同一 video、test_id 调 notescope_chart，传 replay=overview 或 sync。曲名不清时先沿用 video、test_id 调 notescope_chart 传 replay=title 补看曲名卡和结算。仍不清楚再单独用 identify=true 查曲库，可传部分 title，省略时仅在本机读曲名卡。候选不作定论，必要时请玩家补充。同名时按曲师、BPM、物量确认后传 chart_id。只有确认地区才指定 chart_region=cn 或 jp。确认后去掉 identify 和 replay，沿用原编号查谱，不重开 ready。直接看首中尾校时图，沿用返回的 chart、level。不得用脚本下载、遍历目录、另行拆图或用 OCR 补判。无可靠匹配时核实本地候选，缺谱或校时证据不足则说明并停止。把 ready 的 meter_ref 传给 music_search 和 test 统计耗时。确认校时后把 test_args 里的 video、sync_id 和 audio_args 里的 reference_id、require_music 合并，附上任务与计量编号调用 notescope_test。校时值已由本机保管，不传 test_id，勿追加谱面字段、offset、anchors 或 mirror。只有 NS_TEST_ARGUMENTS 表示尚未启动，可保留原编号更正参数，成功后不得重复推理。先用本地 ONNX 和 R8 判定。有 next_action=notescope_pending 时，用 pending_args 调 notescope_pending，直接读内嵌 READ 图。逐页 submit 本页每颗编号和判定，看清同一等级且能唯一归属才附上两个帧号，否则填 UNCERTAIN。仅 FAST 或 LATE 不定等级。无图可 show，无法看图用 finish 保留待核。用户明确要求纯本地判定时，给 notescope_test 传 ai_review=false。收到 render_args 后再预览和导出。禁止另行截帧、读文件、OCR 补判、按分数反推或入库。推理失败或已暂停立即停止。成功后用 render_args，按实际整曲或片段补 scope 和本机新目录 output_dir，先 preview=true 再 preview=false。两次参数一致，勿自行补判或补填结算。预览已返回图片时直接检查图，不另读文件。正式导出 running 时仅用 notescope_status 传 job 至终态，由本地脚本等待，勿另用 wait_agent、cua_run_code、文件工具、task 或 info 等待。只交付插件正式输出，失败时保留断点，报告任务号和原错误，禁止自行制作 HTML 或剪片替代。正式导出 done 后，按返回的 present_args 只调用一次 present 展示本轮观看文件。随后直接答复，缺项说明，不再调用任何工具，不查询资源、目录、插件或用量，不列出工程和原片。报告覆盖率、待核数，覆盖率不能当作准确率。'
 
 // DSH commits usage on assistant/message. command/done only acknowledges queueing.
 const usageRoot=()=>join(process.env.DSH_HOME || join(homedir(),'.dsh'),'notescope','usage')
@@ -143,9 +143,11 @@ function queryUsage(id) {
     const data=JSON.parse(readFileSync(usageFile(id.toLowerCase()),'utf8'))
     if (!Object.hasOwn(statusNames,data.status) || !Number.isFinite(data.elapsed_seconds)) throw Error()
     const n=key=>count(data[key])?data[key].toLocaleString('zh-CN'):'未知'
+    const rate=key=>count(data[key]) && data.elapsed_seconds>0?(data[key]/data.elapsed_seconds).toFixed(2):'未知'
     return {kind:'success',text:'NoteScope · '+statusNames[data.status]+' · '+id+
       '\n输入 '+n('input_tokens')+'（含缓存读 '+n('cached_input_tokens')+'、写 '+n('cache_write_input_tokens')+
       '） · 输出 '+n('output_tokens')+' · 合计 '+n('total_tokens')+' token · 耗时 '+data.elapsed_seconds.toFixed(2)+' 秒'+
+      '\n平均 token/s（含等待） · 输入 '+rate('input_tokens')+' · 输出 '+rate('output_tokens')+' · 合计 '+rate('total_tokens')+
       '\n已取得用量的模型调用 '+n('reported_calls')+' / '+n('calls')+
       (data.token_budget===null?' · token 预算保护已关闭':'')+
       (data.stage?' · '+({prepare:'取景与校谱',inference:'本机 ONNX',result:'推理已完成',export:'导出',failed:'步骤失败'}[data.stage]||'测试'):'')+
@@ -196,6 +198,7 @@ const needVideo='请附上手元视频，或给出本机可读的视频路径。
 const hidden=/^(?:analyzeByAI|practice)(?=\s|$)/i
 const videoExt=/\.(?:mp4|mov|m4v|mkv|avi|webm)$/i
 function isVideoPart(part){
+  if(!part)return false
   if(part.type==='video')return true
   if(!['file','attachment'].includes(part.type))return false
   const file=part.attachment??part.file??part
@@ -206,13 +209,13 @@ function isVideoPart(part){
   return !path||videoExt.test(path)
 }
 function actionRequest(text){
-  const phrase=text.trim()
+  const phrase=text.replace(/(?:没(?:有)?(?:开(?:启)?)?|关(?:闭)?了?)判定线|判定线(?:是关的|没开|关闭)|(?:不要|别)(?:自己|自行)(?:做网页|写网页|导出|剪片|写\s*HTML)/gi,' ').trim()
   // Accept polite requests, while keeping questions about the plugin inert.
   const s=phrase.replace(/^(?:请问)?(?:能不能|能否|可不可以|可以|能)(?=帮我|帮忙|给我)/,'')
     .replace(/^(帮我|帮忙|给我|麻烦|请)(.+?)(?:吗|么)?[？?。]?$/,'$1$2')
   if(!s||s.length>180||/["'“”‘’「」『』\x60]|https?:\/\/|\/ns\b|\$ns\b/i.test(s))return false
-  if(/不要|别再|别(?:用|帮|跑|分析|复盘|看)|不用|无需|取消|暂停|停止|撤销|不想|先不|暂不|不必|禁止|不能|不允许|没有|并不|不分析|不复盘|不运行|不需要|可以用|怎么|如何|教程|说明|用法|示例|举例|什么|为什么|支持|解释|翻译|写一|命令|指令|报错|日志|源代码|源码|代码|文档|耗时|内存|故障|异常|问题|失败|卡住|崩溃|修复|开发|反馈|更新|安装|状态|查询进度|训练|征集|投稿|海报|公告|文案|测试用例|能否|能不能|可不可以|吗[？?。]?$|[？?]|(?:^|\s)(how|why|stop|cancel|example|help|do not|don't|can i|can it|does)\b/i.test(s))return false
-  const intent=/(?:分析|复盘|复查|回看|看一看|查掉分|找掉分|检查掉分|判定一下|跑一下|跑一遍|跑下|跑个|看看|看下|看一下|查查|查一下|哪里掉|哪[里儿]丢|掉在|掉了|找出|定位|查漏|测一下|测试|测测|analy[sz]e|review|check|run)/i
+  if(/咋办|咋弄|怎么办|遇到|排查|改判|回退|恢复|旧工程|出错|卡在|自己导出|自己分析|不要|别再|别(?:用|帮|跑|分析|复盘|看)|不用|无需|取消|暂停|停止|撤销|不想|先不|暂不|不必|不许|不准|禁止|不能|不允许|没有|并不|不分析|不复盘|不运行|不需要|可以用|怎么|如何|教程|说明|用法|示例|举例|什么|为什么|支持|解释|翻译|写一|命令|指令|报错|日志|源代码|源码|代码|文档|耗时|内存|故障|异常|问题|失败|卡住|崩溃|修复|开发|反馈|更新|安装|状态|查询进度|训练|征集|投稿|海报|公告|文案|测试用例|能否|能不能|可不可以|吗[？?。]?$|[？?]|(?:^|\s)(how|why|stop|cancel|example|help|do not|don't|can i|can it|does)\b/i.test(s))return false
+  const intent=/(?:分析|复盘|复查|回看|看一看|查掉分|找掉分|看掉分|算掉分|看看错|评估一下|检查掉分|判定一下|跑一下|跑一遍|跑下|跑个|看看|看下|看一下|查查|查一下|哪里掉|哪[里儿]丢|掉在|掉了|找出|定位|查漏|检查一下|跑跑|测一下|测试|测测|analy[sz]e|review|check|run)/i
   const subject=/(?:note\s*scope|舞萌|maimai|手元|handcam|掉分|失误|这把|这局)/i
   return (intent.test(s)&&subject.test(s))||
     /^(?:请|麻烦|能否|帮忙|帮我|给我|再|一下|\s)*(?:复盘|分析)(?:(?:这|我这|这个|这段|一下|下|视频|录像|附件|一把|一局|吧|。|！|!|\s))*$/i.test(s)||
@@ -220,7 +223,7 @@ function actionRequest(text){
 }
 function plainTest(message){
   if(message?.role!=='user'||message.source?.kind!=='user'||!Array.isArray(message.content))return
-  const body=message.content.filter(b=>b.type==='text'&&typeof b.text==='string').map(b=>b.text).join(' ').trim()
+  const body=message.content.filter(b=>b?.type==='text'&&typeof b.text==='string').map(b=>b.text).join(' ').trim()
   if(!body||body.length>4096)return
   // Remove the local path before looking for intent or options. Never interpret a
   // filename as a command or budget. Prefix/suffix paths with spaces are common.
@@ -234,12 +237,12 @@ function plainTest(message){
   if(command&&/^(?:usage|help|status|stop|doctor|resume|continue)(?:\s|$)/i.test(cmd))return
   const parsed=commandBudget(cmd)
   const request=(parsed.error?cmd.replace(/\s+(?:budget[:：]|--budget\b).*$/i,''):parsed.args)
-  let music=false,original=false
+  let music=false,original=false,localOnly=false
   const clean=request.replace(/(?:^|\s)(--music|--original|--原声|仅原声|只保留原声|--solo)(?=\s|$)/gi,(_,word)=>{
     if(/^--music$/i.test(word))music=true
     else if(!/^--solo$/i.test(word))original=true
     return ' '
-  }).trim()
+  }).replace(/只用本地判定|不发待核图|跳过\s*AI\s*复核|仅本地判定/gi,()=>{localOnly=true;return ' '}).trim()
   const bare=command?clean.replace(/^test(?:\s|$)/i,'').trim():clean
   const hasVideo=paths.length>0||message.content.some(isVideoPart)
   // Generic chat such as “分析一下” needs a video or an explicit handcam reference.
@@ -252,7 +255,7 @@ function plainTest(message){
   if(parsed.error)return parsed
   if(!hasVideo)return {error:needVideo}
   if(original&&music)return {error:'同时指定了 --music 和仅原声，请保留一种音频要求。'}
-  return {budget:parsed.budget,music,original}
+  return {budget:parsed.budget,music,original,localOnly}
 }
 
 function bindTest(ctx,sessions,children,mobile) {
@@ -281,10 +284,10 @@ function bindTest(ctx,sessions,children,mobile) {
     if(mobile&&!mobile.ready())return {kind:'reject',text:(await mobile.doctor()).text}
     if(mobile&&args.music)return {kind:'reject',text:'手机版默认保留手元原声。'}
     const id=validId(msg.id)?msg.id:randomUUID()
-    const instruction=test+' 本轮 notescope_ready 和 notescope_test 均传 usage_id='+id+
+    const instruction=test+(args.localOnly?' 用户要求仅本地判定，notescope_test 必传 ai_review=false，不发待核图。':'')+' 本轮 notescope_ready 和 notescope_test 均传 usage_id='+id+
       '。启动测试传 task_id='+id +budgetPrompt(args.budget)+'。仅启动一次推理。'+
       (mobile?mobile.audio:args.original?originalAudio:args.music?explicitMusic:autoMusic)+feedback+
-      ' 按交付要求用同一 review_id 和 mode=test 预览及导出。报告覆盖率、待核数和 usage.stages 各环节耗时、输入、缓存、输出、合计 token。空值写未知。'
+      ' 按交付要求用同一 review_id 和 mode=test 预览及导出。报告覆盖率、待核数和 usage.stages 各环节耗时、输入、缓存、输出、合计 token。列平均输入、输出、合计 token/s（含等待）、导出 fps 和倍速。空值写未知并附 meter_note。'
     state.pending.set(msg.id,{id,task:id,budget:args.budget,agent,delegate:false,fullReview:false,mode:'test'})
     state.latest=id
     state.lastTask=id
@@ -422,8 +425,13 @@ function usageTracker(ctx,children,mobile) {
           const paths=['html','video','summary','zip'].map(k=>result.viewer[k])
           owner.viewerPaths=new Set(paths.filter(p=>typeof p==='string' && result.files.includes(p)))
         }
-        if(result?.stopped || result?.state==='paused' ||
-           (data.message.isError && ['notescope_ready','notescope_test'].includes(command)))owner.stage='failed'
+        const exportFailed=['notescope_render','notescope_status'].includes(command) &&
+          (data.message.isError || result?.state==='failed')
+        if(exportFailed || result?.stopped || result?.state==='paused' ||
+           (data.message.isError && ['notescope_ready','notescope_test'].includes(command))){
+          owner.stage='failed'
+          owner.viewerPaths=undefined
+        }
         saveUsage(owner,time)
       }
       if(data.message.isError||!result||typeof result!=='object')return
@@ -598,7 +606,7 @@ export function apply(ctx,{mobile}={}) {
       const task=restore?args.toLowerCase():id
       const delegate=workers&&!solo&&!fullReview&&mode!=='test'&&savedMode!=='test'
       const meter=(savedMode==='test'?'notescope_task 恢复时':mode==='test'?'notescope_ready 和 notescope_test 均':'首次 notescope_vision ')+
-        '传 usage_id='+id+'。仅启动扫描、分析或恢复时传 task_id='+task +budgetPrompt(budget)+'。后续按返回编号处理。paused 时立即停止。答复报告 finish 或正式 status 的 usage.stages，逐环节列耗时、输入、缓存、输出和合计 token 以及总计，缺失写未知。本地脚本单列 0 大模型 token。含最终答复的统计用 /ns usage 查看。'
+        '传 usage_id='+id+'。仅启动扫描、分析或恢复时传 task_id='+task +budgetPrompt(budget)+'。后续按返回编号处理。paused 时立即停止。答复报告 finish 或正式 status 的 usage.stages，逐环节列耗时、输入、缓存、输出和合计 token 以及总计、平均输入/输出/合计 token/s（含等待）、导出 fps 和倍速，缺失写未知并附 meter_note。本地脚本单列 0 大模型 token。含最终答复的统计用 /ns usage 查看。'
       const divide=delegate?' 启动时传 delegate=true。若启动本机扫描，同时提交已核实 title、difficulty、chart_type 和 require_music。只在收到 work 时原样交 notescope_delegate 一次。选源、布局建议仅供核实，主会话完成校时、预编辑。判定子任务返回 code 和 decisions 由主会话 verify 后重算。子任务失败或接口不可用时，由主会话继续，判定图用 notescope_task action=fallback 加 task_id、role 和 ticket 只领一次。禁止转发历史。':''
       const text='请使用 NoteScope。'+meter+(restore?
         (savedMode==='test'?'用 notescope_task action=resume 恢复本轮判定，按 next_action 继续 notescope_pending 或导出。':

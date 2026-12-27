@@ -5,6 +5,7 @@ from pathlib import Path
 import core,dx_scan as dx,score_review as audit,focused
 
 GUIDE="""NoteScope 公开版。收到“分析手元”“复盘这段视频”“看看这把掉在哪”“用 NoteScope 分析”等新分析请求，哪怕没写插件名或命令，也要直接按 /ns test 运行。/ns 和 $ns 同义。第一步只调用一次 notescope_ready 并传 video，无需再问选哪种模式。缺视频请先索取附件或本机路径，咨询用法、举例、否定、暂停或取消都不发起分析。明确要求不可用的旧指令时只提示 /ns test，不擅自执行。
+所有成片必须由 NoteScope 提供。只用 notescope_render 预览和正式导出，然后用 notescope_status 等到 done。只交付本轮正式导出返回的 viewer 或 files。失败时报告原始错误和已存进度，不要自行写 HTML、剪片或重做报告。待核页被拒并返回 replay_args 时，只按原参数重看当前页再纠正。
 仅在本轮末尾明确写 budget:N 且客户端支持时才传 token_budget=N，ready 和 test 两步都传，恢复也只读取当轮后缀。否则只计量，不继承额度或设置次数上限。沿用用量与任务编号，paused 时停止。
 """
 def register(server):
@@ -42,6 +43,8 @@ def register(server):
         props=t['inputSchema']['properties']
         if 'task_id' in props or t['name'] in ('notescope_ready','notescope_vision'):
             props['token_budget']=field('integer','仅本轮指令末尾显式 budget:N 时传 N，默认不传。按宿主已报告的 token 计量，可能延迟',minimum=1000,maximum=100000000)
+        if t['name']=='notescope_verify':
+            props['replay']=field('boolean','只重看当前未提交的聚焦复核页。仅传 review_id 和 replay=true，不含 code 或 decisions。')
         if t['name'] in ('notescope_model_read','notescope_verify'):
             name='marks' if t['name']=='notescope_model_read' else 'decisions'
             props[name]['items']['properties'].update(slide_review.schema(field))

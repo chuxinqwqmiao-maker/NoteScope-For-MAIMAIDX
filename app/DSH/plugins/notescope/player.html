@@ -341,7 +341,7 @@ __CABINET__
  <details id="more-cfg"><summary>查看全部谱面配置</summary><div id="all-cfg"></div></details>
  <details id="math"><summary>怎样读这张图</summary>
  <p>横轴按导出视频计时，记录标签保留原片时间。柱高是本段已知判定损失的达成率，按游戏达成率的百分数显示。实色为下限，斜纹补到上限。段落按损失下限排序。分段内的绝赞细分未知时保留范围，跨段的组合扣分只在能确定时合并。</p>
- <p>待核项不计扣分或易错率，未绑定音符的记录不参与配置排名。每颗音符只进入一类配置。只比较本次片段中至少 12 颗非待核且至少 3 颗检出掉分的配置，按掉分颗数占比排序。样本少、未审、漏检或总分未核平都可能影响结论。</p>
+ <p>待核项不计扣分或易错率。重点复核模式下，未逐颗复核的音符不计入配置样本量。未绑定音符的记录不参与配置排名。每颗音符只进入一类配置。只比较本次片段中至少 12 颗非待核且至少 3 颗检出掉分的配置，按掉分颗数占比排序。样本少、未审、漏检或总分未核平都可能影响结论。</p>
  <p>选择多个等级可合并查看。例如达成率从 101.0000% 下降到 100.8925%，损失显示 0.1075%。配置右侧的比例是该配置下筛选命中的掉分颗数占非待核颗数的比例。筛选等级只改变分子，切换音符类型会同时改变分子和分母。</p>
  <p>按谱面看配置。下列连打要求相邻拍点间隔不超过 240 毫秒，节奏基本均匀。同键连打 2～3 颗叫子弹，4～7 颗记为短纵连，8 颗起记为长纵连。沿圆周同向逐键连打 3～7 颗叫扫键，8 颗起记为转圈。</p>
  <p>两键来回打记为交互。一侧键位固定，另一侧依次换键，记为轴交互（如 1 → 4 → 1 → 5 → 1 → 6，1 键作轴）。其他连续分散的单点归为散打交互。单双交替按键位重叠情况区分切键、叠键和轴叠键，连续变化的双押归为双押阵。</p>
@@ -454,6 +454,17 @@ function list(){
 __RECAP_SCRIPT__
 const recap=createRecap(data,v,list,go,()=>{selected=null;q('#info').textContent='本段没有判定记录。'});
 
+if(data.review?.review_counts){
+ const r=data.review, c=r.review_counts, mark=q('#quality')
+ const missing=r.score_check?.board?.missing || {}
+ const gaps=Object.entries(missing).flatMap(([kind,levels])=>
+  Object.entries(levels||{}).filter(([,n])=>Number.isInteger(n)&&n>0).map(([grade,n])=>kind+' '+grade+' × '+n))
+ mark.hidden=false
+ mark.textContent='共 '+c.total+' 颗 · 已确认 '+c.confirmed+' · 待核 '+c.pending+' · 未逐颗复核 '+c.unreviewed+
+  (c.unreviewed?'。未逐颗复核的音符不计为正常。':'。')+
+  (gaps.length?'比结算表少记 '+gaps.join('、')+'。具体位置仍需核实。':
+   r.score_check?.needs_human?'已记录扣分与实机成绩尚未核平。':'')
+}
 if(data.review?.mode==='test' && data.review.low_coverage){
  const r=data.review,check=r.sampling?.dual_review;
  const explain=({uncertain_geometry:'未定位到可靠的实体按键区域。',unverified_sync:'无法确认两路画面同步。',no_bezel:'未取得按键灯反馈。',unavailable:'没有可用的第二路按键证据。',secondary_error:'第二路画面读取失败。'})[check?.state];
@@ -486,7 +497,7 @@ if(data.r61){
    q('#r61-list').append(button);
  }
 }
-q('#sum').textContent=(data.review?.mode==='test'?'本地首轮'+(data.review.r8?.state==='complete'?' · R8 补判 '+data.review.r8.applied+' 颗':'')+(data.review.ai_review?.reviewed?' · AI 复核 '+data.review.ai_review.reviewed+' 颗，补判 '+data.review.ai_review.applied+' 颗':'')+' · 识别 '+data.review.recognized+' / '+data.review.total+' 颗 · 检出掉分 ':'手元分析 · 已核掉分 ')+data.stats.confirmed+' 个，待核 '+data.stats.pending+' 个。点击表格按类型筛选。';
+q('#sum').textContent=(data.review?.mode==='test'?'本地首轮'+(data.review.r8?.state==='complete'?' · R8 补判 '+data.review.r8.applied+' 颗':'')+(data.review.ai_review?.reviewed?' · AI 复核 '+data.review.ai_review.reviewed+' 颗，补判 '+data.review.ai_review.applied+' 颗':'')+' · 识别 '+data.review.recognized+' / '+data.review.total+' 颗 · 检出掉分 ':'手元分析 · 已核掉分 ')+data.stats.confirmed+' 个'+(data.review?.review_counts?'':'，待核 '+data.stats.pending+' 个')+'。点击表格按类型筛选。';
 for(let [nt,r] of Object.entries(data.stats.byType)){
  const tr=document.createElement('tr');tr.dataset.kind=nt;
  for(const v of [nt,r.count,nt==='BREAK'?r.PERFECT:'—',r.GREAT,r.GOOD,r.MISS,r.pending,r.loss]){

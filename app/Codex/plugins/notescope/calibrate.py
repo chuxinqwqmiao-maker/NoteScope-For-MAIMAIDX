@@ -50,7 +50,7 @@ def late(j,r,times,samples,*,detect=True,keep=False):
             info=core.summary(j['project'])
             j['miss_cost']={k:core.cost(info,k,'MISS') for k in core.KINDS}
         if miss_review.score_hint(r,j['trace'],j['miss_cost'][r['kind']]):r['miss_change']=True
-    if keep or 'slide' in r or r.get('miss_hint') or r.get('miss_change') or j.get('focused') and needs_late(j,i):
+    if keep or 'slide' in r or r.get('kind')=='TOUCH' or r.get('miss_hint') or r.get('miss_change') or j.get('focused') and needs_late(j,i):
         for k,im in enumerate(samples,4):im.save(tile(j,i,k),compress_level=1)
     else:r['times']=r['times'][:3]
 
@@ -76,12 +76,29 @@ def late_strip(j,r):
     for k,t in enumerate(r['times'][3:],4):
         x=186*(k-4)
         marked=k in r.get('miss_hint',{}).get('frames',[])
-        d.text((x+3,0),f'F{k}  +{round((t-r["q"])*1000)} ms',font=mr.font(17),fill='#ffe066' if marked else 'white')
+        d.text((x+3,0),f'F{k}  {round((t-r["q"])*1000):+d} ms',font=mr.font(17),fill='#ffe066' if marked else 'white')
         with Image.open(tile(j,r['i'],k)) as patch:im.paste(patch,(x,23))
     return im
 
 def loss(kind,grade):
     return grade in ('GREAT','GOOD','MISS') or (grade=='PERFECT' and kind=='BREAK')
+def extra_word(r,v):
+    """Only a newly read, printed pad grade or slide strip can use a non-MISS supplement."""
+    k=v.get('frame')
+    if (type(k)!=int or not 1<=k<=len(r.get('times',())) or v.get('grade') not in ('GREAT','GOOD')
+            or v.get('fresh') is not True or any(key in v for key in ('effect','keyframe','drop_frame','shared_miss'))):
+        return False
+    if type(r.get('q')) not in (int,float):return False
+    shift=r['times'][k-1]-r['q']
+    if r.get('slide'):
+        if v.get('slide_text','').split(' ')[-1]!=v['grade']:return False
+        if shift<-.20:
+            return (-.38<=shift and v.get('direction')=='FAST' and v.get('slide_text')=='FAST '+v['grade']
+                    and not r['slide'].get('stack_ids') and r['slide'].get('shape')=='normal')
+        return -.20<=shift<=.33
+    return r.get('kind')=='TOUCH' and .12<=shift<=.33
+
+
 def validate(r,item,display='auto'):
     item=slide_review.normalize(r,item)
     hit_effect.check_effect(item,display)
@@ -100,8 +117,13 @@ def validate(r,item,display='auto'):
         if 'keyframe' not in v or v.get('effect') or item.get('box') or display=='text':raise ValueError('遮挡交叉复核需要独立关键帧，不能标文字框或虚构星色')
         v['drop_frame']=item['drop_frame']
     if item.get('fresh') is True:v['fresh']=True
-    if g not in LABELS or type(k)!=int or not 1<=k<=8 or (k>3 and (g!='MISS' or k>len(r.get('times',range(8))))):
-        raise ValueError('无效判定或帧号，F4–8 仅限实际展示的 MISS 补帧')
+    if g not in LABELS or type(k)!=int or not 1<=k<=8 or k>len(r.get('times',range(8))):
+        raise ValueError('无效判定或帧号，请使用本页实际展示的证据。')
+    if k>3 and g!='MISS' and not extra_word(r,item):
+        raise ValueError('F4–8 只收延迟 MISS 或 fresh=true 且可辨认的 TOUCH、星尾 GREAT / GOOD。星尾请填 slide_text。')
+    if (r.get('slide') and type(r.get('q')) in (int,float) and r.get('times') and r['times'][k-1]<r['q']-.20 and loss(r.get('kind'),g)
+            and not extra_word(r,item)):
+        raise ValueError('提前星尾须看清 FAST 与等级小字并确认 fresh=true，不能借用星头判定。')
     if item.get('shared_miss'):
         if g!='MISS' or k<4:raise ValueError('合并 MISS 需要延迟文字证据')
         v['shared_miss']=True
@@ -232,7 +254,7 @@ def focused_page(j,items,im):
     if any('late_color' in a for a in items):
         guide+='late_color 为 DX 条后段的跨帧候选。留意前黄后粉与同键红灯。核实新星色后用全局 keyframe 报告，frame 仍给最近的 1–3，判断不明留待核。'
     if any('late_times' in a for a in items):
-        guide+='F4–8 只认清晰 MISS 或滑尾 TOO LATE。非滑尾共用一处 MISS 只计一次，同键同类归属不明仅一颗报 shared_miss=true 且不标框，其余 UNCERTAIN。'
+        guide+='F4–8 可报 MISS、滑尾 TOO LATE。TOUCH 和星尾看清新出现的 GREAT/GOOD 原字也可报，填 fresh=true。星尾另填 slide_text，F1–2 提前亮条须看清 FAST 和等级，排除同键星头。非滑尾共用一处 MISS 只计一次，同键同类归属不明仅一颗报 shared_miss=true 且不标框，其余 UNCERTAIN。'
     if any('slide' in a for a in items):guide+=slide_review.GUIDE
     guide+=training_guide(j)
     segment=j.get('current_segment') or {}
@@ -347,7 +369,7 @@ def next_page(j):
     guide+=(
         '当前会话视觉自动复判本页全部编号，用 notescope_verify 提交图中数字和 decisions，无需用户参与。'
         '按谱面编号、键位和时间核实归属。'
-        'F4–8 为延迟 MISS 补帧，按原字与前后帧核实后填 frame，不能用 keyframe 或快慢星色代替。'
+        'F4–8 可核延迟 MISS，TOUCH 和星尾也可核新出现的 GREAT/GOOD，须填 fresh=true 并读原字，星尾另填 slide_text。提前星尾须实读 FAST 和等级。'
         '分数和断连只作提示。'
         '非滑尾 miss_hint.shared_with 可能共用一处文字，只记一次。'
         '确认归属时填 fresh=true。'
@@ -367,7 +389,38 @@ def next_page(j):
     guide+=training_guide(j) if j['training'] else '清晰单字样可加 box，坐标相对单张小图。'
     return dict(state='verify',segment=j.get('current_segment'),review_id=j['id'],remaining=len(j['queue']),items=data,warning=j['warning'],
                 mode=j['mode_name'],judge_display=j['judge_display'],instruction=guide),server.picture(im)
+def _can_replay(j):
+    import session_store
+    return bool(j.get('focused') and j.get('mode_name') in ('practice','analyzeByAI','resume')
+                and not j.get('delegate') and not j.get('closed') and not j.get('completed')
+                and not j.get('score_finished') and j.get('queue') and j.get('verify_code')
+                and not session_store.stopped(j))
+
+
 def verify(j,x):
+    # Re-render the current in-memory page, never advance it or expose the image code in JSON.
+    if 'replay' in x and type(x['replay']) is not bool:
+        raise ValueError('replay 应为布尔值')
+    if x.get('replay'):
+        if set(x)!={'review_id','replay'} or x['review_id']!=j['id'] or not _can_replay(j):
+            raise ValueError('NS_REPLAY_INVALID · 仅可凭 review_id 和 replay=true 重看当前未提交页')
+        data,pic=next_page(j)
+        data['replayed']=True
+        return data,pic
+    before=j.get('verify_code')
+    try:
+        result,pic=_submit(j,x)
+    except ValueError as exc:
+        if before and before==j.get('verify_code') and _can_replay(j):
+            exc.notescope_replay=dict(review_id=j['id'],replay=True)
+        raise
+    if result.get('state')=='verify' and not pic and _can_replay(j):
+        result.update(replay_args=dict(review_id=j['id'],replay=True),
+                      instruction='请按当前图提交 code 和 decisions。图未显示时，仅按 replay_args 重看当前页。')
+    return result,pic
+
+
+def _submit(j,x):
     import model_review as mr
     if j.get('cancel') or j.get('stop_file') and Path(j['stop_file']).is_file():
         raise ValueError('NS_TASK_STOPPED · 当前任务已停止，未提交判定。')
@@ -440,6 +493,11 @@ def verify(j,x):
             reason='本颗绝赞出现快慢，至少已落，颜色待核'
         reason=reason or miss_review.conflicts(rows[i],v,votes,{k:a for k,a in j['marks'].items() if k not in rows},keep)
         if mr.ambiguous(rows[i],v):reason='同键 TAP 与 BREAK 的判定帧归属不清'
+        if rows[i].get('kind')=='TOUCH' and v['frame']>3 and extra_word(rows[i],v):
+            moment=rows[i]['times'][v['frame']-1]
+            if any(o['i']!=i and o.get('kind')=='TOUCH' and o['label']==rows[i]['label']
+                   and moment-.22<o['q']<=moment+.075 for o in j['rows']):
+                reason='相邻同区 TOUCH 的延迟字样归属不清'
         if reason:
             conflicts[i]=reason
             votes[idx]=dict(noteId=i,grade='UNCERTAIN',frame=min(v['frame'],3))

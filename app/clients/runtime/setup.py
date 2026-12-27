@@ -20,6 +20,7 @@ CLIENTS = {"cursor": "Cursor", "claude": "ClaudeCode", "copilot": "Copilot",
 # A locally rebuilt adapter pins its matching full bundle in release.json.
 # Keep verified earlier public downloads usable as model sources too.
 PUBLIC_ARCHIVES = {
+    "41b9060846835f05a48042ff6cf70a8d7c7810c9912ad7673804bf48264b9d2e": "NoteScope-v1.0.2-Open/",
     "ee7583aa660435dafecf71f0fca1ba7597f2a49586d1efbe272e7f8ff14f4e1d": "NoteScope-v1.0.1.5-Open/",
     "580f72b7b976cf02661c046a13dc227c862d2f0de1a675076e18cd79537eeb4a": "NoteScope-v1.0.1.4-Open/",
     "0c6e48c58d91b4046b727b794450356af5d82ee3d47d9e214ed89005e551a34f": "NoteScope-v1.0.1-Open/",
@@ -100,9 +101,9 @@ def load_models(source, use_r61):
     else:
         require(source.is_dir(), "请指定公开版根目录或 Open Windows ZIP。")
     # Only legacy ZIPs whose complete bytes are pinned can omit the new models.
-    if zipped and prefix in PUBLIC_ARCHIVES.values():
+    if zipped and prefix in PUBLIC_ARCHIVES.values() and prefix != "NoteScope-v1.0.2-Open/":
         del expected["r8-g11"]
-        print("这是旧版模型包，仅导入原有网络。需要 R8 时请再导入 v1.0.2 完整包。")
+        print("这是旧版模型包，仅导入原有网络。需要 R8 时请再导入 v1.0.2.1 完整包。")
     safe_directory(HOME)
     HOME.mkdir(exist_ok=True)
     pending = []

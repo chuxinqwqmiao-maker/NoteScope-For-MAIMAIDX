@@ -13,14 +13,14 @@ KEYS=('review_id','vision_id','check_id','job','scan_id','task_id','test_id','se
 def register(server,host):
     name='usage_id' if host=='DSH' else 'thread_id'
     description=('本次 /ns 指令提供的用量 UUID，首个 vision 或 ready 和 test 原样传入' if host=='DSH'
-                 else '当前 Codex 线程 UUID，用于读取本轮用量。未提供时仅使用本进程的 CODEX_THREAD_ID')
+                 else '当前 Codex 线程 UUID，用于读取本轮用量。未提供时优先使用当前工具请求的线程编号，其次用 CODEX_THREAD_ID')
     for tool in server.tools:
         if host in ('Codex','DSH') and tool['name'] in ENTRY+('notescope_task',):
             tool['inputSchema']['properties'][name]=server.s(description)
         if tool['name'] in ('notescope_music_search','notescope_test'):
             tool['inputSchema']['properties']['meter_ref']=server.s('原样带上本轮 ready 返回的计量编号，只用于串联环节，不含判定或时间轴')
         if tool['name']=='notescope_status':
-            tool['description']='查询导出进度，独立测试会在本机等待进度。只传 job，running 时仍用同一 job，切勿另调等待工具。完成后报告 viewer 文件和 usage.stages，空值表示未上报。'
+            tool['description']='查询导出进度，独立测试会在本机等待进度。只传 job，running 时仍用同一 job，切勿另调等待工具。完成后仅交付正式导出的 viewer 或 files 和 usage.stages，空值表示未上报。失败时报告错误和任务号，不另做 HTML 或视频。'
             tool['inputSchema']['properties']['wait_seconds']=server.field('integer',
                 '默认省略。独立测试由本机等待，任务结束立即返回。只有用户要求立即查看时传 0。',minimum=0,maximum=120)
 
@@ -34,8 +34,8 @@ def begin(host,x):
             run.update(key=key,path=home/'notescope'/'usage'/(key+'.json'))
     elif host=='Codex':
         try:
-            import codex_usage
-            run['codex']=codex_usage.begin(x.get('thread_id'))
+            import codex_usage,server
+            run['codex']=codex_usage.begin(x.get('thread_id'),request_thread=server._usage_thread.get(),diagnostics=run)
         except Exception:pass  # Optional metrics must not prevent a review.
     return run
 
@@ -101,8 +101,7 @@ def report(run,usage=None):
     s=dict(usage if usage is not None else snapshot(run))
     meter=run['meter']
     if usage is None:meter.observe(None,s)
-    if s.get('elapsed_seconds',0)>0 and stages.valid(s.get('output_tokens')):
-        s['output_tokens_per_wall_second']=round(s['output_tokens']/s['elapsed_seconds'],2)
+    stages.add_rates(s,run)
     return dict(s,**meter.report(s,run.get('messages')))
 
 
@@ -219,10 +218,12 @@ def dispatch(host,handler,name,x):
         is_preview=x.get('preview') or data.get('preview') or run.get('preview',{}).get(data.get('job'))
         render_time=data.get('render_elapsed_seconds') if data.get('state')=='done' and not is_preview else None
         run['meter'].tool(key_stage,time.monotonic()-before,render_time)
+        if render_time is not None:
+            run['render_metrics']=stages.render_metrics(data)
     if name in ('notescope_ready','notescope_test') or preparing:
         data['local_elapsed_seconds']=round(time.monotonic()-before,3)
     if (restoring or name in START) and usage and usage.get('total_tokens') is None:
-        data['usage_warning']='宿主未返回 token 用量，无法按用量判断是否达到本轮预算。'
+        data['usage_warning']=stages.unavailable(run)[1]+(' 无法核对本轮预算。' if run.get('budget') is not None else '')
     import handoff
     if name=='notescope_scan' and not x.get('scan_id'):handoff.prepare(host,data,x)
     current=mr.sessions.get(data.get('review_id') or x.get('review_id'))
@@ -258,7 +259,7 @@ def dispatch(host,handler,name,x):
     if final or name=='notescope_reconcile' and x.get('action')=='finish' or name=='notescope_test' or data.get('stopped'):
         usage=report(run)
         data['usage']=usage
-        if final and data.get('folder'):
+        if final and data.get('state')=='done' and data.get('folder'):
             file=Path(data['folder'])/'usage.json'
             try:
                 snapshots=run.setdefault('exports',{})

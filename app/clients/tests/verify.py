@@ -102,7 +102,7 @@ def smoke(env, client, command, weights, network):
     packets = [json.loads(line) for line in raw.splitlines()]
     rows = [p["result"] for p in packets if "id" in p]
     assert len(rows) == len(calls)
-    assert rows[0]["serverInfo"]["version"] == "1.0.2"
+    assert rows[0]["serverInfo"]["version"] == "1.0.2.1"
     tools = {t["name"]:t["inputSchema"] for t in rows[1]["tools"]}
     assert len(tools) == 20 and "check_chart" in tools["notescope_info"]["properties"]
     data = decode(rows[2])
@@ -149,7 +149,7 @@ def verify(root, opts):
     env = isolated(root/"isolated")
     build = root/"build"
     pin = (["--open-zip",opts.models] if opts.models and opts.models.is_file()
-           and opts.models.name == "NoteScope-v1.0.2-Open-Windows.zip" else [])
+           and opts.models.name == "NoteScope-v1.0.2.1-Open-Windows.zip" else [])
     invoke(env,*PYTHON,TESTS.parent/"build.py","--out",build,*pin)
     mobile, _ = unpack(build,root,"DSHA")
     desktop, archive = unpack(build,root,"Antigravity")
@@ -182,7 +182,11 @@ def verify(root, opts):
             invoke(prior,*PYTHON,app/"setup.py","models",opts.previous_open,"--r61")
             assert Path(prior["NOTESCOPE_JUDGE_MODEL"]).is_file()
             assert len(list(Path(prior["NOTESCOPE_R61_MODELS"]).glob("*.onnx")))==2
-            assert not Path(prior["NOTESCOPE_R8_MODELS"]).exists()
+            prior_r8=Path(prior["NOTESCOPE_R8_MODELS"])
+            if opts.previous_open.name == "NoteScope-v1.0.2-Open-Windows.zip":
+                assert len(list(prior_r8.glob("*.onnx"))) == 10
+            else:
+                assert not prior_r8.exists()
             if opts.models:
                 original = Path(prior["NOTESCOPE_JUDGE_MODEL"]).stat().st_mtime_ns
                 invoke(prior,*PYTHON,app/"setup.py","models",opts.models)

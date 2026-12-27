@@ -16,28 +16,6 @@ R = SIDE * view._RADIUS
 TO_UNIT = np.float64([[1 / R, 0.0, -SIDE * 0.5 / R], [0.0, 1 / R, -SIDE * 0.5 / R], [0.0, 0.0, 1.0]])
 _TARGET = view._MARKS
 _ROTATE = np.column_stack((-_TARGET[:, 1], _TARGET[:, 0]))
-_TEMPLATE = cv2.GaussianBlur(view._TEMPLATE, (5, 5), 1.0) if cv2 is not None else None
-
-
-def locate(gray, matrix):
-    """Find the fixed buttons in a local tangent frame. Ignore the hands and playfield."""
-    xy = view._project(matrix, view._PATCHES)
-    patches = cv2.remap(gray, xy.reshape(-1, 53, 2), None, cv2.INTER_LINEAR).reshape(8, 53, 53)
-    displacements = np.zeros((8, 2))
-    scores = np.zeros(8)
-    for i, chip in enumerate(patches):
-        score = cv2.matchTemplate(chip, _TEMPLATE, cv2.TM_CCOEFF_NORMED)
-        score = cv2.GaussianBlur(score, (3, 3), 0.55)
-        _, peak, _, (x, y) = cv2.minMaxLoc(score - view._PENALTY * 0.42)
-        if peak < 0.51 or min(x, y, 28 - x, 28 - y) < 1:
-            continue
-        near = score[y - 1 : y + 2, x - 1 : x + 2]
-        gradients = np.array([near[1, 2] - near[1, 0], near[2, 1] - near[0, 1]])
-        curvature = 2 * near[1, 1] - np.array([near[1, 0] + near[1, 2], near[0, 1] + near[2, 1]])
-        offset = np.clip(0.5 * gradients / np.maximum(curvature, 0.001), -0.65, 0.65)
-        displacements[i] = (view._ROT[i] @ (np.array([x - 14, y - 14]) + offset)) / 185.0
-        scores[i] = peak
-    return displacements, scores
 
 
 def correction(delta, scores):
@@ -142,130 +120,59 @@ def warp(rgb, matrix):
     return restore(tile)
 
 
-# For moving shots, verify the translation against short arcs halfway
-# between the fiducials. Flickering outer lamps are outside the search area.
-_dir = np.arange(8) * math.pi / 4
-_arc = np.stack([np.sin(_dir), -np.cos(_dir)], axis=1)
-_offset = np.arange(-9, 10)
-_rays = _dir[:, None] + np.radians([-2.0, 0.0, 2.0])
-_probes = np.float32(
-    np.stack([np.sin(_rays), -np.cos(_rays)], axis=-1)[:, :, None, :]
-    * (1.0 + _offset[None, None, :, None] / R)
-)
-
-
-def rim_shift(gray, base, pose):
-    if pose is None:
-        return None
-    pos = view._project(base @ rigid(pose), _probes)
-    samples = (
-        cv2.remap(gray, pos.reshape(-1, len(_offset), 2), None, cv2.INTER_LINEAR)
-        .reshape(8, 3, -1)
-        .astype(np.float32)
-    )
-    values = np.median(samples, axis=1)
-    contrast = values[:, 4:-4] - 0.5 * (values[:, :-8] + values[:, 8:])
-    weight = np.maximum(contrast - 18.0, 0.0) ** 1.5
-    strength = weight.sum(1)
-    keep = (strength > 185) & (values.max(1) > 116)
-    if keep.sum() < 4:
-        return pose
-    delta = (weight @ _offset[4:-4]) / np.maximum(strength, 0.1)
-    good = _arc[keep]
-    if np.linalg.norm(good.mean(0)) > 0.53 or np.linalg.cond(good) > 2.3:
-        return pose
-    design = np.column_stack((good, np.ones(len(good))))
-    shift = np.linalg.lstsq(design, delta[keep], rcond=None)[0]
-    if np.max(abs(design @ shift - delta[keep])) > 1.28 or np.linalg.norm(shift[:2]) > 3.7:
-        return pose
-    adjusted = pose.copy()
-    adjusted[:2] += shift[:2] * 0.73 / R
-    return adjusted
-
-
-def stabilise(source, matrix, track, fps, stats):
-    """Use short, centred windows for camera pose only. Pixels come from one frame."""
+def stabilise(source, matrix, ratio, fps, stats):
+    """Follow plastic keys only. A covered frame inherits the last valid pose."""
+    import button_rim
     history = deque()
     last = np.zeros(3)
+    guide = np.zeros(3)
     look = max(2, round(0.073 * fps))
-    index = 0
+    index = count = 0
+    scale = 2 * view._RADIUS * button_rim.MARGIN
+    physical = matrix @ np.diag([1./scale,1./scale,1.])
 
-    def emit(index, last):
-        _, rgb, base, measured = next(v for v in history if v[0] == index)
-        valid = [(v[0] - index, v[3]) for v in history if abs(v[0] - index) <= look and v[3] is not None]
-        pose = last
+    def emit(index, prior):
+        sample = next(v for v in history if v[0] == index)
+        _, rgb, measured = sample
+        sample[1] = None  # retain past pose data, release the source pixels
+        valid = [(v[0]-index,v[2]) for v in history if abs(v[0]-index)<=look and v[2] is not None]
+        pose = prior
         if valid:
-            dist, obs = map(np.asarray, zip(*valid))
-            mid = np.median(obs, axis=0)
-            w = (look + 1 - abs(dist)).astype(float)
-            w *= np.minimum(1.0, 0.007 / np.maximum(0.00001, np.linalg.norm(obs - mid, axis=1)))
-            pose = np.average(obs, axis=0, weights=w)
-            if measured is not None and np.linalg.norm(measured - mid) < 0.012:
-                # Correct genuine shake even at the highest frame rate.
-                pose = 0.76 * measured + 0.24 * pose
-            elif measured is not None and np.linalg.norm(measured - last) < 0.009:
-                pose = measured
+            dist, obs = map(np.asarray,zip(*valid))
+            mid = np.median(obs,axis=0)
+            weights = (look+1-abs(dist))*np.minimum(1., .009/np.maximum(.00001,np.linalg.norm(obs-mid,axis=1)))
+            pose = np.average(obs,axis=0,weights=weights)
+            if measured is not None and np.linalg.norm(measured-mid)<.018:
+                pose[:2] = .68*measured[:2] + .32*pose[:2]
         stats['frames'] += 1
         if measured is not None:
             stats['locked'] += 1
-        return pose, warp(rgb, base @ rigid(pose))
+            if np.linalg.norm(measured[:2])>.022 or abs(measured[2])>.02:stats['moving']=True
+        move=button_rim.placement(pose)
+        move[:2,2]/=scale
+        return pose, warp(rgb, matrix @ move)
 
-    count = 0
-    for stamp, frame in source:
-        base = view._matrix(track, stamp) if track else matrix
-        gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
-        corr = correction(*locate(gray, base))
-        if track:
-            corr = rim_shift(gray, base, corr)
-        history.append((count, frame, base, corr))
-        count += 1
-        if count > index + look:
-            last, tile = emit(index, last)
+    for _, frame in source:
+        corr=None
+        if ratio:
+            gray=cv2.cvtColor(frame,cv2.COLOR_RGB2GRAY)
+            corr=button_rim.follow(gray,physical,ratio,guide)
+            if corr is None and np.linalg.norm(guide)>.024:
+                corr=button_rim.follow(gray,physical,ratio,np.zeros(3))
+            if corr is not None:guide=corr
+        if count == 0:
+            look = min(look, max(1, (60 << 20) // frame.nbytes))
+        history.append([count,frame,corr])
+        count+=1
+        if count>index+look:
+            last,tile=emit(index,last)
             yield tile
-            index += 1
-            while history and history[0][0] < index - look:
-                history.popleft()
-    while index < count:
-        last, tile = emit(index, last)
+            index+=1
+            while history and history[0][0]<index-look:history.popleft()
+    while index<count:
+        last,tile=emit(index,last)
         yield tile
-        index += 1
-
-
-def layout(meta, quad, start, seconds, guard, preview):
-    w, h = meta['width'], meta['height']
-    base = view._initial(quad, w, h)
-    end = min(meta['duration'], start + seconds)
-    # The most reliable rim can precede the selected excerpt by several
-    # seconds. Only the pose pass may read beyond the requested crop.
-    if meta['duration'] < 1.0:
-        return base, None
-    if preview:
-        end = min(meta['duration'], start + 2.0)
-    if start > 0.0 or end < meta['duration'] - 0.01:
-        start = max(0.0, start - 20.0)
-        end = min(meta['duration'], end + 20.0)
-    # A fixed over-the-shoulder recording should not follow a moving sleeve.
-    # If possible estimate the shape once for the whole take. Correct only
-    # the in-plane pose from live frames. Full tracking is for substantial travel.
-    scale = min(1.0, 960 / max(w, h))
-    sw, sh = round(w * scale), round(h * scale)
-    sample_matrix = view._initial(quad, sw, sh)
-    samples = []
-    with closing(view._gray(meta, start, end, sw, sh, 1)) as stream:
-        for _, gray in stream:
-            guard()
-            samples.append(locate(gray, sample_matrix))
-    reliable = sum(correction(*a) is not None for a in samples)
-    if 2 <= reliable < 0.78 * len(samples):
-
-        def cancelled():
-            guard()
-            return False
-
-        track = view.movement(meta, quad, (start, end), cancelled)
-        if track is not None:
-            return base, regularize(track)
-    return base @ reference(samples), None
+        index+=1
 
 
 def frames(meta, start, count, fps, window, guard):
@@ -319,24 +226,33 @@ def frames(meta, start, count, fps, window, guard):
                 proc.wait()
 
 
-def stream(task, quad, fps, stats, guard):
+def stream(task, quad, fps, stats, guard, left_view=None, *, as_array=False):
     meta = task['meta']
     start = task['start']
     width, height = meta['width'], meta['height']
     count = 1 if task['preview'] else max(1, round(task['seconds'] * fps))
     cv2.setNumThreads(min(3, max(1, cv2.getNumThreads())))
-    base, track = layout(meta, quad, start, task['seconds'], guard, task['preview'])
+    guard()
+    base=view._initial(quad,width,height)
+    plan=left_view or {}
+    ratio=plan.get('ratio') if plan.get('method')=='button_rings' else None
     window = (0, 0, width, height)
-    if track is None:
-        # Crop only to reduce pipe traffic. No rescaling until the final warp.
-        points = np.asarray(quad).reshape(4, 2) * [width, height]
-        margin = 0.10 * max(np.ptp(points, axis=0)) + 8
-        x, y = np.maximum(0, 2 * np.floor((points.min(axis=0) - margin) / 2)).astype(int)
-        a, b = np.minimum([width, height], 2 * np.ceil((points.max(axis=0) + margin) / 2)).astype(int)
-        if min(a - x, b - y) >= 96:
-            window = (x, y, a - x, b - y)
-            base = np.float64([[1, 0, -x], [0, 1, -y], [0, 0, 1]]) @ base
-    stats.update(method='rim_pose', size=SIDE, frames=0, locked=0, moving=track is not None, fps=fps)
+    # Include the whole annulus and a movement allowance. Bound pipe traffic
+    # on tall recordings and wide camera feeds, without any extra rescaling.
+    points = np.asarray(quad).reshape(4, 2) * [width, height]
+    if ratio:
+        import button_rim
+        extent = (ratio * 1.12 + .36) / (2 * view._RADIUS * button_rim.MARGIN)
+        boundary = button_rim.project(base,button_rim.RAYS * extent)
+        points = np.vstack([points,boundary])
+    margin = (0.01 if ratio else 0.10) * max(np.ptp(points, axis=0)) + 8
+    x, y = np.maximum(0, 2 * np.floor((points.min(axis=0) - margin) / 2)).astype(int)
+    a, b = np.minimum([width, height], 2 * np.ceil((points.max(axis=0) + margin) / 2)).astype(int)
+    if min(a - x, b - y) >= 96:
+        window = (x, y, a - x, b - y)
+        base = np.float64([[1, 0, -x], [0, 1, -y], [0, 0, 1]]) @ base
+    stats.update(method=plan.get('method','fixed_quad'), size=SIDE, frames=0, locked=0, moving=False, fps=fps)
+    if ratio:stats.update({k:plan[k] for k in ('ratio','inner','outer','votes','residual') if k in plan})
     with closing(frames(meta, start, count, fps, window, guard)) as source:
-        for image in stabilise(source, base, track, fps, stats):
-            yield Image.fromarray(image)
+        for image in stabilise(source, base, ratio, fps, stats):
+            yield image if as_array else Image.fromarray(image)

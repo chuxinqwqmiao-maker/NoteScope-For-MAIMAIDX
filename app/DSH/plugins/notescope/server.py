@@ -6,6 +6,8 @@ import uuid,base64,io,tempfile,traceback
 from PIL import Image,ImageDraw,ImageFont
 jobs={}
 HOST='Codex'
+# Per-call identity. A shared MCP process need not inherit the calling thread.
+_usage_thread = ContextVar('notescope_usage_thread', default=None)
 _progress = ContextVar('chart_progress', default=lambda message: None)
 
 def progress(message):
@@ -184,6 +186,51 @@ def start_job(meta,p,args,preview=False,mix=None,manual=False):
   try:proc.wait(timeout=45)
   except sp.TimeoutExpired:pass
  return status(ident,0)
+def _failure_context(stage,review_id=None,task_id=None,run_id=None):
+ # Report only the saved progress of this exact generation, never its evidence or PIN.
+ out=dict(stage=stage,next_action='stop',
+          instruction='停止本次步骤，报告原始错误和已保存的任务断点。不要重跑、另写 HTML、剪片或以其他文件代替 NoteScope 正式输出。')
+ if isinstance(review_id,str):out['review_id']=review_id
+ if not task_id:return out
+ out.update(task_id=task_id,run_id=run_id)
+ try:
+  import session_store
+  saved=session_store.status(HOST,task_id)
+  if saved.get('run_id')==run_id:
+   out['checkpoint']={k:saved[k] for k in ('state','saved_reviews','pages_sent','current_page','next_action') if k in saved}
+ except (OSError,ValueError,KeyError,TypeError):pass
+ return out
+
+
+def _failure_details(name,args,exc):
+ if name not in ('notescope_render','notescope_status','notescope_pending','notescope_verify'):return {}
+ import model_review
+ args=args if isinstance(args,dict) else {}
+ key=args.get('review_id')
+ job=args.get('job')
+ record=jobs.get(job) if name=='notescope_status' and isinstance(job,str) else None
+ if record:
+  _,_,preview,task_id,key,run_id=record
+  return _failure_context('preview' if preview else 'export',key,task_id,run_id)
+ review=model_review.sessions.get(key) if isinstance(key,str) else None
+ out=_failure_context('preview' if name=='notescope_render' and args.get('preview') else name.removeprefix('notescope_'),
+                      (review or {}).get('id'),(review or {}).get('task_id'),(review or {}).get('task_run_id'))
+ if getattr(exc,'notescope_replay',None):
+  out.update(next_action=name,replay_args=exc.notescope_replay,
+             instruction='本页未提交。仅按 replay_args 重看当前页，按图纠正后再提交。若仍失败，保留断点、报告原始错误，不另做成片。')
+ return out
+
+
+def _export_failure(ident,preview,task_id,review_id,run_id,error):
+ if task_id and not preview:
+  try:
+   import session_store
+   session_store.fail_export(HOST,task_id,run_id,error)
+  except (OSError,ValueError,KeyError,TypeError):pass
+ return dict(state='failed',job=ident,preview=preview,error=error,
+             **_failure_context('preview' if preview else 'export',review_id,task_id,run_id)),None
+
+
 def status(ident,wait_seconds=0):
  proc,d,preview,task_id,review_id,run_id=jobs[ident]
  # Let the local encoder wait, not the chat model. A finished or stopped process wakes immediately.
@@ -197,10 +244,14 @@ def status(ident,wait_seconds=0):
   except sp.TimeoutExpired:pass
  r=proc.poll()
  out=dict(job=ident,folder=str(d),state='running' if r is None else 'done' if r==0 else 'failed')
- logs=(d/'log.txt').read_text('utf8',errors='replace').splitlines()
+ try:logs=(d/'log.txt').read_text('utf8',errors='replace').splitlines()
+ except OSError:logs=[]
  if logs and logs[-1].startswith('{'):
-  try:out.update(json.loads(logs[-1]))
-  except ValueError:pass
+  try:progress=json.loads(logs[-1])
+  except ValueError:progress=None
+  # Log records are progress, never authority for job state or deliverable paths.
+  if isinstance(progress,dict):
+   out.update({k:progress[k] for k in ('stage','percent','render_elapsed_seconds','render_frames','video_seconds') if k in progress})
  if task_id:out['task_id']=task_id
  if r is None:
   out.update(next_action='notescope_status',preview=preview,
@@ -208,8 +259,20 @@ def status(ident,wait_seconds=0):
  if r==75:
   out.update(state='paused',stopped=True,instruction='已暂停，复核断点保留。恢复后重新导出。')
   return out,None
- if r not in (0,None):out['error']='\n'.join(logs[-8:])[-1200:]
+ if r not in (0,None):
+  error='\n'.join(logs[-8:])[-1200:] or f'NoteScope 导出进程退出，退出码 {r}'
+  return _export_failure(ident,preview,task_id,review_id,run_id,error)
  if r==0:
+  try:
+   required=('preview.png',) if preview else ('NoteScope.mp4','review.html')
+   for member in (*required,'review.notescope.json'):
+    path=d/member
+    if path.is_symlink() or not path.is_file() or path.stat().st_size<=0:
+     raise ValueError('NS_EXPORT_INCOMPLETE · 缺少有效的 '+member)
+   project_data=load_json(d/'review.notescope.json')
+   if not isinstance(project_data,dict):raise ValueError('NS_EXPORT_INCOMPLETE · 复盘工程无效')
+  except (OSError,ValueError) as exc:
+   return _export_failure(ident,preview,task_id,review_id,run_id,str(exc))
   if not preview and task_id:
    import model_review
    review=model_review.sessions.get(review_id)
@@ -222,12 +285,14 @@ def status(ident,wait_seconds=0):
   if (d/'mix-preview.mp4').is_file():out['files'].append(str(d/'mix-preview.mp4'))
   for item in ('collection.json','inference.json','inference.csv'):
    if (d/item).is_file():out['files'].append(str(d/item))
-  project_data=load_json(d/'review.notescope.json')
   out['model_review']=project_data.get('model_review')
   if out['model_review']:out['model_review'].pop('centers',None)
   if out['model_review'] and out['model_review'].get('review_scope')=='focused':
    details=out['model_review']
    details.pop('pending_reasons',None)
+   details.pop('unchecked_note_ids',None)
+   if details.get('review_counts',{}).get('unreviewed'):
+    out['review_warning']='仅复核部分音符。请分别列出 review_counts 的已确认、待核和未逐颗复核数。未逐颗复核不能视为正常。'
    details.pop('score_check',None)
    details['uncertain_count']=len(details.get('uncertain',[]))
    details['uncertain']=details.get('uncertain',[])[:8]
@@ -237,7 +302,7 @@ def status(ident,wait_seconds=0):
   out['hud']=result_hud(project_data)
   out.update(discarded=project_data.get('discarded',0),statistics=project_data.get('statistics'),clip=project_data.get('clip'))
   out['timing']=project_data.get('timing')
-  out['layout']={k:project_data.get(k) for k in ('focus_source','focus_roundness','ring','capture','cabinet')}
+  out['layout']={k:project_data.get(k) for k in ('focus_source','focus_roundness','ring','capture','cabinet','left_view')}
   out['audio']='reference_preview' if preview and 'mix' in project_data else 'reference_mixed' if 'mix' in project_data else 'original_only'
   if 'mix' in project_data:out['mix']=project_data['mix']
   if (d/'audio-check.json').is_file():
@@ -249,6 +314,7 @@ def status(ident,wait_seconds=0):
     out.update(next_action='notescope_render',preview=True,
                instruction='这是已完成的预览。直接看内嵌图和 audio 字段核对，无需查询预览 job 或另读文件。确认后沿用相同参数和 review_id，调用 notescope_render，改为 preview=false。')
    return out,picture(d/'preview.png')
+  out.update(next_action='reply',preview=False,instruction='正式导出完成。仅交付本次 files 中的 NoteScope 成片和复盘网页，勿另写 HTML、剪片或用其他文件替代。')
   if (out.get('model_review') or {}).get('mode')=='test':
    import recap
    viewer=out['viewer']=recap.checked_test_viewer(d,project_data['title'])
@@ -256,7 +322,7 @@ def status(ident,wait_seconds=0):
    labels=dict(video='完整复盘视频',html='交互复盘网页（与同名 MP4 放在一起）',summary='掉分总结图',zip='观看包（MP4 和网页）')
    files=[dict(path=viewer[k],description=label) for k,label in labels.items() if k in viewer]
    out['files'].extend(f['path'] for f in files)
-   out.update(next_action='reply',instruction='已完成正式导出。直接用 viewer 中的文件、当前统计和 usage.stages 答复。缺项说明即可，不再查目录、工具、资源或用量。')
+   out.update(next_action='reply',instruction='已完成正式导出。直接用 viewer 中的文件、统计和 usage.stages 答复。列实际用时、平均输入/输出/合计 token 每秒、导出 fps 和倍速，缺数写 usage.meter_note。缺项说明即可，不再查目录、工具、资源或用量。')
    if HOST=='DSH' and files:
     out.update(next_action='present',present_args=dict(files=files),
                instruction='正式成片和观看文件已在本机核验。现在只调用一次 present，参数原样使用 present_args。展示后立即答复，无需再次查询或验收。直接使用本结果的 statistics、audio_check、usage.stages。用量是导出时快照，缺项写未知。不要调用 info、资源列表、目录、脚本或其他工具。')
@@ -602,17 +668,24 @@ def rpc(r,publish=None):
  if method=='tools/list':return {'tools':tools}
  if method=='tools/call':
   binding=_progress.set(progress_sink(p,publish))
+  meta=p.get('_meta')
+  thread=meta.get('threadId') if HOST=='Codex' and isinstance(meta,dict) else None
+  identity=_usage_thread.set(thread if thread is not None else None)
   try:
    if __name__=='__main__':public_request(p['name'],p.get('arguments',{}))
    a,pic=handle(p['name'],p.get('arguments',{}))
    return dict(content=[dict(type='text',text=json.dumps(a,ensure_ascii=False))]+([pic] if pic else []))
   except Exception as e:
    extra={'usage':e.notescope_usage} if hasattr(e,'notescope_usage') else {}
+   try:extra.update(_failure_details(p.get('name'),p.get('arguments'),e))
+   except Exception:pass  # Never mask the original tool error while collecting a checkpoint.
    if isinstance(e,sight.Reject):return dict(isError=True,content=[dict(type='text',text=json.dumps(dict(code=e.code,message=str(e),**extra),ensure_ascii=False))])
    error=str(e)
    if isinstance(e,sp.CalledProcessError) and e.stderr:error=e.stderr.decode('utf8','replace')[:500]
    return dict(isError=True,content=[dict(type='text',text=json.dumps(dict(message=error[:850],**extra),ensure_ascii=False) if extra else error[:850])])
-  finally:_progress.reset(binding)
+  finally:
+   _usage_thread.reset(identity)
+   _progress.reset(binding)
  raise KeyError(method)
 def serve(name='notescope'):
  global service_name

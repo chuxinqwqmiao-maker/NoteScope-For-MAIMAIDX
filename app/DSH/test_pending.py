@@ -19,6 +19,123 @@ import r8_review as g11
 import session_store
 
 
+def late_words(tmp):
+    import calibrate, focused, sequence_review as seq, sight, core
+    from PIL import Image
+    # Scores and timing arrows alone cannot set a grade.
+    if seq.slide_review._cv() is not None:
+        def glyph(ids):
+            def predict(chips):
+                assert len(chips)==6
+                return (np.eye(6)[ids],)
+            return predict
+        a=np.zeros((140,180,3),dtype=np.uint8)
+        b=a.copy()
+        b[78:91,53:119]=(202,51,136)
+        b[104:117,61:115]=(205,40,38)
+        c=b.copy()
+        c[78:89,61:67]=0
+        imgs=[Image.fromarray(x) for x in (a,b,c)]
+        times=[.20,.24,.28]
+        read=seq._pad_evidence
+        net=glyph([5,5,2,2,2,2])
+        assert read(times,imgs,net)[1:3]==('GREAT','LATE')
+        assert read(times,imgs,glyph([5,5,2,2,3,3])) is None
+        assert read(times,imgs,glyph([2,2,2,2,2,2])) is None
+        assert read(times,imgs,glyph([5,5,5,5,5,5])) is None
+        assert read([.20,.24,.24],imgs,net) is None
+        assert read(times,[imgs[0],imgs[1],imgs[1]],net) is None
+        assert read(times,[imgs[1],imgs[1],imgs[2]],net) is None
+        # A single model crop, a cue without a grade, or a repeated frame is not evidence.
+        b[74:98]=0
+        assert read(times,[imgs[0],Image.fromarray(b),imgs[2]],net) is None
+    def sample(i,q,kind,lane,offsets,**kw):
+        return dict(i=i,kind=kind,label=lane,q=q,a=0,rect=[.1,.1,.2,.2],
+                    times=[q+x for x in offsets],**kw)
+    slide=sample(3,3.,'SLIDE','7',pending.TAIL_OFFSETS,slide=dict(start=4,route='^7',shape='normal'))
+    head=sample(2,2.7,'TAP','7',pending.OFFSETS)
+    touch=sample(1,1.,'TOUCH','B2',pending.TOUCH_OFFSETS)
+    job=dict(rows=[touch,head,slide],window=(0.,4.),final={i:dict(grade='UNCERTAIN') for i in (1,2,3)})
+    job['final'][2]=dict(grade='GOOD',onset=2.67)
+    def vote(row,frames,direction='FAST',grade='GREAT'):
+        return pending.read_vote(job,row,dict(noteId=row['i'],grade=grade,frames=frames,direction=direction),
+                                 (row['times'],list('abcdefgh')))
+    assert vote(slide,[1,2])[0]['grade']=='GREAT'
+    assert vote(slide,[1,2],'LATE')[0] is None
+    assert vote(slide,[1,2],grade='GOOD')[0] is None
+    assert vote(touch,[6,7],'LATE')[0]['grade']=='GREAT'
+    job['rows'].append(dict(touch,i=4,q=1.285))
+    assert vote(touch,[6,7],'LATE')[0] is None
+    job['rows'].pop()
+    job.update(verified_ids={1,2},reviewed_ids={1,2},pending={1,3},marks={})
+    assert focused.counts(job)['review_counts']==dict(confirmed=1,pending=1,unreviewed=1,total=3)
+    task=dict(marks={},verify=True)
+    def confirmed(row,**kw):
+        return calibrate.validate(row,dict(grade='GREAT',fresh=True,**kw),'text')
+    a=confirmed(touch,frame=6,direction='LATE')
+    b=confirmed(slide,frame=1,slide_text='FAST GREAT')
+    marks,remain=mr.record(task,{1:touch,3:slide},[a,b],[])
+    assert not remain and marks[3]['event']['early_word'] and marks[1]['event']['direction']=='LATE'
+    for r,kw in [(head,dict(frame=6)),(slide,dict(frame=1,slide_text='LATE GREAT')),
+                 (touch,dict(frame=8)),(touch,dict(frame=7,fresh=False))]:
+        try:calibrate.validate(r,dict(dict(fresh=True,grade='GREAT'),**kw),'text')
+        except ValueError:pass
+        else:raise AssertionError("accepted stale or unsupported evidence")
+    video=tmp/'evidence.bin'
+    video.write_bytes(b'local')
+    m=dict(video=str(video))
+    info=dict(notes=[dict(t=t,k=k,type=kind,len=0.,zone=z) for t,k,kind,z in
+                     [(1.,2,'touch','B2'),(2.7,7,'tap',None),(3.,7,'slide',None)]],offset=0.)
+    events=[]
+    for item in marks.values():
+        e=item['event']
+        ticket=sight.bind_review(m,e,item['rect'],item['rotation'])
+        events.append(dict(e,evidence_id=ticket))
+    sight.filter_events(m,info,0.,4.,events)
+    assert not info['discarded'] and len(info['events'])==2
+    sight.filter_events(m,info,0.,4.,[dict(events[-1],grade='GOOD',observed='GOOD')])
+    assert info['discarded']==1
+    for event in events:sight.tickets.pop(event['evidence_id'],None)
+
+
+def camera_cache(tmp):
+    import timeline_frames as tf
+    video=tmp/"motion-fixture.bin"
+    video.write_bytes(b"original")
+    quad=[.1,.1,.9,.1,.1,.9,.9,.9]
+    job=dict(m=dict(video=str(video),width=500,height=500),area=[0,0,1,1],
+             rows=[dict(i=i,q=2*i,quad=quad) for i in range(1,5)],window=[0.,10.],scene="handcam")
+    def read():
+        return tf.camera_motion(job,quad,lambda:False)
+    with patch.object(tf,'movement',return_value=None) as scan, \
+         patch.object(tf.Sampler,'frames',return_value={}),patch.object(mr,'stopped',return_value=False):
+        pending.capture(job,job['rows'])
+        pending.capture(job,job['rows'])
+        assert scan.call_count==1 and read() is None and scan.call_count==1
+        assert "_motion_cache" not in session_store.FIELDS
+        scan.return_value={'motion':.14,'fraction':.83}
+        quad[0]=.11
+        assert read() is read() and scan.call_count==2
+        job["window"][1]=9.
+        read()
+        job["area"][2]=.98
+        read()
+        video.write_bytes(b"replacement")
+        read()
+        assert scan.call_count==5
+        try:tf.camera_motion(job,quad,lambda:True)
+        except ValueError as exc:assert "NS_TASK_STOPPED" in str(exc)
+        else:raise AssertionError("ignored cancellation on a cache hit")
+        job["window"][1]=8.
+        scan.side_effect=ValueError("fail")
+        try:read()
+        except ValueError:pass
+        else:raise AssertionError
+        scan.side_effect=None
+        read()
+        assert scan.call_count==7
+
+
 def gates(tmp):
     times = 1 + np.arange(-4,14)/25
     pictures = np.arange(18, dtype="uint8").reshape(18,1,1)
@@ -118,6 +235,18 @@ def exercise(tmp):
                 dict(decisions=[dict(answers[0],frames=[3,3])]+answers[1:]),dict(events=[])]:
         blocked("pending",**dict(send,**bad))
         assert len(job["pending"])==6 and not job["marks"]
+    # Reject a stale page without exposing its PIN or losing the active batch.
+    import server
+    request=dict(method="tools/call",params=dict(name="notescope_pending",arguments=dict(send,code="stale")))
+    denied=server.rpc(request)
+    assert denied["isError"]
+    notice=json.loads(denied["content"][0]["text"])
+    assert notice["next_action"]=="notescope_pending" and "READ" in notice["message"]
+    assert notice["replay_args"]==dict(review_id=key,action="show")
+    assert notice["task_id"]==job["task_id"] and "checkpoint" in notice
+    retried,picture=call("pending",**notice["replay_args"])
+    assert picture and retried["notes"]==page["notes"] and len(job["pending"])==6
+    send["code"]=job["_pending_page"]["code"]
     nxt,img=call("pending",**send)
     assert img and nxt["last_page"]["applied"]==[1,2,3],nxt
     assert nxt["ai_review"]["losses"]==2 and not any("confidence" in m["event"] for m in job["marks"].values())
@@ -153,4 +282,6 @@ def exercise(tmp):
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as t:
+        late_words(Path(t))
+        camera_cache(Path(t))
         exercise(Path(t))

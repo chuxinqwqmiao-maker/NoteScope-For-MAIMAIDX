@@ -349,6 +349,46 @@ def test_combo_and_routes():
         assert [v.args[3]for v in label.call_args_list].count('★1z5★')==2
 
 
+
+
+def test_button_export(folder):
+    """Run actual preview and encoding on a moving machine with its line off."""
+    try:import cv2,button_rim
+    except ImportError:return
+    import sight
+    from test_layout import physical_keys
+    out=folder/'buttons'
+    out.mkdir()
+    raw=out/'machine.mp4'
+    # Use a real codec so this covers time sampling, sensing and both render paths.
+    cmd=['ffmpeg','-nostdin','-v','error','-f','rawvideo','-pix_fmt','gray','-s','400x400',
+         '-framerate','30','-i','-','-c:v','libx264','-threads','2','-crf','15','-pix_fmt','yuv420p',str(raw)]
+    with sp.Popen(cmd,stdin=sp.PIPE) as pipe:
+        for n in range(36):
+            im,_=physical_keys(n=n,dx=round(1.8*math.sin(n/6)),cover=9<n<19)
+            pipe.stdin.write(im.tobytes())
+        pipe.stdin.close()
+        assert pipe.wait(timeout=30)==0
+    meta=core.probe(raw)
+    view=sight.layout(meta,dict(scene='handcam'))
+    assert view['left_view']['method']=='button_rings',view
+    p=sample()
+    p.update(view)
+    (out/'review.notescope.json').write_text(json.dumps(p),'utf8')
+    job=dict(meta=meta,start=.10,seconds=.6,preview=True,mix=None,frame_rate=30)
+    for preview in (True,False):
+        job['preview']=preview
+        (out/'job.json').write_text(json.dumps(job),'utf8')
+        sp.run([sys.executable,'-B','-X','utf8',str(Path(arcade.__file__).parent/'render.py'),str(out)],check=True)
+    stats=json.loads((out/'closeup.json').read_text('utf8'))
+    assert stats['frames']==18 and stats['locked']>=15 and stats['method']=='button_rings',stats
+    assert (out/'review.html').is_file() and (out/'NoteScope.mp4').stat().st_size>0
+    with Image.open(out/'preview.png') as image:
+        assert image.size==(1920,1080)
+        check_credit(np.asarray(image.crop((1500,1058,1900,1074)).convert('RGB'))[None])
+    print('PASS no-judgement-line preview + video',stats)
+
+
 if __name__=='__main__':
     test_verified_miss_bounds()
     test_combo_and_routes()
@@ -362,4 +402,5 @@ if __name__=='__main__':
                 '-f','lavfi','-i','sine=f=320:d=1.2','-c:v','libx264','-c:a','aac',str(folder/'test.mp4')],check=True)
         for rate in (30,60):movie(folder,rate)
         test_closeup(folder)
+        test_button_export(folder)
     print('PASS 101% live gauge, BREAK bounds, frame colors, star and WiFi feedback, camera clock and mux')
