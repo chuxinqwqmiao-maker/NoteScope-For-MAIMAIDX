@@ -291,6 +291,33 @@ def check_arc_recovery():
         plane.return_value=None
         prior=sight.classify([dict(weak,ring=[.26,.23,.53,.47])])
         assert sight._arc_screening(meta,prior) is None
+    # A narrow foreground obstruction can leave an inscribed ellipse just
+    # inside the frame. Its visible box overlaps the correct partial circle.
+    blocked,truth=sequence(dx=147)
+    for column in range(5):
+        blocked[:,:,column::42]=222
+    weak=dict(motion=.80,outer=.34,strength=.33,ring=[.575,.262,.401,.491],
+              rim_error=.026,rim_coverage=.65)
+    for box in ([.57,.25,.43,.50],weak['ring']):
+        fit,=br.recover(blocked,box)
+        assert fit['physical']['clipped']
+        assert np.linalg.norm(np.array(fit['physical']['center'])*400-truth[:2,2])<1.
+    with patch.object(sight,'frames',return_value=blocked.astype('f')),\
+         patch.object(sight,'marker_fit',return_value=None) as marker,\
+         patch.object(sight,'sig',return_value='partial-legacy'),\
+         patch.object(sight,'locate',return_value=[weak]),\
+         patch.object(br,'_oblique',side_effect=AssertionError('requires a guided box')):
+        capture=dict(video='synthetic',duration=7.,width=400,height=400)
+        view=sight.layout(capture,dict(scene='handcam'))
+        assert view['left_view']['fit']=='arcs' and view['left_view']['clipped']
+        assert max(view['quad'])>1.
+        assert np.linalg.norm(np.array(view['left_view']['center'])*400-truth[:2,2])<1.
+        # Never replace an independently calibrated screen or choose a view
+        # between two moving candidates.
+        marker.return_value={'markers':8}
+        prior=sight._physical_handcam(capture,sight.classify([weak]))
+        assert prior['hand_ring']==weak['ring'] and 'ring_fit' not in prior
+        assert sight._physical_handcam(capture,sight.classify([weak,weak])) is None
     # Multiple independent views must not be selected by score or size alone.
     whole=sequence()[0]
     both=np.concatenate([whole,whole],axis=2)
