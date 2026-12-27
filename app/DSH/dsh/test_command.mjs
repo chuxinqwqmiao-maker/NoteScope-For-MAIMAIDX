@@ -314,6 +314,7 @@ try {
   assert.match(admitted.messages[0].content.at(-1).text,/present_args.*直接答复/)
   assert.match((await tool('read_image')).reason,/replay=overview/)
   assert.match(admitted.messages[0].content.at(-1).text,/省略 chart.*缓存/)
+  assert.match(admitted.messages[0].content.at(-1).text,/ring_review.*hand_ring.*ring_verified/)
   assert.equal(read(actual.id).mode,'test')
   assert.equal(read(actual.id).stage,'prepare')
   assert.equal((await tool(ready.name)).kind,'allow')
@@ -360,7 +361,16 @@ try {
   local('user/message',(await enter(desktop,8,1,[uncapped])).messages[0])
   for(let k=1;k<=15;k++) {
     const name=k===1?ready.name:'mcp__notescope__notescope_chart'
-    local('assistant/message',{turn:8,step:k,message:{content:[{...ready,name}]}},9210+k)
+    const call={...ready,name,id:'prepare-'+k}
+    const test_id='5'.repeat(32)
+    if(k===2)call.arguments={...JSON.parse(ready.arguments),scene:'handcam',test_id,hand_ring:[.57,.25,.43,.5]}
+    local('assistant/message',{turn:8,step:k,message:{content:[call]}},9210+k)
+    if(k<=2){
+      const state=k===1?'ring_review':'ring_verified'
+      local('tool/result',{turn:8,message:{toolCallId:call.id,content:[{type:'text',text:JSON.stringify({state,test_id})}]}},9210+k)
+      assert.equal(read(uncapped.id).stage,'prepare')
+      if(k===2)assert.equal(read(uncapped.id).stages.inspect.calls,1)
+    }
     for(const toolName of [name,'web_search','search_web','web_fetch','notescope_music_search','notescope_music_verify'])
       assert.equal((await tool(toolName)).kind,'allow')
     assert.equal((await enter(desktop,8,k+1)).kind,'enter')

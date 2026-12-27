@@ -119,20 +119,105 @@ def overview(server,meta,info=None,*,inspect=False,extra=False):
     out.info['opening_ratio']=top.height/out.height
     return out
 
+
+def ring_request(server,meta,key=None):
+    """Three uncropped in-play frames. The same ticket is kept for song identification."""
+    width=min(512,max(112,2*int(320*meta['width']/meta['height'])))
+    times=[round(meta['duration']*v,3) for v in (.24,.56,.72)]
+    raw=server.sheet(meta,times,None,width,3)
+    # Put the coordinate ticks in the gutters, never on top of a hand or a rim.
+    from PIL import ImageDraw
+    w,h=raw.width//3,raw.height-22
+    guide=Image.new('RGB',(3*(w+26),raw.height+23),'#111820')
+    draw=ImageDraw.Draw(guide)
+    for n in range(3):
+        x=n*(w+26)+24
+        guide.paste(raw.crop((n*w,0,(n+1)*w,raw.height)),(x,0))
+        for tick in range(11):
+            xx,yy=x+round((w-1)*tick/10),22+round((h-1)*tick/10)
+            draw.line((xx,22+h,xx,26+h),fill='#b7f4ff')
+            draw.line((x-5,yy,x-1,yy),fill='#b7f4ff')
+            if tick%2==0:
+                label=f'{tick/10:g}'
+                draw.text((xx,28+h),label,anchor='mt',fill='#b7f4ff')
+                draw.text((x-6,yy),label,anchor='rm',fill='#b7f4ff')
+    params=dict(video=meta['video'],scene='handcam')
+    if key:params['test_id']=key
+    msg=('请直接看三张等比例原图，先确认有操作中的手和实体外键。仅当能唯一确认手元时，'
+         '把 hand_ring=[左,上,宽,高] 加入 ring_args 调 notescope_chart，先不传曲名、谱面或校时。'
+         '以单张原图左上角为原点，按宽高分别归一化到 0–1，排除时间和刻度。框住外键内缘包围的可见圆屏，'
+         '出画处框到图边，不要补画或按整张拼图换算。看不清、只有内录或分不清机台时停止并说明。'
+         '本地将核验两圈残弧和动态画面，仅通过后继续。不得重复 ready、拆图或猜坐标。')
+    result=dict(state='ring_review',next_action='notescope_chart',ring_args=params,
+                full_frame=True,sample_s=times,message=msg)
+    if key:
+        result.update(test_id=key,message=msg+' 未显示可用原 video、test_id 传 replay=overview。')
+    return result,server.picture(guide)
+
+
+def confirm_layout(server,meta,x,item=None):
+    """No catalog lookup, timing, model run or user-defined crop in this step."""
+    if (x.get('scene')!='handcam' or not x.get('hand_ring') or
+            set(x)-{'video','test_id','scene','hand_ring','token_budget'}):
+        raise sight.Reject('NS_RING_REVIEW','请先只用 ring_args 和 hand_ring 提交手元圆屏框，核验后再查谱。')
+    candidate=sight.confirm_ring(meta,x['hand_ring'])
+    ring=candidate['ring']
+    info=dict(code='OK',layout='handcam',hand_ring=ring,capture=None,ring_fit=candidate['physical'])
+    params=dict(video=meta['video'],scene='handcam',hand_ring=ring)
+    out=dict(state='ring_verified',screening=info,layout_args=params,
+             message='本地已核实内外弧。请沿用 layout_args 中的校正框继续，出画部分不作判定依据。')
+    if item is None:
+        return out,None
+    key=x['test_id']
+    preview=overview(server,meta,info)
+    image=server.picture(preview)
+    item.update(overview=image,opening_height=round(preview.info.get('opening_ratio',.5)*preview.height),
+                screening=info,verified_ring=ring)
+    item.pop('ring_request')
+    params['test_id']=key
+    out.update(test_id=key,chart_candidates=candidates(meta),song_preview=preview_info(meta,info),
+               next_action='notescope_chart',message=out['message']+
+               '看本次曲名图，确认后在 layout_args 中加 title、chart_type、difficulty 调 notescope_chart。'
+               '认不清可沿用 video、test_id 传 replay=title，再单独传 identify=true，不重开 ready。')
+    return out,image
+
+
+def bind_ring(x,item):
+    ring=item.get('verified_ring')
+    if not ring:
+        return x
+    # The client may round the echoed coordinates. Use only the saved geometry.
+    echoed=x.get('hand_ring',ring)
+    same=(isinstance(echoed,(list,tuple)) and len(echoed)==4 and
+          all(type(n) in (int,float) and abs(n-r)<=.001 for n,r in zip(echoed,ring)))
+    if (x.get('scene','handcam')!='handcam' or not same or
+            any(k in x for k in ('quad','centers','capture','ring','cabinet'))):
+        raise sight.Reject('NS_RING_BOX','请沿用本轮本地核验的取景，不要覆盖手元框、内录或透视。')
+    return dict(x,scene='handcam',hand_ring=ring)
+
+
 def prepare(server,data,x):
     meta=core.probe(x['video'])
     info=sight.describe(meta)
     data.update(duration=meta['duration'],screening=info)
+    if info.get('ring_fit') or info['code']=='NS_RING_REVIEW':
+        # Do not bias the visual check with rejected circle proposals.
+        data['screening']={k:v for k,v in info.items() if k!='candidates'}
     if info['code']=='NS_NOT_MAIMAI':
         data.update(message=info['message']+' 独立测试已停止，请检查输入。',stopped=True)
         return data,None
-    preview=overview(server,meta,info)
-    opening_ratio=preview.info.get('opening_ratio',.5)
-    image=server.picture(preview)
     key=uuid.uuid4().hex
     now=time.monotonic()
     while tickets and (len(tickets)>=16 or now-next(iter(tickets.values()))['at']>=TTL):
         tickets.popitem(last=False)
+    if info['code']=='NS_RING_REVIEW':
+        request,image=ring_request(server,meta,key)
+        tickets[key]=dict(at=now,source=music_source.sig(meta),overview=image,ring_request=request)
+        data.update(request)
+        return data,image
+    preview=overview(server,meta,info)
+    opening_ratio=preview.info.get('opening_ratio',.5)
+    image=server.picture(preview)
     tickets[key]=dict(at=now,source=music_source.sig(meta),overview=image,
                       opening_height=round(opening_ratio*preview.height),
                       screening={k:info.get(k) for k in ('hand_ring','capture','layout')})
@@ -326,6 +411,10 @@ def replay(meta,x,server=None):
              'chart_id','chart_region','difficulty','chart_type','note_total'))):
         raise sight.Reject('NS_TEST_IMAGE','补图只需原 video、test_id 和 replay。查曲、选谱及校时请分开提交。')
     kind=x.get('replay')
+    if item.get('ring_request'):
+        if kind!='overview':
+            raise sight.Reject('NS_RING_REVIEW','请先对照原图框选圆屏。未显示可用 replay=overview。')
+        return dict(item['ring_request'],replay=kind),item['overview']
     if kind=='title' and server and kind not in item and not item.get('started'):
         item[kind]=server.picture(overview(server,meta,item.get('screening'),extra=True))
     if kind not in ('overview','title','sync') or not item.get(kind):

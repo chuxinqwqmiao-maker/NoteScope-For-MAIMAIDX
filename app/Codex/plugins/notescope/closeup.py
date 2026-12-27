@@ -109,13 +109,13 @@ _levels = np.arange(256, dtype=float) - 128.0
 _LUT = np.uint8(128.0 + np.rint(np.sign(_levels) * np.clip((abs(_levels) - 1.5) * 0.46, 0, 9)))
 
 
-def warp(rgb, matrix):
+def warp(rgb, matrix, *, clipped=False):
     tile = cv2.warpPerspective(
         rgb,
         matrix @ TO_UNIT,
         (SIDE, SIDE),
         flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP,
-        borderMode=cv2.BORDER_REPLICATE,
+        borderMode=cv2.BORDER_CONSTANT if clipped else cv2.BORDER_REPLICATE,
     )
     return restore(tile)
 
@@ -150,7 +150,7 @@ def stabilise(source, matrix, ratio, fps, stats):
             if np.linalg.norm(measured[:2])>.022 or abs(measured[2])>.02:stats['moving']=True
         move=button_rim.placement(pose)
         move[:2,2]/=scale
-        return pose, warp(rgb, matrix @ move)
+        return pose, warp(rgb, matrix @ move, clipped=stats.get('clipped',False))
 
     for _, frame in source:
         corr=None
@@ -252,7 +252,7 @@ def stream(task, quad, fps, stats, guard, left_view=None, *, as_array=False):
         window = (x, y, a - x, b - y)
         base = np.float64([[1, 0, -x], [0, 1, -y], [0, 0, 1]]) @ base
     stats.update(method=plan.get('method','fixed_quad'), size=SIDE, frames=0, locked=0, moving=False, fps=fps)
-    if ratio:stats.update({k:plan[k] for k in ('ratio','inner','outer','votes','residual') if k in plan})
+    if ratio:stats.update({k:plan[k] for k in ('ratio','inner','outer','votes','residual','fit','clipped','calibration','markers','marker_error_px','outer_visible') if k in plan})
     with closing(frames(meta, start, count, fps, window, guard)) as source:
         for image in stabilise(source, base, ratio, fps, stats):
             yield image if as_array else Image.fromarray(image)

@@ -18,6 +18,9 @@ ALIASES={'task':'resume','practice':'review','analyze_by_ai':'review','model_sta
 def category(name,x):
     key=name.removeprefix('notescope_')
     if key=='render' and x.get('preview'):return 'preview'
+    # A ring-only chart request verifies framing and does not look up a song.
+    if key=='chart' and 'hand_ring' in x and set(x)<={'video','scene','test_id','hand_ring','token_budget'}:
+        return 'inspect'
     return ALIASES.get(key,key if key in LABELS else 'other')
 
 

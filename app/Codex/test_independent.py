@@ -161,6 +161,115 @@ class Preparation(unittest.TestCase):
                     call('test',**args)
             run.assert_not_called()
 
+    @unittest.skipUnless(find_spec('cv2'),'requires OpenCV')
+    def test_assisted_ring_confirmation(self):
+        import cv2,button_rim,chart_source,model_review,pending_review
+        from test_layout import physical_keys
+        cv2.setNumThreads(1)
+        mats=[physical_keys(n=n,tilt=.05,dx=147)[0] for n in range(7)]
+        samples=np.stack(mats)
+        # Several narrow obstructions break the contour into disconnected arcs.
+        for i in range(5):samples[:,:,i::42]=222
+        self.assertFalse(button_rim.recover(samples))
+        meta=dict(self.meta,width=400,height=400)
+        panels=[]
+        def sheet(m,times,rect,width,cols):
+            panels.append((list(times),rect,width,cols))
+            return Image.new('RGB',(width*cols,width+22))
+        with (patch.object(core,'probe',return_value=meta),patch.object(server,'probe',return_value=meta),
+              patch.object(neural,'ready',return_value=dict(ready=True)) as ready,
+              patch.object(sight,'frames',return_value=samples.astype('f')),
+              patch.object(sight,'locate',return_value=[]),patch.object(sight,'moving_layout',return_value=None),
+              patch.object(sight,'marker_fit',return_value=None),patch.object(server,'sheet',side_effect=sheet),
+              patch.object(chart_source,'resolve',side_effect=AssertionError('unexpected catalog request')),
+              patch.object(server.music_source,'search',return_value=dict(diagnostics=[])) as music):
+            start,image=call('ready',video=str(self.file))
+            self.assertEqual((start['state'],start['next_action']),('ring_review','notescope_chart'))
+            self.assertFalse(start.get('stopped'))
+            key=start['test_id']
+            args=start['ring_args']
+            self.assertEqual(args,dict(video=str(self.file),test_id=key,scene='handcam'))
+            self.assertTrue(image and start['full_frame'])
+            self.assertEqual((len(panels[0][0]),panels[0][1],panels[0][3]),(3,None,3))
+            token=dict(video=str(self.file),test_id=key)
+            replay,pic=call('chart',**token,replay='overview')
+            self.assertEqual((replay['state'],pic,len(panels)),('ring_review',image,1))
+            blocked('chart',**token,replay='title')
+            blocked('chart',**token,title='Demo',chart_type='dx',difficulty='MASTER')
+            blocked('chart',**token,identify=True)
+            lookup=dict(video=str(self.file),title='Demo',chart_type='dx',difficulty='MASTER',chart=str(self.csv))
+            blocked('music_search',**lookup)
+            for wrong in ([0,0,1,1],[0,.1,.3,.5],[1,.1,.2,.1],[False,.15,.45,.3],[0,0,0,0],
+                          [0.,0.,float('nan'),.3],'invalid',[0,1,2]):
+                blocked('chart',**args,hand_ring=wrong)
+            music.assert_not_called()
+            coarse=[.57,.25,.43,.50]
+            blocked('chart',**args,hand_ring=coarse,quad=[0,0,1,0,0,1,1,1])
+            blocked('chart',**token,scene='dual',hand_ring=coarse)
+            with patch.object(server,'probe',return_value=dict(meta,video=str(self.csv))):
+                blocked('chart',**args,hand_ring=coarse)
+            approved,pic=call('chart',**args,hand_ring=coarse)
+            self.assertEqual((approved['state'],approved['test_id']),('ring_verified',key))
+            self.assertEqual(approved['screening']['ring_fit']['fit'],'guided_arcs')
+            final=approved['layout_args']['hand_ring']
+            self.assertNotEqual(final,coarse)
+            self.assertEqual(prep.bind_ring(dict(hand_ring=[round(z,3) for z in final]),
+                                            prep.tickets[key])['hand_ring'],final)
+            self.assertTrue(pic)
+            self.assertEqual(call('chart',**token,replay='overview')[1],pic)
+            call('music_search',**lookup)
+            music.assert_called_once()
+            blocked('chart',**self.opts,test_id=key,offset=1.,hand_ring=[.1,.2,.3,.4])
+            calibrated,_=call('chart',**token,chart=str(self.csv),offset=1.)
+            ready.assert_called_once()
+            self.assertEqual(len(calibrated['sync_checks']),3)
+            synced=prep.bind_sync(calibrated['test_args'])
+            self.assertEqual(synced['hand_ring'],final)
+            view=sight.layout(meta,synced)
+            with patch.dict(sight._guided_fits,{},clear=True):
+                self.assertEqual(sight.layout(meta,synced),view)
+            blocked('test',**calibrated['test_args'],hand_ring=coarse)
+            rows=[]
+            for k in range(1,9):
+                u,v,_=model_review.slot(dict(k=k),None)
+                rows.append(dict(i=k,u=u,v=v,q=.5))
+            job=dict(rows=rows,final={r['i']:dict(grade='MISS') for r in rows})
+            neural.guard_clipped(job,view)
+            hidden=[r['i'] for r in rows if r.get('outside_frame')]
+            self.assertEqual(hidden,[2,3])
+            self.assertTrue(all(job['final'][i]['grade']=='UNCERTAIN' for i in hidden))
+            self.assertEqual(job['final'][6]['grade'],'MISS')
+            self.assertEqual(pending_review.read_vote(job,rows[1],dict(noteId=2,grade='MISS',frames=[2,3]),None),
+                             (None,'outside_frame'))
+            self.file.write_bytes(b'replaced')
+            self.assertFalse(sight.has_guided_fit(meta))
+            blocked('chart',**token,replay='overview')
+            with self.assertRaisesRegex(ValueError,'NS_TEST_EXPIRED'):prep.bind_sync(calibrated['test_args'])
+
+    @unittest.skipUnless(find_spec('cv2'),'requires OpenCV')
+    def test_guided_detail_reuse(self):
+        from io import BytesIO
+        import button_rim
+        frame=BytesIO()
+        Image.new('L',(540,960)).save(frame,'PNG')
+        hint=[.2,.18,.5,.3]
+        other=dict(self.meta,video=str(self.csv))
+        with (patch.dict(sight._arc_detail,{},clear=True),
+              patch.object(sight,'frames',return_value=np.zeros((7,410,230),np.float32)),
+              patch.object(sight,'frame',return_value=frame.getvalue()) as decode,
+              patch.object(button_rim,'recover',return_value=[])):
+            sight._arc_fits(self.meta)
+            sight._arc_fits(self.meta,hint)
+            self.assertEqual(decode.call_count,7)
+            self.assertFalse(sight._arc_detail)
+            sight._arc_fits(self.meta)
+            sight._arc_fits(other,hint)
+            self.assertEqual(decode.call_count,21)
+            sight._arc_fits(self.meta)
+            with patch.object(sight.time,'monotonic',return_value=10**15):
+                sight._arc_fits(self.meta,hint)
+            self.assertEqual(decode.call_count,35)
+
     def test_ready_chart(self):
         layout=dict(scene='handcam',ring=[.1,.2,.8,.4],capture=None)
         with (patch.object(neural,'ready',return_value={'ready':True}),

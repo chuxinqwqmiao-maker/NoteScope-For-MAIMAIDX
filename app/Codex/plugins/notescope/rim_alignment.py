@@ -143,6 +143,116 @@ def fit(gray):
     if best:
         return best[1:]
 
+
+def _stable_spots(frames,gray,center,extent):
+    """Persistent compact screen markers. A bright circular timing line is optional."""
+    scale=float(np.sqrt(np.prod(extent)))
+    candidates=[]
+    # Use a few exposure levels. Glare or a passing hand can merge disks in
+    # one segmentation; identical detections on other levels get one vote.
+    for level in (152,128,176):
+        _,_,stats,xy=cv2.connectedComponentsWithStats(np.uint8(gray>level),8)
+        radius=np.linalg.norm((xy-center)*2/extent,axis=1)
+        near=(radius>.70)&(radius<1.09)
+        for i in np.flatnonzero(near&(stats[:,4]>=max(5.,.000045*scale**2))&
+                                (stats[:,4]<.0032*scale**2)):
+            x,y,w,h,area=stats[i]
+            if min(w,h)<.30*max(w,h) or area<.42*w*h or max(w,h)>.092*scale:
+                continue
+            around=np.rint(xy[i]+RAYS[::45]*max(4.,max(w,h)*.90)).astype(int)
+            inside=((around>=0)&(around<[gray.shape[1],gray.shape[0]])).all(1)
+            if inside.sum()<12:
+                continue
+            a,b=around[inside].T
+            # Do not count a bright dot that only appeared on one or two frames.
+            disk=np.percentile(frames[:,y:y+h,x:x+w],80,axis=(1,2))
+            contrast=disk-np.median(frames[:,b,a],axis=1)
+            votes=(disk>=115)&(contrast>45)
+            if votes.sum()<max(3,math.ceil(.4*len(frames))):
+                continue
+            quality=votes.mean()+.25*area/(w*h)+min(.25,np.median(contrast[votes])/720.)
+            candidates.append((quality,xy[i],votes))
+    keep=[]
+    for p in sorted(candidates,key=lambda v:-v[0]):
+        if all(np.linalg.norm(p[1]-q[1])>.032*scale for q in keep):
+            keep.append(p)
+            if len(keep)>=20:
+                break
+    return keep
+
+
+def spot_plane(frames,gray,rect):
+    """Fit at least seven distinct, recurrent disks with no continuous line.
+
+    Only a proposal: the caller must still measure the physical annulus
+    independently of the display before accepting any camera geometry.
+    """
+    h,w=gray.shape
+    x,y,a,b=np.array(rect)*[w,h,w,h]
+    extent=np.array([a,b])
+    if (len(frames)<5 or min(extent)<135 or
+            not .40<min(extent)/max(extent)<.82):
+        return
+    center=np.array([x+a/2,y+b/2])
+    spots=_stable_spots(np.asarray(frames),gray,center,extent)
+    if len(spots)<7:
+        return
+    weights,xy,seen=map(np.array,zip(*spots))
+    dx,dy=((xy-center)/extent).T
+    angles=np.arctan2(dx,-dy)*N/math.tau
+    delta=_angles(angles[None,:]-LABELS[:,None])
+    scale=float(np.sqrt(a*b))
+    limit=max(2.25,.012*scale)
+    tried=set()
+    matches=[]
+    for shift in range(-48,49,6):
+        diff=np.abs(_angles(delta-shift))
+        index=(diff-weights*4).argmin(1)
+        valid=diff[np.arange(8),index]<38
+        key=tuple(np.where(valid,index,-1))
+        if valid.sum()<7 or key in tried or np.unique(index[valid]).size!=valid.sum():
+            continue
+        tried.add(key)
+        matrix,mask=cv2.findHomography(DOTS[valid],xy[index[valid]],cv2.RANSAC,limit,maxIters=150)
+        if matrix is None or not np.isfinite(matrix).all() or mask.sum()<7:
+            continue
+        distance=np.linalg.norm(project(matrix,DOTS)[:,None]-xy[None],axis=2)
+        index=distance.argmin(1)
+        valid=distance.min(1)<limit
+        ids=index[valid]
+        if len(ids)<7 or np.unique(ids).size!=len(ids):
+            continue
+        if ((seen[ids].sum(0)>=5).sum()<3 or
+                (seen[ids].sum(0)>=6).sum()<2):
+            continue
+        matrix,_=cv2.findHomography(DOTS[valid],xy[ids],0)
+        if matrix is None or not np.isfinite(matrix).all() or np.linalg.det(matrix)<=0:
+            continue
+        tilt=np.linalg.norm(matrix[2,:2])
+        if not .105<tilt<.36:
+            continue
+        pred=project(matrix,DOTS)
+        error=np.linalg.norm(pred[valid]-xy[ids],axis=1)
+        if error.max()>limit or error.mean()>.55*limit:
+            continue
+        # Resolve cyclic label aliases by the top two targets, not by the
+        # nearest individual key in a strongly foreshortened side of the ring.
+        px,py=((pred-center)/extent).T
+        rot=np.abs(_angles(np.arctan2(px,-py)*N/math.tau-LABELS))
+        if rot[[0,7]].max()>42 or rot.max()>86 or rot.mean()>48:
+            continue
+        score=valid.sum()-error.mean()/limit-rot[[0,7]].mean()/60.
+        matches.append((score,matrix,int(valid.sum()),float(error.max())))
+    if not matches:
+        return
+    matches.sort(key=lambda v:-v[0])
+    _,best,count,error=matches[0]
+    if any(np.linalg.norm(project(m,DOTS)-project(best,DOTS),axis=1).max()>2*limit
+           for _,m,_,_ in matches[1:]):
+        return
+    return best,count,error
+
+
 def _crop(meta,rect):
     x,y,w,h=np.float64(rect)*np.float64([meta['width'],meta['height']]*2)
     if min(w,h)<118:

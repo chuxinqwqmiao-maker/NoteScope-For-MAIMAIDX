@@ -23,7 +23,7 @@ INSTRUCTION = (
     "星尾先查 F1–F3 的提前判定条和等级小字，与同键星头分开。TOUCH 查 F5–F8 手移开时的原字，排除邻键。"
     "星星尾灰条 TOO LATE 填 MISS 和 too_late=true。FAST/LATE 单独出现不能定等级。"
     "遮挡、残影、只有特效、相邻音符难区分或看不清均填 UNCERTAIN，省略 frames。"
-    "禁止按分数反推。按 next_action 继续到结束。图没显示可重新 show，无法看图用 finish 保留待核。"
+    "outside_frame 表示判定中心已出画，保留 UNCERTAIN。禁止按分数反推。按 next_action 继续到结束。图没显示可重新 show，无法看图用 finish 保留待核。"
 )
 
 
@@ -157,6 +157,8 @@ def show(job):
         title = f"#{i}      {q:.3f}s      {r['kind']}     {r['label']}     " + ("SLIDE END" if tail else "")
         draw.text((13, y), title, font=font(size=19), fill="#76f6ef")
         notes.append(dict(noteId=i, kind=r["kind"], lane=r["label"], slide_end=tail, q=round(q, 4)))
+        if r.get("outside_frame"):
+            notes[-1]["outside_frame"]=True
         if tail:
             notes[-1]["route"]=str(r["slide"].get("start",""))+r["slide"].get("route","")
         hashes = []
@@ -184,6 +186,8 @@ def read_vote(job, row, item, evidence):
     i, g, q = row["i"], item.get("grade"), row["q"]
     if g not in GRADES:
         raise ValueError("不支持的判定等级。")
+    if row.get("outside_frame") and g!="UNCERTAIN":
+        return None, "outside_frame"
     if g == "UNCERTAIN":
         if set(item) != {"noteId", "grade"}:
             raise ValueError("待核请只填 noteId 和 UNCERTAIN。")

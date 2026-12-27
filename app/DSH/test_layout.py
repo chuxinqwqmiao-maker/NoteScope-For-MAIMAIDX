@@ -143,6 +143,166 @@ def check_button_rings():
     print('PASS physical rings, line off/on, tilt, occlusion, motion, missing boundaries and user framing')
 
 
+
+
+def steep_camera(*,side=1,markers=8,inner=True,outer=True,activity=True,keys=True,glare=False,off_grid=False):
+    """Two planes, partial outer arcs, perspective and isolated dots without a timing line."""
+    import cv2,button_rim as br,rim_alignment as ra
+    w,h=432,768
+    roll=math.radians(-15*side)
+    c,s=math.cos(roll),math.sin(roll)
+    K=np.float64([[1,0,w*(.5+.152*side)],[0,1,h*.52],[0,0,1.]])
+    P=K@np.float64([[128*c,-128*s,0],[221*s,221*c,0],[.247*side,.05,1.]])
+    B=P@np.float64([[1.14,0,.084*side],[0,1.14,.03],[0,0,1]])
+    y,x=np.mgrid[:h,:w]
+    grid=np.stack((x,y),axis=-1)
+    surface=br.project(np.linalg.inv(B),grid)
+    radial=np.linalg.norm(surface,axis=2)
+    phi=np.arctan2(surface[...,0],-surface[...,1])
+    disks=np.zeros((h,w),np.uint8)
+    for j,point in enumerate(ra.DOTS[:markers]):
+        center=point*(.92 if off_grid and j%2 else 1.)
+        shape=br.project(P,center+.029*br.RAYS)
+        cv2.fillConvexPoly(disks,np.rint(shape).astype('int32'),1)
+    seq=[]
+    for n in range(7):
+        screen=38.+20*np.sin(phi*5.0+(n if activity else 0)+radial*3.)
+        buttons=124.+15*np.sin(4*phi+(n if keys else 0))
+        image=np.where((radial<1.)&inner,screen,buttons)
+        if outer:image[radial>1.34]=220.
+        image[disks==1]=225.
+        if glare and n in (0,3):image[(x>w*.48)&(y<h*.35)]=195.
+        image+=np.random.default_rng(24+n).normal(0,2.,image.shape)
+        seq.append(cv2.GaussianBlur(np.uint8(image),(3,3),.58))
+    roi=br._bounds(B,[w,h])[0]
+    return np.stack(seq),P,B,roi.tolist()
+
+
+def check_steep_camera():
+    import button_rim as br, tempfile
+    from unittest.mock import patch
+    for opts in ({},{'side':-1,'glare':True},{'markers':7}):
+        seq,P,B,hint=steep_camera(**opts)
+        found=br.recover(seq,hint)
+        assert len(found)==1,(opts,found)
+        result=found[0]
+        physical=result['physical']
+        assert physical['fit']=='guided_arcs' and physical['calibration']=='fixed_dots'
+        assert physical['markers']==opts.get('markers',8)
+        assert physical['votes']>=4 and .28<=physical['outer_visible']<.80
+        for name,plane,scale in [('screen',P,1.095),('plastic',B,br.MARGIN)]:
+            quad=result['plane'] if name=='screen' else physical['quad']
+            measured=np.array(quad).reshape(-1,2)*[432,768]
+            back=br.project(np.linalg.inv(plane),measured)
+            delta=np.linalg.norm(back-br.CORNERS*scale,axis=1)
+            assert delta.max()<.025,(name,delta)
+    with tempfile.TemporaryDirectory() as td:
+        path=Path(td)/'oblique.avi'
+        path.touch()
+        meta=dict(video=str(path),duration=10.,width=432,height=768)
+        with patch.object(sight,'frames',return_value=seq.astype('f')),\
+             patch.object(sight,'describe',return_value=dict(code='NS_RING_REVIEW',message='needs box')),\
+             patch.object(sight,'marker_fit',side_effect=AssertionError('must use calibrated screen plane')),\
+             patch.dict(sight._guided_fits,{},clear=True):
+            c=sight.confirm_ring(meta,hint)
+            args=dict(scene='handcam',hand_ring=c['ring'])
+            view=sight.layout(meta,args)
+            assert view['quad']==c['plane'] and view['quad']!=view['left_view']['quad']
+            assert view['marker_fit']['markers']==7 and view['marker_fit']['method']=='fixed_dots'
+            sight._guided_fits.clear()
+            assert sight.layout(meta,args)==view
+    for opts in ({'markers':6},{'inner':False},{'outer':False},{'activity':False},
+                 {'keys':False},{'off_grid':True}):
+        seq,_,_,hint=steep_camera(**opts)
+        assert not br.recover(seq,hint),opts
+    print('PASS steep perspective, parallax, fixed markers, glare, restart and invalid cabinets')
+
+
+
+def check_arc_recovery():
+    """Physical geometry only. The ground truth is the known camera matrix."""
+    from unittest.mock import patch
+    import tempfile
+    try:import cv2,button_rim as br
+    except ImportError:return
+    cv2.setNumThreads(1)
+
+    check_steep_camera()
+
+    def sequence(**opts):
+        pairs=[physical_keys(n=i,tilt=.05,**opts) for i in range(7)]
+        return np.stack([im for im,_ in pairs]),pairs[0][1]
+
+    for dx,dy,cover in [(0,-125,True),(-125,0,True),(0,143,False),(147,0,False)]:
+        images,truth=sequence(dx=dx,dy=dy,cover=cover)
+        found=br.recover(images)
+        assert len(found)==1,(dx,dy,found)
+        c=found[0]
+        view=c['physical']
+        assert view['clipped'] and view['votes']>=4 and view['fit']=='arcs'
+        assert max(c['ring'][0]+c['ring'][2],c['ring'][1]+c['ring'][3])<=1.00001
+        assert np.linalg.norm(np.array(view['center'])*400-truth[:2,2])<2.
+        # A visible-only rectangle stretched to a square would fail at the missing arc.
+        restored=cv2.getPerspectiveTransform(br.CORNERS,np.float32(c['plane']).reshape(4,2)*400)
+        for r in (1.,1.325):
+            points=br.project(np.linalg.inv(truth)@restored,br.RAYS*r)
+            assert abs(np.linalg.norm(points,axis=1)-r).max()<.045
+    with tempfile.TemporaryDirectory() as td:
+        path=Path(td)/'geometry.avi'
+        path.touch()
+        meta=dict(video=str(path),duration=8.,width=400,height=400)
+        # No surviving first-pass candidates, no timing markers, no user crop.
+        with patch.object(sight,'frames',return_value=images.astype('f')),\
+             patch.object(sight,'locate',return_value=[]),\
+             patch.object(sight,'moving_layout',return_value=None),\
+             patch.object(sight,'marker_fit',return_value=None):
+            info=sight.describe(meta)
+            assert info['code']=='OK' and info['ring_fit']['fit']=='arcs'
+            v=sight.layout(meta,dict(scene='handcam'))
+            assert v['quad']!=v['left_view']['quad'] and max(v['quad'])>1.
+            assert v['left_view']['clipped'] and v['left_view']['method']=='button_rings'
+            assert not v.get('marker_fit')
+            q=[.1,.2,.9,.2,.1,.8,.9,.8]
+            manual=sight.layout(meta,dict(scene='handcam',quad=q))
+            assert manual['left_view']==dict(method='manual_quad',quad=q)
+            other=path.with_name('still.avi')
+            other.touch()
+            with patch.object(sight,'frames',return_value=np.repeat(images[:1],7,0)):
+                still=sight.describe(dict(meta,video=str(other)))
+                assert still['code']=='NS_NOT_MAIMAI'
+    hint=[.59,.27,.41,.47]
+    # Stationary plastic, alternating stills, grain, missing boundaries, and
+    # extreme extrapolation must not become a cabinet just because AI drew a box.
+    for negative in (np.repeat(images[:1],7,0),np.repeat(images[:2],3,0),
+                     np.random.default_rng(42).integers(0,255,images.shape).astype('uint8'),
+                     sequence(dx=147,outer=False,line=True)[0],
+                     sequence(dx=147,inner=False)[0],sequence(dx=185)[0]):
+        assert not br.recover(negative)
+        assert not br.recover(negative,hint)
+    # A weak, clipped candidate without a plane must not turn into a stretched crop.
+    with patch.object(sight,'frames',return_value=images),patch.object(sight,'_arc_fits',return_value=[]),\
+         patch.object(sight,'marker_fit',return_value=None) as plane:
+        weak=dict(motion=.68,outer=.42,strength=.52,ring=[.47,.03,.53,.47])
+        prior=sight.classify([weak])
+        assert prior['code']=='NS_HANDCAM_UNCLEAR'
+        assert sight._arc_screening(meta,prior)['code']=='NS_RING_REVIEW'
+        plane.return_value={'markers':8}
+        assert sight._arc_screening(meta,prior) is None
+        plane.return_value=None
+        prior=sight.classify([dict(weak,ring=[.26,.23,.53,.47])])
+        assert sight._arc_screening(meta,prior) is None
+    # Multiple independent views must not be selected by score or size alone.
+    whole=sequence()[0]
+    both=np.concatenate([whole,whole],axis=2)
+    fits=br.recover(both)
+    assert len(fits)==2, fits
+    with patch.object(sight,'frames',return_value=both),patch.object(sight,'_arc_fits',return_value=fits):
+        assert sight._arc_screening(dict(video='multi'),sight.classify([]))['code']=='NS_RING_REVIEW'
+    assert not br.recover(both,[0,0,1,1])
+    print('PASS partial arcs, camera projection, occlusion, no timing line, negative scenes and ambiguity')
+
+
 if __name__=='__main__':
     run()
     check_button_rings()
+    check_arc_recovery()

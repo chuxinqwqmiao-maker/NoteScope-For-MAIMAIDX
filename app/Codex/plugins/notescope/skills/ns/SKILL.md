@@ -3,7 +3,7 @@ name: ns
 description: 分析手元、手元复盘、舞萌 DX 视频分析、看掉分或定位失误。收到“分析手元”“帮我复盘这段舞萌视频”“看看这把掉在哪”“用 NoteScope 分析”等请求，无需写插件名或指令，和 /ns、$ns 一样默认用 /ns test。也可查谱故障或恢复原任务。
 ---
 
-# NoteScope · 公开版 v1.0.2.1
+# NoteScope · 公开版 v1.0.2.2
 
 新视频分析只用 **/ns test**。用户说“分析手元”“复盘一下”“帮我找掉分”“这局哪里判错”“用 NoteScope 看看这段视频”等，或附视频发送 `/ns`、`$ns`、`/ns test`，均直接执行同一流程。没有必要追问模式，也不要让用户重新输入命令。先调用一次 notescope_ready 并传入 video，然后查谱、校时、调用 notescope_test。本地网络先判，当前对话按需复核待核帧，不采集，不写训练库。
 
@@ -20,7 +20,7 @@ description: 分析手元、手元复盘、舞萌 DX 视频分析、看掉分或
 
 ## 独立判定流程
 
-- `/ns test` 第一步只调用一次 notescope_ready 并传 video。直接看内嵌样帧，确认手元、完整曲名（保留副标题及标点）、谱种、难度和取景。不要用网页搜索代替插件查谱，difficulty 只填难度名，不含 DX、等级数字或加号。传 video、test_id、scene、title、chart_type（dx 或 standard）、difficulty（BASIC、ADVANCED、EXPERT、MASTER 或 Re:MASTER）给 notescope_chart。省略 chart 时先复用已验缓存。联网时先查国服，缺少该曲、谱种或难度才查日服。插件核对 Simai 版本、难度和五项物量后缓存。若用户指定了本机文件，直接传 chart 和 level。曲名候选须对照画面确认，参数不变时不要重复调用。公开源无匹配再核实本机候选，不能确认时报告错误码和缺项。沿用返回的 chart、level，直接查看内嵌的首中尾校时图。图未显示用原 video、test_id 调 notescope_chart，传 replay=overview 或 sync。曲名不清时先沿用 video、test_id 调 notescope_chart 传 replay=title 补看曲名卡和结算。仍不清楚再单独用 identify=true 查曲库，可传部分 title，省略时仅在本机读曲名卡。候选不作定论，必要时请玩家补充。同名时按曲师、BPM、物量确认后传 chart_id。只有确认地区才指定 chart_region=cn 或 jp。确认后去掉 identify 和 replay，沿用原编号查谱，不重开 ready。禁止使用 read_image、脚本下载、上传视频或路径。确认后按下方混音规则先查找并验证同版音源，默认保留手元并补音乐。确认同步图后合并 test_args（video、sync_id）、已核验的 audio_args 和本轮计量参数调用 notescope_test。时间轴已保存在本机，不传 test_id，不自行添加 offset、anchors 或 mirror。仅 NS_TEST_ARGUMENTS 可在原轮纠正。先用本地 ONNX 和 R8 判定。有 next_action=notescope_pending 时，用 pending_args 调 notescope_pending，直接读内嵌 READ 图。逐页 submit 本页每颗编号和判定，看清同一等级且能唯一归属才附上两个帧号，否则填 UNCERTAIN。仅 FAST 或 LATE 不定等级。无图可 show，无法看图用 finish 保留待核。用户明确要求纯本地判定时，给 notescope_test 传 ai_review=false。收到 render_args 后再预览和导出。禁止另行截帧、读文件、OCR 补判、按分数反推或入库。失败或暂停时停止。报告本机耗时、覆盖率和 pending_count，覆盖率不能代表准确率。
+- `/ns test` 第一步只调用一次 notescope_ready 并传 video。若返回 ring_review，直接看三张原图，确认手和实体外键后，仅用 ring_args 加 hand_ring=[左,上,宽,高] 调 notescope_chart。按单张图 0–1 框出外键内缘以内的可见圆屏，出画处框到图边。收到 ring_verified 才沿用 layout_args 继续查谱。看不清或核验失败就停止，勿猜、勿重开 ready。直接看内嵌样帧，确认手元、完整曲名（保留副标题及标点）、谱种、难度和取景。不要用网页搜索代替插件查谱，difficulty 只填难度名，不含 DX、等级数字或加号。传 video、test_id、scene、title、chart_type（dx 或 standard）、difficulty（BASIC、ADVANCED、EXPERT、MASTER 或 Re:MASTER）给 notescope_chart。省略 chart 时先复用已验缓存。联网时先查国服，缺少该曲、谱种或难度才查日服。插件核对 Simai 版本、难度和五项物量后缓存。若用户指定了本机文件，直接传 chart 和 level。曲名候选须对照画面确认，参数不变时不要重复调用。公开源无匹配再核实本机候选，不能确认时报告错误码和缺项。沿用返回的 chart、level，直接查看内嵌的首中尾校时图。图未显示用原 video、test_id 调 notescope_chart，传 replay=overview 或 sync。曲名不清时先沿用 video、test_id 调 notescope_chart 传 replay=title 补看曲名卡和结算。仍不清楚再单独用 identify=true 查曲库，可传部分 title，省略时仅在本机读曲名卡。候选不作定论，必要时请玩家补充。同名时按曲师、BPM、物量确认后传 chart_id。只有确认地区才指定 chart_region=cn 或 jp。确认后去掉 identify 和 replay，沿用原编号查谱，不重开 ready。禁止使用 read_image、脚本下载、上传视频或路径。确认后按下方混音规则先查找并验证同版音源，默认保留手元并补音乐。确认同步图后合并 test_args（video、sync_id）、已核验的 audio_args 和本轮计量参数调用 notescope_test。时间轴已保存在本机，不传 test_id，不自行添加 offset、anchors 或 mirror。仅 NS_TEST_ARGUMENTS 可在原轮纠正。先用本地 ONNX 和 R8 判定。有 next_action=notescope_pending 时，用 pending_args 调 notescope_pending，直接读内嵌 READ 图。逐页 submit 本页每颗编号和判定，看清同一等级且能唯一归属才附上两个帧号，否则填 UNCERTAIN。仅 FAST 或 LATE 不定等级。无图可 show，无法看图用 finish 保留待核。用户明确要求纯本地判定时，给 notescope_test 传 ai_review=false。收到 render_args 后再预览和导出。禁止另行截帧、读文件、OCR 补判、按分数反推或入库。失败或暂停时停止。报告本机耗时、覆盖率和 pending_count，覆盖率不能代表准确率。
 
 双画面传 scene=dual、内录框 capture 和实体圆屏框 hand_ring。仅手元传 scene=handcam。只有明确是整曲时才用 scope=full。确认查谱校时后按 test_args 执行，不手抄时间轴。预算或任务暂停时保留 task_id 和进度。
 
