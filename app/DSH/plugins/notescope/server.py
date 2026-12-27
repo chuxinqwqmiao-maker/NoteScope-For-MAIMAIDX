@@ -403,7 +403,8 @@ def _route(name,x,starts):
  dur=meta['duration']
  if name=='notescope_music_search':
   info=sight.describe(meta)
-  if info['code']=='NS_NOT_MAIMAI':raise sight.Reject(info['code'],info['message'])
+  if info['code']=='NS_NOT_MAIMAI' or (info['code']=='NS_RING_REVIEW' and not sight.has_guided_fit(meta)):
+   raise sight.Reject(info['code'],info['message'])
   # Some hosts look for the soundtrack before they ask for the chart.
   # Reuse the same verified chart in either order, including original-audio tests.
   found=None
@@ -427,6 +428,12 @@ def _route(name,x,starts):
    import test_prep
    if 'replay' in x:return test_prep.replay(meta,x,sys.modules[__name__])
    item=test_prep.ticket(meta,x)
+   if item.get('ring_request'):
+    return test_prep.confirm_layout(sys.modules[__name__],meta,x,item)
+   x=test_prep.bind_ring(x,item)
+  elif 'hand_ring' in x and set(x)<={'video','scene','hand_ring','token_budget'}:
+   import test_prep
+   return test_prep.confirm_layout(sys.modules[__name__],meta,x)
   if x.get('identify') or ('test_id' in x and x.get('title') and not x.get('chart')
                           and not (x.get('chart_type') and x.get('difficulty'))):
    import song_match
@@ -497,6 +504,10 @@ def _route(name,x,starts):
   times=x.get('times') or [max(0,min(dur-.1,t)) for t in (0,2,dur*.35,dur*.8,dur-2,dur-.25)]
   if not all(0<=t<=dur for t in times):raise ValueError('时间点超出视频')
   info=sight.describe(meta)
+  if info['code']=='NS_RING_REVIEW' and not any(k in x for k in ('times','region','width','columns')):
+   import test_prep
+   request,image=test_prep.ring_request(sys.modules[__name__],meta)
+   return dict(**meta,screening=info,**request),image
   recognized=music_source.recognize(meta) if 'times' not in x and info.get('hand_ring') else []
   if (not any(k in x for k in ('times','region','width','columns')) and info.get('code')!='NS_NOT_MAIMAI'
       and meta['width']<meta['height']<=4*meta['width']):
@@ -646,7 +657,7 @@ tools=[
  tool('evidence','逐帧检查具体判定文字或单个计数格，返回该时刻证据编号。不能用结算页。',['video','t','region'],**V,**R,t=num('手元内候选秒，选择判定字最清晰的画面'),rotation=num('原片判定字逆时针转正角度，-180 到 180，正向传 0，省略则按圆屏位置估计。示例：屏幕右侧顺时针躺倒的字传 90')),
  tool('mix','原画面叠加同曲参考音轨，默认生成十秒试听。确认后再用 preview=false 导出完整视频。',['video','output_dir'],**V,**MIX,scene=field('string','已核实的手元版式，自动检索混音时必填',enum=['handcam','dual']),hand_ring=arr('手元圆屏框'),capture=arr('内录框'),output_dir=s('本地绝对目录，自动新建子目录'),preview=flag('默认 true，false 导出全片'),start=num('试听开始的手元秒数，默认在重合段内')),
  tool('inspect','NoteScope 舞萌 DX 手元分析入口。按时间采样查看本地原片、判定和结算。',['video'],**V,**R,times=arr('视频秒列表，最多60帧'),width=field('integer','每张图的宽度'),columns=field('integer','列数')),
- tool('chart','传 video、title、chart_type、difficulty 查国服，缺谱再查日服。校验五项物量，主来源缺谱或物量不符时按谱面 ID 核对 WMC 备用文本。指定 chart 时只用本机文件。独立测试加 test_id、scene 自动校时。认歌困难可用 identify=true 仅查候选。',['video'],**V,**T,**C,**MIX,
+ tool('chart','传 video、title、chart_type、difficulty 查国服，缺谱再查日服。校验五项物量，主来源缺谱或物量不符时按谱面 ID 核对 WMC 备用文本。指定 chart 时只用本机文件。独立测试加 test_id、scene 自动校时。取景为 ring_review 时先仅传 ring_args 加 hand_ring，核验实体外键。认歌困难可用 identify=true 仅查候选。',['video'],**V,**T,**C,**MIX,
       identify=flag('仅返回曲目候选，不下载谱面、不校时。可传部分 title。独立测试带原 test_id 且省略 title 时，只在本机读曲名卡，必须对照画面确认后再查谱。'),
       chart_id=field('integer','仅查谱时传已核对的谱面 ID，区分同名曲。DX 为 1 开头的五位数字，标准为一至四位。仍须传谱种和难度。',minimum=1,maximum=19999),
       chart_region=field('string','只有确认地区时指定。默认先国服，缺谱再查日服。地区间物量冲突时不会自行切换。',enum=['cn','jp']),

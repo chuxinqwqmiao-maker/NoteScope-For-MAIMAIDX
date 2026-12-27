@@ -34,7 +34,7 @@ def execute(name,x):
             return chart_source.diagnose(server.HOST,server.progress),None
         return dict(version=VERSION,platform=server.HOST,theme='circle',vision='分析手元、复盘视频和查掉分默认 /ns test。先用 notescope_ready 读取视频，按返回的 test_id 查谱。',local_judgement=True,execution='local_python',ocr='song_lookup_only',training=False,
                     workflow=VERSION,display_version='v'+VERSION,default_workflow='test',natural_workflow='test',delivery_policy='notescope_only',default_command='/ns test',first_tool='notescope_ready',default_review_scope='focused',usage_reporting='per_turn' if server.HOST=='Codex' else 'elapsed_only',restartable=True,work_roles=['sources','layout','judge'],default_token_budget=session_store.default_budget(server.HOST),token_budget_enabled=False,focused_limits={'notes':4,'pages':None,'splits':None},
-                    chart_download=True,chart_cache=True,chart_regions=['cn','jp'],inline_replay=True,test_chart_checks=True,test_argument_retry=True,local_export_wait=True,sync_binding=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(test='onnx_then_review'),ai_review=True,weights_path=str(detector.default_path()),
+                    chart_download=True,chart_cache=True,partial_ring_fit=True,assisted_ring_check=True,chart_regions=['cn','jp'],inline_replay=True,test_chart_checks=True,test_argument_retry=True,local_export_wait=True,sync_binding=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(test='onnx_then_review'),ai_review=True,weights_path=str(detector.default_path()),
                     separate_api=False,calibration='chart_sync',weights_found=detector.default_path().is_file(),r61=r61_review.status(),r8=r8_review.status(),video_search=bool(server.music_source.downloader()),tools=[t['name'] for t in server.tools],
                     tail_feedback=neural.tail_status(),chart_sources=['simai','wmc'],
                     song_lookup=song_match.status(),
@@ -96,7 +96,7 @@ def main(client='Codex'):
              centers=arr('斜拍校正可选。1到8键在取景框内对应判定文字的归一化 x,y,转正角度，共24个数'))
     weights=s('可信本地专用 YOLO ONNX 路径，默认读取已部署权重')
     server.tools.extend([
-        tool('ready','新视频、分析手元、复盘、查掉分或 /ns 默认走 /ns test，第一步只调用本工具一次。传 video，检查权重、类别和实际推理。直接看内嵌样帧，勿用 read_image。用 test_id 调 notescope_chart。认不清曲名先传 replay=title 补图，再单独用 identify=true 查候选。确认后沿用原编号查谱。model_profile 显示实际加载的基础网络。',[],judge_model=weights,**V),
+        tool('ready','新视频、分析手元、复盘、查掉分或 /ns 默认走 /ns test，第一步只调用本工具一次。传 video，检查权重、类别和实际推理。直接看内嵌样帧，勿用 read_image。ring_review 先按 ring_args 加 hand_ring 交给 notescope_chart 本地核验。用 test_id 调 notescope_chart。认不清曲名先传 replay=title 补图，再单独用 identify=true 查候选。确认后沿用原编号查谱。model_profile 显示实际加载的基础网络。',[],judge_model=weights,**V),
         tool('library','统计本机训练库的可用样本、来源数量、缺少的类别及人工标注。不会开始训练。',[]),
         tool('test','/ns test 独立测试。确认校时图后只需传 test_args 里的 video 和 sync_id，另合入 audio_args、任务和计量编号。不要重写时间轴或传 test_id。仅 NS_TEST_ARGUMENTS 表示尚未启动，可更正参数后原轮提交。先由 ONNX 判定，只复核本轮待核关键帧，不入库。推理失败即停。成功按 render_args 预览再导出。',['video'],**common,judge_model=weights,sync_id=s('本轮确认过的校时编号，自动还原谱面、取景、镜像和时间轴。不使用编号时需手动传 chart、scene 和准确校时。'))])
     verdict=field('object',required=['noteId','grade'],additionalProperties=False,properties=dict(

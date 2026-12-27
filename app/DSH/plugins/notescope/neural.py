@@ -226,6 +226,32 @@ def _evaluate(j,x,net,mr,fps):
     if j.get('sampling',{}).get('word_probes'):
         j['sampling']['word_confirmed']=sum(v.get('source')=='word_track' for v in j['final'].values())
 
+def guard_clipped(job,view):
+    """A reconstructed screen has geometry outside the video, never grade evidence there."""
+    left=(view or {}).get('left_view') or {}
+    if left.get('fit') in ('arcs','guided_arcs'):
+        fields=('fit','center','radii','inner','outer','ratio','votes','residual','clipped',
+                'calibration','markers','marker_error_px','outer_visible')
+        job.setdefault('sampling',{})['button_rim']={key:left[key] for key in fields if key in left}
+    if not left.get('clipped') or not view.get('quad') or view.get('capture'):
+        return
+    import button_rim as rim
+    import numpy as np
+    rows=job['rows']
+    projection=rim.cv2.getPerspectiveTransform(rim.CORNERS,np.float32(view['quad']).reshape(4,2))
+    centers=np.float32([[row['u'],row['v']] for row in rows])
+    positions=rim.project(projection,centers*2-1)
+    count=0
+    for row,xy in zip(rows,positions):
+        if np.all((xy>=0)&(xy<1)):
+            continue
+        row['outside_frame']=True
+        i=row['i']
+        job['final'][i]=pending(i,'判定中心在原片画面外，无可靠等级证据')
+        count+=1
+    job.setdefault('sampling',{})['outside_frame']=count
+
+
 def run(j,x,*,project=None,view=None):
     import model_review as mr
     net=load(x)
@@ -235,6 +261,7 @@ def run(j,x,*,project=None,view=None):
     if j.get('scene')=='dual' and j.get('temporal_models'):
         import dual_review
         dual_review.recover(j,project,view,x,net,mr,_evaluate,fps)
+    guard_clipped(j,view)
     if j.get('mode_name')=='test' and j.get('temporal_models'):
         import r8_review
         r8_review.review(j,project,view,x,model_profile(net),mr.stopped)

@@ -24,6 +24,11 @@ class StageUsage(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name)
 
+    def test_ring_only_call_is_framing(self):
+        params=dict(video='fixture',scene='handcam',test_id='ticket',hand_ring=[.1,.2,.6,.7])
+        self.assertEqual(stages.category('notescope_chart',params),'inspect')
+        self.assertEqual(stages.category('notescope_chart',dict(params,title='Demo')),'chart')
+
     def test_end_to_end(self):
         key=str(uuid.uuid4())
         ctx=('opaque',key,'turn')

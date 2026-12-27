@@ -108,9 +108,16 @@ def confirmed_rim(images,gx,gy,meta):
         yield dict(seed=(cx,cy,rx,ry),strength=round(strength,3),motion=round(moving,3),
                    outer=round(outer,3),rim_support=support,**fit)
 
+def _snow(images):
+    strip=images[:,::5,:].astype(np.float32,copy=False)
+    return np.mean(abs(np.diff(strip,axis=2))>28)>.60
+
+
 def locate(meta):
     a=frames(meta);_,h,w=a.shape
     if np.mean(a.std(0)>9)<.006:return []
+    # White noise has strong gradient peaks at practically every radius.
+    if _snow(a):return []
     avg=np.median(a,axis=0)
     # Vote for centres across a range of radii from stable oriented edges.
     sm=(avg*4+np.roll(avg,1,0)+np.roll(avg,-1,0)+np.roll(avg,1,1)+np.roll(avg,-1,1))/8
@@ -328,6 +335,103 @@ def _verified_ring(meta,info):
 
 
 _button_fits={}
+_arc_detail={}
+
+
+def _detail_frames(meta,width):
+    images=[]
+    for pos in (.09,.24,.41,.56,.72,.86,.94):
+        image=frame(meta,pos*meta['duration'],width=width)
+        with Image.open(io.BytesIO(image)) as raw:
+            images.append(np.asarray(raw.convert('L')))
+    return images
+
+
+def _arc_fits(meta,hint=None):
+    """A second search, independent of the inscribed-circle score and timing markers."""
+    import subprocess
+    try:
+        import button_rim
+    except ImportError:
+        return []
+    errors=(ValueError,OSError,subprocess.SubprocessError,button_rim.cv2.error,np.linalg.LinAlgError)
+    try:
+        images=frames(meta)
+        # Keep at most one failed pass for the immediate guided check. No
+        # extra disk cache, at most seven 864 x 960 grayscale images in RAM.
+        width=min(meta['width'],864,round(960*meta['width']/meta['height']))
+        key=sig(meta),width
+        previous=_arc_detail.pop(key,None)
+        _arc_detail.clear()
+        found=button_rim.recover(images,hint)
+        if not found and width>1.35*images.shape[2]:
+            if previous and time.monotonic()-previous[0]<120:
+                detail=previous[1]
+            else:
+                detail=_detail_frames(meta,width)
+            found=button_rim.recover(detail,hint)
+            if hint is None and not found:
+                _arc_detail[key]=(time.monotonic(),detail)
+        return found
+    except errors:
+        return []
+
+
+def _arc_screening(meta,info):
+    if (not meta.get('video') or info.get('capture') or
+            info.get('code') not in ('NS_HANDCAM_UNCLEAR','NS_NOT_MAIMAI')):
+        return
+    images=frames(meta)
+    if np.mean(images.std(0)>9)<.006 or _snow(images):
+        return
+    found=_arc_fits(meta)
+    if len(found)==1:
+        c=found[0]
+        x,y,w,h=c['ring']
+        # Do not select between a cabinet and a second plausible moving screen.
+        if not any(other['strength']>=.49 and other['motion']>=.12 and b>.19 and
+                   (abs(i+a/2-x-w/2)>.42*(a+w) or abs(j+b/2-y-h/2)>.42*(b+h))
+                   for other in info['candidates'] for i,j,a,b in [other['ring']]):
+            return dict(code='OK',layout='handcam',hand_ring=c['ring'],capture=None,
+                        candidates=[c,*info['candidates'][:3]],ring_fit=c['physical'],
+                        message='多帧外键内外弧已通过本地检验。请查看样帧确认实体按键和手部操作。')
+    if info.get('hand_ring') and not found:
+        # Clamping a weak candidate against the frame edge shifts its centre.
+        # Keep a legacy in-frame crop or an independently calibrated plane.
+        x,y,w,h=info['hand_ring']
+        if min(x,y,1-x-w,1-y-h)>.002 or marker_fit(meta,info['hand_ring']):
+            return
+    return dict(code='NS_RING_REVIEW',candidates=found,ambiguous=bool(found),
+                message='圆屏定位待确认。仅在原图能分清实体机台与操作中的手时框选可见圆屏，交由本地核验。')
+
+
+_guided_fits={}
+
+
+def has_guided_fit(meta):
+    source=sig(meta)
+    return any(k[0]==source for k in _guided_fits)
+
+
+def confirm_ring(meta,hint):
+    """An assistant may point to a cabinet. Only measured pixels can approve it."""
+    try:
+        if not isinstance(hint,(list,tuple)) or any(type(t) not in (int,float) for t in hint):
+            raise ValueError()
+        rect=box(hint)
+    except (TypeError,ValueError,OverflowError):
+        raise Reject('NS_RING_BOX','请按一张原图填写可见圆屏的 [左,上,宽,高]，坐标按原图宽高归一化到 0–1。')
+    source=sig(meta)
+    if (source,rect) in _guided_fits:
+        return _guided_fits[source,rect]
+    found=_arc_fits(meta,rect)
+    if len(found)!=1:
+        raise Reject('NS_RING_UNVERIFIED','框内无法唯一核实多帧内外弧、圆心及动态画面。已停止，请提供能看清更多实体外键的原片。')
+    candidate=found[0]
+    if len(_guided_fits)>=24:
+        _guided_fits.pop(next(iter(_guided_fits)))
+    _guided_fits[source,tuple(candidate['ring'])]=candidate
+    return candidate
 
 
 def button_fit(meta,ring):
@@ -352,12 +456,7 @@ def button_fit(meta,ring):
                   round(344/max(.1,ring[2])))
         if ring[2]*samples.shape[2]<190 and width>1.25*samples.shape[2]:
             try:
-                detailed=[]
-                for pos in (.09,.24,.41,.56,.72,.86,.94):
-                    image=frame(meta,pos*meta['duration'],width=width)
-                    with Image.open(io.BytesIO(image)) as raw:
-                        detailed.append(np.asarray(raw.convert('L')))
-                result=button_rim.detect(detailed,ring)
+                result=button_rim.detect(_detail_frames(meta,width),ring)
             except errors:
                 pass
         if not result:result=button_rim.detect(samples,ring)
@@ -395,14 +494,33 @@ def display_view(meta,scene,ring,quad,matched):
                 quad=[x,y,x+w,y,x,y+h,x+w,y+h])
 
 
+def _suspect_small_ring(meta,info):
+    if info.get('layout')!='handcam' or not info.get('hand_ring'):
+        return False
+    c=next((c for c in info['candidates'] if c['ring']==info['hand_ring']),{})
+    width,height=meta['width'],meta['height']
+    _,_,w,h=info['hand_ring']
+    return (max(w*width,h*height)<.30*min(width,height) and
+            (c.get('rim_error',1.)>.024 or c.get('rim_coverage',0)<.72))
+
+
 def describe(meta):
     k=sig(meta)
     if k in layouts:return layouts[k]
     if len(layouts)>20:layouts.pop(next(iter(layouts)))
     found=locate(meta)
     layouts[k]=classify(found)
-    if layouts[k]['code'] in ('NS_HANDCAM_UNCLEAR','NS_NOT_MAIMAI'):
-        layouts[k]=_physical_handcam(meta,layouts[k]) or moving_layout(meta) or _verified_ring(meta,layouts[k]) or layouts[k]
+    previous=layouts[k]
+    if _suspect_small_ring(meta,previous):
+        ring=previous['hand_ring']
+        if not button_fit(meta,ring) and not marker_fit(meta,ring):
+            previous=dict(code='NS_HANDCAM_UNCLEAR',candidates=found,
+                          message='候选圆屏偏小且轮廓不足，请核实完整机台位置。')
+    if previous['code'] in ('NS_HANDCAM_UNCLEAR','NS_NOT_MAIMAI'):
+        result=_physical_handcam(meta,previous)
+        arcs=None if result else _arc_screening(meta,previous)
+        if arcs and (arcs['code']=='OK' or arcs.get('ambiguous')):result=arcs
+        layouts[k]=result or moving_layout(meta) or _verified_ring(meta,previous) or arcs or previous
     return layouts[k]
 
 def portrait(meta,ring,cap,cabinet=None):
@@ -482,6 +600,12 @@ def layout(meta,args):
     if info['code']=='NS_LAYOUT_UNCLEAR' and (not (args.get('hand_ring') or args.get('ring')) or (scene=='dual' and not args.get('capture'))):
         raise Reject('NS_LAYOUT_UNCLEAR',info['message'])
     ring=args.get('hand_ring') or args.get('ring') or info.get('hand_ring')
+    if info['code']=='NS_RING_REVIEW':
+        if scene!='handcam' or not ring or args.get('capture'):
+            raise Reject('NS_RING_REVIEW',info['message'])
+        candidate=confirm_ring(meta,ring)
+        ring=candidate['ring']
+        info=dict(info,code='OK',candidates=[candidate],hand_ring=ring)
     if not ring or info['code']=='NS_NOT_MAIMAI':
         raise Reject(info['code'],'未确认舞萌圆屏、实体按键及手部操作，已停止分析')
     ring=match_rim(info,ring)
@@ -511,14 +635,25 @@ def layout(meta,args):
     quad=args.get('quad')
     if quad is not None and (len(quad)!=8 or not all(type(i) in (float,int) and -.3<=i<=1.3 for i in quad)):
         raise Reject('NS_LAYOUT_UNCLEAR','透视校正需要八个归一化坐标')
-    plane=None if quad or args.get('centers') else marker_fit(meta,focus)
+    physical=fitted.get('physical')
+    if physical and physical['fit']=='guided_arcs' and (quad or args.get('centers')):
+        raise Reject('NS_LAYOUT_UNCLEAR','辅助框选已由本地校验，不可另行覆盖透视或按键坐标。')
+    if physical and physical.get('calibration')=='fixed_dots' and not (cap or quad or args.get('centers')):
+        # The screen and the raised plastic bezel are different planes.
+        # Keep the spot projection for note coordinates and lane timing.
+        plane=dict(quad=fitted['plane'],markers=physical['markers'],method='fixed_dots',
+                   residual=physical['marker_error_px'],interval=round(meta['duration']*.85,4))
+    else:
+        plane=None if quad or args.get('centers') or (physical and physical['clipped']) else marker_fit(meta,focus)
     if not (cap or plane or quad or args.get('centers') or args.get('hand_ring') or args.get('ring')):
         plane=_inner_markers(meta,fitted)
     if plane:quad=plane['quad'][:]
+    if physical and not quad:quad=fitted['plane'][:]
     if not quad and fitted.get('rim_quad') and (fitted['rim_coverage']>.73 or fitted.get('rim_support',0)>=2) and fitted['rim_error']<.024:
         corners=fitted['rim_quad']
         if max(abs(corners[0]-corners[4]),abs(corners[1]-corners[3]))>.002:quad=corners
-    display=display_view(meta,scene,ring,args.get('quad'),bool(fitted))
+    display=(physical if physical and not args.get('quad') and not cap else
+             display_view(meta,scene,ring,args.get('quad'),bool(fitted)))
     return dict(scene=scene,ring=ring,capture=cap,cabinet=side,quad=quad,left_view=display,
                 focus_source='capture' if cap else 'handcam',focus_roundness=fitted.get('roundness'),
                 marker_fit={k:v for k,v in plane.items() if k!='quad'} if plane else None)

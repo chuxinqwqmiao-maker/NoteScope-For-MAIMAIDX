@@ -102,7 +102,7 @@ def smoke(env, client, command, weights, network):
     packets = [json.loads(line) for line in raw.splitlines()]
     rows = [p["result"] for p in packets if "id" in p]
     assert len(rows) == len(calls)
-    assert rows[0]["serverInfo"]["version"] == "1.0.2.1"
+    assert rows[0]["serverInfo"]["version"] == "1.0.2.2"
     tools = {t["name"]:t["inputSchema"] for t in rows[1]["tools"]}
     assert len(tools) == 20 and "check_chart" in tools["notescope_info"]["properties"]
     data = decode(rows[2])
@@ -110,6 +110,7 @@ def smoke(env, client, command, weights, network):
     assert set(tools).isdisjoint({"notescope_practice","notescope_analyze_by_ai","notescope_model_start"})
     assert "分析手元" in rows[0]["instructions"] and "/ns test" in rows[0]["instructions"]
     assert data["platform"] == client and data["chart_download"] and data["chart_cache"]
+    assert data["partial_ring_fit"] and data["assisted_ring_check"]
     assert data["chart_regions"] == ["cn", "jp"]
     assert data["chart_sources"] == ["simai","wmc"]
     assert data["song_lookup"]["revision"] == 1 and data["song_lookup"]["portrait_ring"]
@@ -149,7 +150,7 @@ def verify(root, opts):
     env = isolated(root/"isolated")
     build = root/"build"
     pin = (["--open-zip",opts.models] if opts.models and opts.models.is_file()
-           and opts.models.name == "NoteScope-v1.0.2.1-Open-Windows.zip" else [])
+           and opts.models.name == "NoteScope-v1.0.2.2-Open-Windows.zip" else [])
     invoke(env,*PYTHON,TESTS.parent/"build.py","--out",build,*pin)
     mobile, _ = unpack(build,root,"DSHA")
     desktop, archive = unpack(build,root,"Antigravity")
@@ -183,7 +184,8 @@ def verify(root, opts):
             assert Path(prior["NOTESCOPE_JUDGE_MODEL"]).is_file()
             assert len(list(Path(prior["NOTESCOPE_R61_MODELS"]).glob("*.onnx")))==2
             prior_r8=Path(prior["NOTESCOPE_R8_MODELS"])
-            if opts.previous_open.name == "NoteScope-v1.0.2-Open-Windows.zip":
+            if opts.previous_open.name in ("NoteScope-v1.0.2-Open-Windows.zip",
+                                           "NoteScope-v1.0.2.1-Open-Windows.zip"):
                 assert len(list(prior_r8.glob("*.onnx"))) == 10
             else:
                 assert not prior_r8.exists()

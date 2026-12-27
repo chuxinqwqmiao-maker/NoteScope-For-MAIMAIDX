@@ -310,7 +310,7 @@ def recover(job, project, view, options, profile, guard):
     for i, note in enumerate(seq):
         if note["raw"] != rr.PENDING:
             continue
-        reason = eligible(seq, i, *job["window"])
+        reason = "outside_frame" if job["rows"][i].get("outside_frame") else eligible(seq, i, *job["window"])
         if reason:
             proposals[i] = dict(reason=reason)
         else:
