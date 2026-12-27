@@ -522,18 +522,31 @@ def _pad_word(j, row, net, reader, span, trace, fps):
             or j.get('judge_display')=='fast_late' or row.get('rivals')
             or len(row.get('sample_times',()))!=13 or row.get('scale')!=.23):
         return
-    # Do not transfer an adjacent pad's word, even when a chord is staggered.
+    # A grade starting on the final sample may use one following frame
+    # for confirmation only. Never start a grade on that extra frame.
+    confirm=True
     for other in j['rows']:
-        if (other['i']!=row['i'] and other['kind']=='TOUCH' and abs(other['q']-row['q'])<.32
+        if (other['i']!=row['i'] and other['kind']=='TOUCH' and abs(other['q']-row['q'])<.45
                 and math.hypot(other['u']-row['u'],other['v']-row['v'])<.19):
-            return
-    times=row['sample_times'][6:]
+            if abs(other['q']-row['q'])<.32:
+                return
+            confirm=False
+    times=list(row['sample_times'][6:])
     if len(set(times))<4 or times[-1]-row['q']>.33:
         return
-    ask=dict(row,times=list(times))
+    request=times.copy()
+    next_frame=round(times[-1]+max(1/60,1/fps),6)
+    if confirm and next_frame<=min(row['q']+.365,j['window'][1]-.035):
+        request.append(next_frame)
+    ask=dict(row,times=request)
     tiles=reader.frames(j['m'],j['area'],[ask])
-    if any(abs(a-b)>.001 for a,b in zip(times,ask['times'])):
+    if len(ask['times'])<len(times) or any(abs(a-b)>.001 for a,b in zip(times,ask['times'])):
         return
+    if len(ask['times'])==len(times)+1:
+        stamp=ask['times'][-1]
+        if (.015<stamp-times[-1]<=.060 and stamp<j['window'][1]
+                and stamp<=row['q']+.365 and abs(stamp-next_frame)<=.020):
+            times.append(stamp)
     hit=_pad_evidence(times,[tiles[row['i'],k] for k in range(len(times))],net.temporal['glyph'])
     if not hit:
         return
@@ -878,11 +891,17 @@ def _apply_bloom(j, spans, fps):
         if vote is None:
             vote = touch_word(*args)
         if pad and not hidden:
-            if vote and vote['grade']!=pad['grade']:
+            if vote and (vote['grade']!=pad['grade'] or
+                         (vote.get('direction') in ('FAST','LATE') and vote['direction']!=pad['direction'])):
                 trace['touch_conflict']=True
                 continue
             vote=pad
             trace['pad_check']=dict(frames=pad['track'],verified=True)
+            if pad['track'][-1]==len(row['sample_times'])+1:
+                # Preserve the original 13 model inputs. Register the actual
+                # confirmation time only after conflict checks accepted it.
+                row['sample_times']=[*row['sample_times'],pad['evidence_time']]
+                trace['pad_check']['confirmation_time']=pad['evidence_time']
         if vote:
             j['final'][i] = vote
             trace['touch_effect'] = dict(signal=np.round(response[0], 4).tolist(),

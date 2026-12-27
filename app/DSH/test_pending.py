@@ -46,6 +46,49 @@ def late_words(tmp):
         assert read([.20,.24,.24],imgs,net) is None
         assert read(times,[imgs[0],imgs[1],imgs[1]],net) is None
         assert read(times,[imgs[1],imgs[1],imgs[2]],net) is None
+        # Only confirm a grade that started in the 13 model frames. The
+        # extra sample must not turn a late, new or repeated word into a hit.
+        from types import SimpleNamespace
+        source=SimpleNamespace(temporal={'glyph':net})
+        r=dict(i=25,q=1.,kind='TOUCH',label='E5',scale=.23,u=.5,v=.5,
+               sample_times=[1.+i/30 for i in range(-3,10)])
+        job=dict(rows=[r],window=(0.,2.),m={},area=None)
+        class Reader:
+            def __init__(self,onset=6,freeze=False,delta=0):
+                self.onset,self.freeze,self.delta=onset,freeze,delta
+            def frames(self,meta,area,rows):
+                ts=rows[0]['times']
+                if len(ts)>7:ts[-1]+=self.delta
+                return {(25,k):imgs[0 if k<self.onset else
+                                     1 if k==self.onset or self.freeze else 2]
+                        for k in range(len(ts))}
+        def extra(reader):
+            return seq._pad_word(job,r,source,reader,(-.5,.5),{},30)
+        confirmed=extra(Reader())
+        assert confirmed['grade']=='GREAT' and confirmed['direction']=='LATE'
+        assert confirmed['track']==[13,14] and confirmed['onset']==r['sample_times'][12]
+        assert 1.33<confirmed['evidence_time']<1.365 and len(r['sample_times'])==13
+        assert extra(Reader(onset=7)) is None and extra(Reader(freeze=True)) is None
+        assert extra(Reader(delta=-1/30)) is None and extra(Reader(delta=.1)) is None
+        assert extra(Reader(onset=5))['track']==[12,13]
+        job['window']=(0.,1.35)
+        assert extra(Reader()) is None
+        job['window']=(0.,2.)
+        job['rows'].append(dict(r,i=26,q=1.39))
+        assert extra(Reader()) is None
+        job['rows'].pop()
+        job.update(temporal_models={'bloom':True},signals={25:[]},final={25:dict(grade='UNCERTAIN')})
+        def apply(grade,direction=None):
+            r['sequence_trace']=dict(_bloom=np.zeros((3,1)),_pad_word=confirmed)
+            with patch('motion_review.observed_touch',return_value=dict(grade=grade,direction=direction)):
+                seq._apply_bloom(job,{25:(-.5,.5)},30)
+        apply('GOOD')
+        assert job['final'][25]['grade']=='UNCERTAIN' and len(r['sample_times'])==13
+        apply('GREAT','FAST')
+        assert job['final'][25]['grade']=='UNCERTAIN' and len(r['sample_times'])==13
+        apply('GREAT','LATE')
+        assert len(r['sample_times'])==14 and r['sample_times'][13]==confirmed['evidence_time']
+        assert job['final'][25]['grade']=='GREAT' and r['sequence_trace']['pad_check']['verified']
         # A single model crop, a cue without a grade, or a repeated frame is not evidence.
         b[74:98]=0
         assert read(times,[imgs[0],Image.fromarray(b),imgs[2]],net) is None
