@@ -90,6 +90,17 @@ def verified_files():
           'Missing shared engine module')
     check(all(sorted(n for n in items if n.rsplit('/', 1)[-1] == path) == ['engine/'+path]
               for path in engine_modules), 'Duplicate engine module outside engine')
+    # Phase 2: one shared engine, adapter-only plugin sources, no machine state.
+    engine_names = {n.rsplit('/', 1)[-1] for n in items if n.startswith('engine/')}
+    adapters = tuple('plugins/'+name+'/' for name in ('Codex', 'DSH', 'DSHA', 'Antigravity'))
+    check(not [n for n in items if n.startswith(adapters) and n.rsplit('/', 1)[-1] in engine_names],
+          'Adapter source duplicates an engine file')
+    check(not any(PurePosixPath(n).name == 'engine.json' for n in items),
+          'Install-time engine.json must not ship')
+    check(sorted(n for n in items if n.rsplit('/', 1)[-1] == 'engine_build.py') == ['engine_build.py'],
+          'Build-time engine helper must stay at the repository root')
+    check(not any(n.startswith('engine/__pycache__/') for n in items),
+          'engine must not ship __pycache__')
     check(all('tools/dual_check/'+n in items for n in (
             'build_check.py','check.py','Check.cmd','README.md','NoteScope-Check-Review.html'))
           and 'tests/verify_dual_synthetic.py' in items and 'tests/verify_tail_synthetic.py' in items, 'Missing dual review checks')

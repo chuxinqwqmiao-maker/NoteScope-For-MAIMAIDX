@@ -48,6 +48,25 @@ def engine_version():
     return match.group(1)
 
 
+def engine_files():
+    """Name -> raw bytes of the shared engine the installers embed verbatim."""
+    result = {}
+    for path in sorted(ENGINE.iterdir()):
+        if path.name == '__pycache__' or path.name.startswith('.'):
+            continue
+        check(path.is_file() and not path.is_symlink(), 'engine 只允许普通文件 '+path.name)
+        result[path.name] = path.read_bytes()
+    check(result, 'engine 目录为空')
+    return result
+
+
+def engine_ident(files):
+    digest = sha256()
+    for name in sorted(files):
+        digest.update(name.encode('utf8') + b'\0' + sha256(files[name]).digest())
+    return digest.hexdigest()[:16]
+
+
 def version():
     manifests = {name: json.loads((PROJECT / path).read_text('utf-8-sig'))
                  for name, (path, _) in ADAPTERS.items()}
@@ -113,13 +132,17 @@ def archive_key(key):
 
 
 def installed_source(client, key):
-    """Map an installed archive path back to its single source file."""
+    """Map an installed archive path back to its single source file.
+
+    The Windows archive is adapter-only: engine code ships once, embedded in
+    the setup .cmd, and is installed into the shared engine directory.
+    """
     if key.startswith('plugins/notescope/'):
         rest = key[len('plugins/notescope/'):]
-        candidates = ('engine/'+rest, 'plugins/'+client+'/'+rest)
+        candidates = ('plugins/'+client+'/'+rest,)
     elif client == 'DSH' and key.startswith('dsh/'):
         rest = key[len('dsh/'):]
-        candidates = ('plugins/DSH/'+rest, 'app/DSH/dsh/'+rest, 'engine/'+rest)
+        candidates = ('plugins/DSH/'+rest, 'app/DSH/dsh/'+rest)
     else:
         candidates = ('app/'+client+'/'+key,)
     for name in candidates:
@@ -138,8 +161,19 @@ def read_adapter(client, stage, v):
     # Parse literals only. Do not execute an installer during verification.
     code = setup.read_text('utf8')
     header, body = code.split('\n', 1)
-    check(header.startswith('@chcp ') and body.count('\nfiles={') == 1, '安装器格式错误')
+    # The self-extracting .cmd carries the shared engine and the adapter
+    # sources as two literals; the ZIP next to it holds adapter sources only.
+    check(header.startswith('@chcp ') and body.count('\nengine={') == 1
+          and body.count('\nfiles={') == 1, '安装器格式错误')
+    engine = ast.literal_eval(body.split('\nengine=', 1)[1].split('\nfiles=', 1)[0])
     payload = ast.literal_eval(body.split('\nfiles=', 1)[1].split('\ndef start():', 1)[0])
+    source = engine_files()
+    check(engine == {name: data.decode('utf-8-sig') for name, data in source.items()},
+          '安装器内嵌 engine 与仓库不一致')
+    declared = re.search(r"^VERSION='([^']*)'", body, re.M)
+    ident = re.search(r"^IDENT='([^']*)'", body, re.M)
+    check(declared and ident and declared.group(1) == v
+          and ident.group(1) == v + '-' + engine_ident(source), '安装器 engine 标识不符')
     files = {}
     with ZipFile(archive) as z:
         check(z.testzip() is None and z.comment == b'', '单端 ZIP 校验失败')
@@ -182,6 +216,13 @@ def build(output, v):
         files = {}
         for name in TOP_FILES + ('engine_build.py',):
             source = 'app/'+name if name != 'engine_build.py' else name
+            data = local_bytes(source)
+            audit(source, data)
+            files[source] = data
+        # The adapters no longer carry engine files, so ship the single shared
+        # engine copy directly; installers embed or read it from here.
+        for name in sorted(engine_files()):
+            source = 'engine/'+name
             data = local_bytes(source)
             audit(source, data)
             files[source] = data

@@ -108,7 +108,8 @@ def add_checksums(files):
 def check_bundle():
     engine = engine_build.files()
     files = {"LICENSE": (APP / "LICENSE").read_bytes()}
-    for name in ("notescope_paths.py", "chart_source.py", "appearance.py", "music_source.py", "audio_mix.py",
+    for name in ("notescope_version.py", "notescope_paths.py", "chart_source.py", "appearance.py",
+                 "music_source.py", "audio_mix.py",
                  "core.py", "sight.py", "slide_review.py", "chart-reader.cjs", "chart.js", "scoring.js"):
         files["engine/" + name] = engine[name]
     version = engine_build.version()

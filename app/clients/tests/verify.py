@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 TESTS = Path(__file__).resolve().parent
-ROOT = TESTS.parents[1]
+ROOT = TESTS.parents[2]
 PYTHON = [sys.executable, "-B", "-X", "utf8"]
 
 

@@ -13,8 +13,28 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT/'app'), str(ROOT/'training')]
-from quickcheck import isolated
+from quickcheck import isolated, VERSION
 import manage_models as manager
+
+
+def layout():
+    """The kit ships one shared engine; plugin sources stay adapter-only."""
+    engine = ROOT/'engine'
+    names = {p.name for p in engine.iterdir() if p.is_file()}
+    assert 'notescope_version.py' in names
+    # engine_build.py is a build-time helper and engine.json is install-time
+    # state with a machine-local absolute path: neither belongs in engine/.
+    assert (ROOT/'engine_build.py').is_file() and not (engine/'engine_build.py').exists()
+    assert not any(p.name == 'engine.json' for p in ROOT.rglob('engine.json'))
+    for folder in ('plugins/Codex', 'plugins/DSH', 'plugins/DSHA', 'plugins/Antigravity'):
+        copy = {p.name for p in (ROOT/folder).rglob('*') if p.is_file()}
+        assert not copy & names, folder + ' must not copy engine files'
+    home = Path(os.environ.get('NOTESCOPE_HOME') or '').expanduser()
+    prefix = Path(sys.prefix)
+    if home.is_absolute() and prefix.is_relative_to(home):
+        # Installed kit: the interpreter lives in the shared engine runtime.
+        assert prefix == home/'engine'/'runtime'/('v'+VERSION), prefix
+    print('Shared engine layout, adapter-only sources and runtime location checked.')
 
 
 def child(program, args, cwd, env, answer=b'', expect=0, timeout=180):
@@ -139,6 +159,7 @@ def main():
     args = p.parse_args()
     if not __debug__:
         sys.exit('Run without -O to check all assertions.')
+    layout()
     manager.verify(ROOT/'models')
     manager.verify_supplement()
     tables()

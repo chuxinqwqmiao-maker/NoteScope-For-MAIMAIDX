@@ -17,7 +17,7 @@ MODULES = (
     'audio_mix button_rim calibrate core detector dual_review dx_net dx_scan focused gauge_review '
     'hit_effect miss_review model_review motion_review music_source native_review neural '
     'r61_review rim_alignment score_review sequence_review server session_store sight '
-    'slide_review strike_review tail_feedback timeline_frames workflow notescope_paths'
+    'slide_review strike_review tail_feedback timeline_frames workflow notescope_paths notescope_version'
 ).split()
 VERSION = engine_build.version()
 PACKAGE = 'NoteScope-v' + VERSION + '-Dual-Check'
