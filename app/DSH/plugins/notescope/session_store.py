@@ -35,6 +35,7 @@ def directory(host,task_id):
     path=base/key
     if path.resolve().parent!=base or path.is_symlink():raise ValueError('任务目录无效')
     if not (path/'task.json').is_file():
+        # Temporary migration-period fallback; remove with legacy_migration.py later.
         legacy_migration.migrate_task(host,key)
     return path
 
@@ -153,6 +154,7 @@ def public(doc,folder):
     key=doc.get('snapshot',{}).get('invocation')
     if doc.get('host')=='DSH' and key:
         try:
+            # Temporary migration-period read fallback for old usage files.
             path=legacy_migration.find_usage(uid(key)+'.json')
             if path is not None and not path.is_symlink() and path.stat().st_size<=8192:
                 meter=read(path)
@@ -303,6 +305,7 @@ def scan_folder(host,task_id):
 
 def status(host,task_id):
     key=uid(task_id)
+    # During the migration period, read old and new locations without moving them.
     folder=legacy_migration.locate_task(host,key)
     if folder is None:raise ValueError('没有找到本地 NoteScope 断点。')
     return public(_document(folder,host,key),folder)
@@ -310,6 +313,7 @@ def status(host,task_id):
 
 def list_recent(host,limit=8):
     found={}
+    # Temporary migration-period read of both roots; listing must not move files.
     for base in legacy_migration.task_roots(host):
         if not base.is_dir():continue
         for f in base.glob('*/task.json'):

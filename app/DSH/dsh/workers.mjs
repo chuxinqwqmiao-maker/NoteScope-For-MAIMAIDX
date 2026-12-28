@@ -8,6 +8,7 @@ export const validId=id=>typeof id==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3
 export function taskPath(id) {
   if(!validId(id)) throw Error('任务编号无效')
   const key=id.toLowerCase()
+  // Temporary migration-period fallback; locateTask returns the old path without moving it.
   return locateTask('DSH',key) || join(tasksRoot('DSH'),key)
 }
 
