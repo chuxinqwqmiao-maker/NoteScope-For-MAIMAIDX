@@ -1,4 +1,7 @@
-/** Move legacy host-scoped NoteScope tasks and usage into the NoteScope home. */
+/**
+ * Move legacy host-scoped NoteScope tasks and usage into the NoteScope home.
+ * Temporary migration helper; remove after the migration period.
+ */
 import {cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {dirname, join, resolve, sep} from 'node:path'
