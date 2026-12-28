@@ -37,6 +37,12 @@ def directory(host,task_id):
     if not (path/'task.json').is_file():
         # Temporary migration-period fallback; remove with legacy_migration.py later.
         legacy_migration.migrate_task(host,key)
+        if not (path/'task.json').is_file():
+            # A running legacy task stays in its old directory; resume or stop it
+            # there, and migrate it once it has a pause marker.
+            legacy=legacy_migration.locate_task(host,key)
+            if legacy is not None and legacy.resolve()!=path.resolve():
+                return legacy
     return path
 
 

@@ -44,6 +44,33 @@ class LegacyMigration(unittest.TestCase):
             (folder / 'pause.json').write_text(json.dumps({'task_id': task_id, 'reason': 'test'}), 'utf8')
         return folder, doc
 
+    def crashed_task(self):
+        folder = self.root / 'work'
+        folder.mkdir()
+        video = folder / 'synthetic.mp4'
+        video.write_bytes(b'fixture video')
+        audio = folder / 'reference.mp3'
+        audio.write_bytes(b'fixture audio')
+        meta = {'video': str(video), 'duration': 1.0}
+        job = {'id': 'review-legacy', 'host': HOST, 'mode_name': 'test', 'm': meta,
+               'rows': [], 'at': 0, 'marks': {}, 'pending': set(), 'area': [0, 0, 1, 1],
+               'source': music_source.sig(meta), 'bind': 'fixed', 'window': (0., 1.0),
+               'project': {'notes': []}, 'closed': True, 'focused': True, 'queue': [],
+               'requested': set(), 'verified_ids': set(), 'reviewed_ids': set(),
+               'first': {}, 'why': {}, 'final': {}, 'manual_points': {}, 'trace': [],
+               'audio_owner': True, 'soundtrack': {'reference': str(audio)}}
+        created = session_store.create(job, HOST)
+        task = created['task_id']
+        session_store.cancel(HOST, task)
+        target = session_store.directory(HOST, task)
+        legacy_root = legacy.legacy_tasks(HOST)
+        legacy_root.mkdir(parents=True, exist_ok=True)
+        old = legacy_root / task
+        target.rename(old)
+        legacy._update_task(old, target, old)
+        (old / 'pause.json').unlink()
+        return task, meta, old
+
     def test_listing_is_read_only_and_operation_migrates(self):
         key = '11111111-1111-4111-8111-111111111111'
         folder, _ = self.task(self.dsh / 'notescope' / 'tasks', key, 'DSH')
@@ -176,6 +203,30 @@ class LegacyMigration(unittest.TestCase):
         self.assertEqual(restored['id'], 'review-legacy')
         self.assertFalse(old_folder.exists())
         self.assertEqual(session_store.directory(HOST, task), target)
+
+    def test_running_legacy_task_resumes_in_place_before_migrating(self):
+        task, meta, old = self.crashed_task()
+        target = self.data / '.notescope' / 'tasks' / HOST.lower() / task
+        self.assertEqual(session_store.status(HOST, task)['state'], 'running')
+        restored = session_store.restore(HOST, task, meta)
+        self.assertEqual(restored['id'], 'review-legacy')
+        self.assertTrue(old.exists())
+        self.assertFalse(target.exists())
+        session_store.cancel(HOST, task)
+        self.assertTrue((old / 'pause.json').is_file())
+        self.assertFalse(target.exists())
+        self.assertEqual(session_store.directory(HOST, task), target)
+        self.assertFalse(old.exists())
+
+    def test_running_legacy_task_can_be_stopped_in_place(self):
+        task, _, old = self.crashed_task()
+        target = self.data / '.notescope' / 'tasks' / HOST.lower() / task
+        session_store.cancel(HOST, task)
+        self.assertTrue((old / 'pause.json').is_file())
+        self.assertFalse(target.exists())
+        self.assertEqual(session_store.status(HOST, task)['state'], 'paused')
+        self.assertEqual(session_store.directory(HOST, task), target)
+        self.assertFalse(old.exists())
 
 
 if __name__ == '__main__':
