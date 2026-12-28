@@ -1,5 +1,5 @@
 /** NoteScope user-data paths, matching notescope_paths.py. */
-import {readdirSync, statSync} from 'node:fs'
+import {lstatSync, readdirSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {isAbsolute, join, resolve} from 'node:path'
 
@@ -11,12 +11,40 @@ function expandHome(value) {
   return value
 }
 
+const SYSTEM_FILES = new Set(['desktop.ini', 'thumbs.db', '.ds_store', '.directory'])
+
+function inspectionError(path) {
+  return new Error(`无法检查 NoteScope 数据目录：${path}。请检查权限，或设置 NOTESCOPE_HOME 指定数据目录。`)
+}
+
 function hasData(path) {
+  let info
   try {
-    return statSync(path).isDirectory() && readdirSync(path).length > 0
-  } catch {
-    return false
+    info = lstatSync(path)
+  } catch (error) {
+    if (error.code === 'ENOENT') return false
+    throw inspectionError(path)
   }
+  if (info.isSymbolicLink() || !info.isDirectory()) return true
+  const folders = [path]
+  while (folders.length) {
+    const folder = folders.pop()
+    let entries
+    try {
+      entries = readdirSync(folder, {withFileTypes: true})
+    } catch {
+      throw inspectionError(folder)
+    }
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) return true
+      if (entry.isDirectory()) {
+        folders.push(join(folder, entry.name))
+      } else if (!(entry.isFile() && SYSTEM_FILES.has(entry.name.toLowerCase()))) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 export function home() {

@@ -4,10 +4,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
+import stat
 import sys
 from pathlib import Path
 
 APP = 'notescope'
+SYSTEM_FILES = frozenset({'desktop.ini', 'thumbs.db', '.ds_store', '.directory'})
 
 
 def _value(name):
@@ -19,10 +21,37 @@ def _absolute(value):
 
 
 def _has_data(path):
+    def failure(target):
+        return RuntimeError(
+            f'无法检查 NoteScope 数据目录：{target}。请检查权限，或设置 NOTESCOPE_HOME 指定数据目录。')
+
     try:
-        return path.is_dir() and any(path.iterdir())
-    except OSError:
+        info = path.lstat()
+    except FileNotFoundError:
         return False
+    except OSError as exc:
+        raise failure(path) from exc
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        return True
+    folders = [path]
+    while folders:
+        folder = folders.pop()
+        try:
+            entries = list(folder.iterdir())
+        except OSError as exc:
+            raise failure(folder) from exc
+        for entry in entries:
+            try:
+                item = entry.lstat()
+            except OSError as exc:
+                raise failure(entry) from exc
+            if stat.S_ISLNK(item.st_mode):
+                return True
+            if stat.S_ISDIR(item.st_mode):
+                folders.append(entry)
+            elif not (stat.S_ISREG(item.st_mode) and entry.name.casefold() in SYSTEM_FILES):
+                return True
+    return False
 
 
 def home():
