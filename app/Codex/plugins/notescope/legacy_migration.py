@@ -3,8 +3,14 @@
 Temporary migration helper; remove after the migration period.
 """
 from pathlib import Path
+import hashlib
+import json
 import os
 import shutil
+import tempfile
+import time
+
+LEGACY_HOSTS = ('Codex', 'DSH')
 
 
 def home():
@@ -14,6 +20,159 @@ def home():
 def _host_home(host):
     name, default = ('DSH_HOME', '.dsh') if host == 'DSH' else ('CODEX_HOME', '.codex')
     return Path(os.environ.get(name) or Path.home() / default).expanduser().resolve()
+
+
+def legacy_tasks(host):
+    if host not in LEGACY_HOSTS or os.environ.get('NOTESCOPE_TASK_HOME'):
+        return None
+    return _host_home(host) / 'notescope' / 'tasks'
+
+
+def tasks_root(host):
+    override = os.environ.get('NOTESCOPE_TASK_HOME')
+    if override:
+        return Path(override).expanduser().resolve() / host.lower()
+    return (home() / 'tasks' / host.lower()).resolve()
+
+
+def task_roots(host):
+    roots = [tasks_root(host)]
+    legacy = legacy_tasks(host)
+    if legacy is not None and legacy != roots[0]:
+        roots.append(legacy)
+    return roots
+
+
+def locate_task(host, task_id):
+    if not task_id or Path(str(task_id)).name != str(task_id):
+        return None
+    for root in task_roots(host):
+        folder = root / task_id
+        if not folder.is_symlink() and (folder / 'task.json').is_file():
+            return folder
+    return None
+
+
+def _under(path, folder):
+    text, root = str(path), str(folder)
+    return text == root or text.startswith(root + os.sep)
+
+
+def _rewrite(value, old, new):
+    old_s, new_s = str(old), str(new)
+    if isinstance(value, str):
+        if value == old_s:
+            return new_s
+        if value.startswith(old_s + os.sep):
+            return new_s + value[len(old_s):]
+        return value
+    if isinstance(value, list):
+        return [_rewrite(item, old, new) for item in value]
+    if isinstance(value, dict):
+        return {(_rewrite(key, old, new) if isinstance(key, str) else key):
+                _rewrite(item, old, new) for key, item in value.items()}
+    return value
+
+
+def _media(path):
+    file = Path(path).resolve()
+    stat = file.stat()
+    return [str(file), stat.st_size, stat.st_mtime_ns]
+
+
+def _fingerprint(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as stream:
+        for block in iter(lambda: stream.read(262144), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _update_task(folder, old, new):
+    path = folder / 'task.json'
+    doc = _rewrite(json.loads(path.read_text('utf-8')), old, new)
+    for field, value in (('files', _fingerprint), ('media', _media)):
+        entries = doc.get(field)
+        if not isinstance(entries, dict):
+            continue
+        for key in list(entries):
+            if isinstance(key, str) and _under(key, new):
+                try:
+                    entries[key] = value(key)
+                except OSError:
+                    pass
+    snapshot = doc.get('snapshot')
+    if isinstance(snapshot, dict):
+        audio = snapshot.get('audio_file_id')
+        if (isinstance(audio, (list, tuple)) and len(audio) == 3
+                and isinstance(audio[0], str) and _under(audio[0], new)):
+            try:
+                snapshot['audio_file_id'] = _media(audio[0])
+            except OSError:
+                pass
+    raw = json.dumps(doc, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
+    fd, name = tempfile.mkstemp(dir=folder, prefix='.ns-', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        for attempt in range(5):
+            try:
+                os.replace(name, path)
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.025)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def migrate_task(host, task_id):
+    source_root = legacy_tasks(host)
+    if source_root is None or not task_id or Path(str(task_id)).name != str(task_id):
+        return False
+    source = source_root / task_id
+    target = tasks_root(host) / task_id
+    if not source.is_dir() or source.is_symlink() or target.exists():
+        return False
+    try:
+        doc = json.loads((source / 'task.json').read_text('utf-8'))
+    except (OSError, ValueError):
+        return False
+    if doc.get('state') == 'running' and not (source / 'pause.json').is_file():
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    moved = False
+    try:
+        try:
+            source.rename(target)
+        except OSError:
+            shutil.move(str(source), str(target))
+        moved = True
+        _update_task(target, source, target)
+    except (OSError, ValueError):
+        if moved and target.exists() and not source.exists():
+            try:
+                target.rename(source)
+            except OSError:
+                pass
+        return False
+    return True
+
+
+def migrate_tasks(host):
+    root = legacy_tasks(host)
+    if root is None or not root.is_dir():
+        return
+    for folder in sorted(root.iterdir()):
+        if folder.is_dir() and not folder.is_symlink():
+            migrate_task(host, folder.name)
+    try:
+        root.rmdir()
+    except OSError:
+        pass
 
 
 def _move(source, target):
@@ -45,24 +204,18 @@ def _move(source, target):
         pass
 
 
-def migrate_tasks(host):
-    if os.environ.get('NOTESCOPE_TASK_HOME'):
-        return
-    _move(_host_home(host) / 'notescope' / 'tasks', home() / 'tasks' / host.lower())
-
-
 def migrate_usage():
     _move(_host_home('DSH') / 'notescope' / 'usage', home() / 'usage')
-
-
-def tasks_root(host):
-    override = os.environ.get('NOTESCOPE_TASK_HOME')
-    if override:
-        return Path(override).expanduser().resolve() / host.lower()
-    migrate_tasks(host)
-    return (home() / 'tasks' / host.lower()).resolve()
 
 
 def usage_root():
     migrate_usage()
     return (home() / 'usage').resolve()
+
+
+def find_usage(name):
+    for root in (home() / 'usage', _host_home('DSH') / 'notescope' / 'usage'):
+        path = root / name
+        if path.is_file():
+            return path
+    return None

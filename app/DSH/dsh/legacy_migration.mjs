@@ -4,7 +4,9 @@
  */
 import {cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync} from 'node:fs'
 import {homedir} from 'node:os'
-import {dirname, join, resolve, sep} from 'node:path'
+import {basename, dirname, join, resolve, sep} from 'node:path'
+
+const LEGACY_HOSTS = ['Codex', 'DSH']
 
 function home() {
   return resolve(homedir(), '.notescope')
@@ -62,22 +64,32 @@ function move(source, target) {
   } catch {}
 }
 
-function migrateTasks(host) {
-  if (String(process.env.NOTESCOPE_TASK_HOME || '').trim()) return
-  const source = join(hostHome(host === 'DSH' ? 'DSH_HOME' : 'CODEX_HOME',
-    host === 'DSH' ? '.dsh' : '.codex'), 'notescope', 'tasks')
-  move(source, join(home(), 'tasks', host.toLowerCase()))
-}
-
-function migrateUsage() {
-  move(join(hostHome('DSH_HOME', '.dsh'), 'notescope', 'usage'), join(home(), 'usage'))
+function legacyTasks(host) {
+  if (!LEGACY_HOSTS.includes(host) || String(process.env.NOTESCOPE_TASK_HOME || '').trim()) return null
+  const base = hostHome(host === 'DSH' ? 'DSH_HOME' : 'CODEX_HOME', host === 'DSH' ? '.dsh' : '.codex')
+  return join(base, 'notescope', 'tasks')
 }
 
 export function tasksRoot(host) {
   const override = String(process.env.NOTESCOPE_TASK_HOME || '').trim()
   if (override) return resolve(override, host.toLowerCase())
-  migrateTasks(host)
   return join(home(), 'tasks', host.toLowerCase())
+}
+
+export function locateTask(host, id) {
+  if (typeof id !== 'string' || !id || basename(id) !== id) return null
+  const target = join(tasksRoot(host), id)
+  if (existsSync(join(target, 'task.json'))) return target
+  const legacy = legacyTasks(host)
+  if (legacy) {
+    const old = join(legacy, id)
+    if (existsSync(join(old, 'task.json'))) return old
+  }
+  return null
+}
+
+function migrateUsage() {
+  move(join(hostHome('DSH_HOME', '.dsh'), 'notescope', 'usage'), join(home(), 'usage'))
 }
 
 export function usageRoot() {
