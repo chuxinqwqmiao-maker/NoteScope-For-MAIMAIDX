@@ -1,4 +1,5 @@
 /** NoteScope user-data paths, matching notescope_paths.py. */
+import {readdirSync, statSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {isAbsolute, join, resolve} from 'node:path'
 
@@ -10,20 +11,40 @@ function expandHome(value) {
   return value
 }
 
+function hasData(path) {
+  try {
+    return statSync(path).isDirectory() && readdirSync(path).length > 0
+  } catch {
+    return false
+  }
+}
+
 export function home() {
   const override = envName('NOTESCOPE_HOME')
   if (override) return resolve(expandHome(override))
   let base
   if (process.platform === 'win32') {
-    const appdata = envName('APPDATA')
-    base = appdata && isAbsolute(appdata) ? appdata : join(homedir(), 'AppData', 'Roaming')
+    const appdata = envName('LOCALAPPDATA')
+    base = appdata && isAbsolute(appdata) ? appdata : join(homedir(), 'AppData', 'Local')
   } else if (process.platform === 'darwin') {
     base = join(homedir(), 'Library', 'Application Support')
   } else {
     const xdg = envName('XDG_DATA_HOME')
     base = xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'share')
   }
-  return resolve(join(base, 'notescope'))
+  const defaultHome = resolve(join(base, 'notescope'))
+  const legacy = resolve(join(homedir(), '.notescope'))
+  if (legacy === defaultHome) return defaultHome
+  const newHas = hasData(defaultHome)
+  const oldHas = hasData(legacy)
+  if (newHas && oldHas) {
+    throw new Error(
+      'NoteScope 同时检测到新旧两个数据目录中存在数据：\n' +
+      `  新目录：${defaultHome}\n  旧目录：${legacy}\n` +
+      '请设置 NOTESCOPE_HOME 指定要使用的目录。')
+  }
+  if (oldHas && !newHas) return legacy
+  return defaultHome
 }
 
 export function usageRoot() {

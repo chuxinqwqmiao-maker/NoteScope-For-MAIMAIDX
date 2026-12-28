@@ -10,11 +10,13 @@ import shutil
 import tempfile
 import time
 
+import notescope_paths
+
 LEGACY_HOSTS = ('Codex', 'DSH')
 
 
 def home():
-    return (Path.home() / '.notescope').resolve()
+    return notescope_paths.home()
 
 
 def _host_home(host):
@@ -29,10 +31,7 @@ def legacy_tasks(host):
 
 
 def tasks_root(host):
-    override = os.environ.get('NOTESCOPE_TASK_HOME')
-    if override:
-        return Path(override).expanduser().resolve() / host.lower()
-    return (home() / 'tasks' / host.lower()).resolve()
+    return notescope_paths.task_home(host)
 
 
 def task_roots(host):
@@ -218,16 +217,16 @@ def _move(source, target):
 
 
 def migrate_usage():
-    _move(_host_home('DSH') / 'notescope' / 'usage', home() / 'usage')
+    _move(_host_home('DSH') / 'notescope' / 'usage', notescope_paths.usage())
 
 
 def usage_root():
     migrate_usage()
-    return (home() / 'usage').resolve()
+    return notescope_paths.usage()
 
 
 def find_usage(name):
-    for root in (home() / 'usage', _host_home('DSH') / 'notescope' / 'usage'):
+    for root in (notescope_paths.usage(), _host_home('DSH') / 'notescope' / 'usage'):
         path = root / name
         if path.is_file():
             return path

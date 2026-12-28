@@ -25,7 +25,9 @@ class LegacyMigration(unittest.TestCase):
         self.data = self.root / 'data'
         self.dsh = self.root / 'dsh'
         self.codex = self.root / 'codex'
+        self.home = self.data / 'home'
         self.env = patch.dict(os.environ, HOME=str(self.data), USERPROFILE=str(self.data),
+                              NOTESCOPE_HOME=str(self.home),
                               DSH_HOME=str(self.dsh), CODEX_HOME=str(self.codex))
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -78,11 +80,11 @@ class LegacyMigration(unittest.TestCase):
         self.assertEqual([item['task_id'] for item in items], [key])
         self.assertEqual(items[0]['state'], 'paused')
         self.assertTrue(folder.exists())
-        self.assertFalse((self.data / '.notescope' / 'tasks' / 'dsh' / key).exists())
+        self.assertFalse((self.home / 'tasks' / 'dsh' / key).exists())
         self.assertEqual(session_store.status('DSH', key)['state'], 'paused')
         self.assertTrue(folder.exists())
         target = session_store.directory('DSH', key)
-        self.assertEqual(target, self.data / '.notescope' / 'tasks' / 'dsh' / key)
+        self.assertEqual(target, self.home / 'tasks' / 'dsh' / key)
         self.assertTrue((target / 'task.json').is_file())
         self.assertFalse(folder.exists())
 
@@ -92,7 +94,7 @@ class LegacyMigration(unittest.TestCase):
         self.assertEqual(session_store.list_recent('Cursor'), [])
         self.assertEqual(session_store.list_recent('Codex')[0]['task_id'], key)
         self.assertTrue(folder.exists())
-        self.assertFalse((self.data / '.notescope' / 'tasks' / 'cursor').exists())
+        self.assertFalse((self.home / 'tasks' / 'cursor').exists())
 
     def test_running_task_stays_in_place(self):
         key = '33333333-3333-4333-8333-333333333333'
@@ -100,7 +102,7 @@ class LegacyMigration(unittest.TestCase):
         self.assertEqual(session_store.list_recent('DSH')[0]['task_id'], key)
         self.assertFalse(legacy.migrate_task('DSH', key))
         self.assertTrue(folder.exists())
-        self.assertFalse((self.data / '.notescope' / 'tasks' / 'dsh' / key).exists())
+        self.assertFalse((self.home / 'tasks' / 'dsh' / key).exists())
         doc['updated_epoch'] = 1.0
         (folder / 'task.json').write_text(json.dumps(doc), 'utf8')
         self.assertEqual(json.loads((folder / 'task.json').read_text('utf8'))['updated_epoch'], 1.0)
@@ -109,7 +111,7 @@ class LegacyMigration(unittest.TestCase):
         key = '44444444-4444-4444-8444-444444444444'
         old, _ = self.task(self.dsh / 'notescope' / 'tasks', key, 'DSH')
         (old / 'attachment.bin').write_bytes(b'old')
-        target = self.data / '.notescope' / 'tasks' / 'dsh' / key
+        target = self.home / 'tasks' / 'dsh' / key
         target.mkdir(parents=True)
         (target / 'task.json').write_text(json.dumps({'task_id': key, 'host': 'DSH', 'state': 'completed'}), 'utf8')
         self.assertEqual(session_store.directory('DSH', key), target)
@@ -135,7 +137,7 @@ class LegacyMigration(unittest.TestCase):
         doc['snapshot']['reuse_mix'] = str(folder / 'NoteScope.mp4')
         (folder / 'task.json').write_text(json.dumps(doc), 'utf8')
         self.assertTrue(legacy.migrate_task('DSH', key))
-        target = self.data / '.notescope' / 'tasks' / 'dsh' / key
+        target = self.home / 'tasks' / 'dsh' / key
         moved = json.loads((target / 'task.json').read_text('utf8'))
         new_audio = str((target / 'music.mp3').resolve())
         new_chart = str((target / 'chart.txt').resolve())
@@ -163,7 +165,7 @@ class LegacyMigration(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '绑定音源或原成片已变化'):
             session_store.directory('DSH', key)
         self.assertTrue((folder / 'task.json').is_file())
-        self.assertFalse((self.data / '.notescope' / 'tasks' / 'dsh' / key).exists())
+        self.assertFalse((self.home / 'tasks' / 'dsh' / key).exists())
 
     def test_task_home_override_skips_task_migration(self):
         key = '66666666-6666-4666-8666-666666666666'
@@ -206,7 +208,7 @@ class LegacyMigration(unittest.TestCase):
 
     def test_running_legacy_task_resumes_in_place_before_migrating(self):
         task, meta, old = self.crashed_task()
-        target = self.data / '.notescope' / 'tasks' / HOST.lower() / task
+        target = self.home / 'tasks' / HOST.lower() / task
         self.assertEqual(session_store.status(HOST, task)['state'], 'running')
         restored = session_store.restore(HOST, task, meta)
         self.assertEqual(restored['id'], 'review-legacy')
@@ -228,7 +230,7 @@ class LegacyMigration(unittest.TestCase):
         self.assertEqual((result['state'], result['consumed']), ('paused', 1010))
         self.assertTrue((old / 'pause.json').is_file())
         restored = session_store.restore(HOST, task, meta)
-        new = self.data / '.notescope' / 'tasks' / HOST.lower() / task
+        new = self.home / 'tasks' / HOST.lower() / task
         self.assertFalse(old.exists())
         ref = Path(restored['soundtrack']['reference'])
         self.assertEqual(ref, new / 'music.mp3')
@@ -240,7 +242,7 @@ class LegacyMigration(unittest.TestCase):
 
     def test_running_legacy_task_can_be_stopped_in_place(self):
         task, _, old = self.crashed_task()
-        target = self.data / '.notescope' / 'tasks' / HOST.lower() / task
+        target = self.home / 'tasks' / HOST.lower() / task
         session_store.cancel(HOST, task)
         self.assertTrue((old / 'pause.json').is_file())
         self.assertFalse(target.exists())
