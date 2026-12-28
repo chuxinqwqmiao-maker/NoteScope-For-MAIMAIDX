@@ -11,7 +11,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 PROJECT = "https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX"
-RUNTIME = ["runtime.py", "setup.py", "launch.mjs", "public-models.sha256", "requirements.txt"]
+RUNTIME = ["runtime.py", "setup.py", "launch.mjs", "paths.mjs", "notescope_paths.py", "public-models.sha256", "requirements.txt"]
 
 
 def encode(data):
@@ -87,7 +87,7 @@ def make(mobile, open_zip=None):
                                                    notescopeVersion=version, type="module"))
         files["engine/runtime.json"] = encode({"bins": []})
         files["engine/dsh_server.py"] = (dsh / "dsh_server.py").read_bytes()
-        for item in ("command.mjs", "workers.mjs"):
+        for item in ("command.mjs", "workers.mjs", "paths.mjs"):
             files[item] = (dsh / item).read_bytes()
         for item in ("mobile.mjs", "cordis.patch.yml"):
             files[item] = (HERE / "dsha" / item).read_bytes()
@@ -118,7 +118,7 @@ def add_checksums(files):
 def check_bundle():
     source = ROOT / "Codex/plugins/notescope"
     files = {"LICENSE": (ROOT / "LICENSE").read_bytes()}
-    for name in ("chart_source.py", "appearance.py", "music_source.py", "audio_mix.py",
+    for name in ("notescope_paths.py", "chart_source.py", "appearance.py", "music_source.py", "audio_mix.py",
                  "core.py", "sight.py", "slide_review.py", "chart-reader.cjs", "chart.js", "scoring.js"):
         files["engine/" + name] = (source / name).read_bytes()
     version = json.loads((source / ".codex-plugin/plugin.json").read_text("utf8"))["version"]

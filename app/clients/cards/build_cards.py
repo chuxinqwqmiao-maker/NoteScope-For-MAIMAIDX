@@ -26,7 +26,7 @@ def contents(sources):
         if sha256(raw).hexdigest() != code:
             raise ValueError('Review licensing file '+key)
         data[key] = raw
-    for key in ('enable_cards.py','README.md','Enable-Cards.cmd'):
+    for key in ('enable_cards.py','notescope_paths.py','README.md','Enable-Cards.cmd'):
         raw = (HERE / key).read_text('utf-8-sig')
         data[key] = (raw.replace('\n','\r\n') if key.endswith('.cmd') else raw).encode('utf8')
     if sha256(data[NAME]).hexdigest() != SHA256:

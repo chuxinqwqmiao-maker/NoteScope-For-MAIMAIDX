@@ -73,6 +73,15 @@ def verified_files():
     check(items['app/Codex/plugins/notescope/r61_review.py'] ==
           items['app/DSH/plugins/notescope/r61_review.py'] == items[index+'word_review.py'],
           'R6.1 runtime mismatch')
+    check(all(items[n] == items['notescope_paths.py'] for n in (
+              'app/Codex/plugins/notescope/notescope_paths.py',
+              'app/DSH/plugins/notescope/notescope_paths.py',
+              'supplements/r6.1/notescope_paths.py',
+              'app/clients/runtime/notescope_paths.py',
+              'app/clients/cards/notescope_paths.py')),
+          'Inconsistent Python path resolver copy')
+    check(items['app/DSH/dsh/paths.mjs'] == items['app/clients/runtime/paths.mjs'],
+          'Inconsistent JS path resolver copy')
     check(sum(n.startswith('training/parameters/') and n.endswith('.npz') for n in items) == 14,
           'Expected 14 parameter files')
     for path in ('button_rim.py', 'rim_alignment.py', 'sight.py', 'closeup.py', 'song_match.py', 'test_prep.py', 'chart_source.py', 'dual_review.py', 'r61_review.py', 'r8_review.py', 'r16_review.py', 'optical_evidence.py', 'pending_review.py', 'tail_feedback.py', 'sequence_review.py', 'slide_review.py', 'neural.py'):
