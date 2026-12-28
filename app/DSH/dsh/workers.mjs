@@ -2,14 +2,15 @@
 import {randomUUID} from 'node:crypto'
 import {readFileSync,existsSync,statSync,mkdirSync,writeFileSync,renameSync,unlinkSync} from 'node:fs'
 import {join} from 'node:path'
-import {locateTask, tasksRoot} from './legacy_migration.mjs'
+import {locateTask} from './legacy_migration.mjs'
+import {taskRoot} from './paths.mjs'
 
 export const validId=id=>typeof id==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
 export function taskPath(id) {
   if(!validId(id)) throw Error('任务编号无效')
   const key=id.toLowerCase()
   // Temporary migration-period fallback; locateTask returns the old path without moving it.
-  return locateTask('DSH',key) || join(tasksRoot('DSH'),key)
+  return locateTask('DSH',key) || join(taskRoot('DSH'),key)
 }
 
 export function taskStatus(id) {

@@ -1,7 +1,7 @@
 """One host turn per /ns invocation. No token estimates and no message logging."""
 from collections import OrderedDict
 from pathlib import Path
-import json, math, os, re, time, uuid
+import json, math, re, time, uuid
 import usage_stages as stages
 import legacy_migration
 

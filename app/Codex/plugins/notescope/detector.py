@@ -3,11 +3,10 @@ from pathlib import Path
 import hashlib, json, math, os, re
 import numpy as np
 from PIL import Image
+import notescope_paths
 CLASSES=['CRITICAL_PERFECT','PERFECT','GREAT','GOOD','MISS']
-DEFAULT=Path.home()/'.notescope'/'models'/'judge.onnx'
-
 def default_path():
-    return Path(os.getenv('NOTESCOPE_JUDGE_MODEL') or DEFAULT).expanduser()
+    return notescope_paths.judge_model()
 
 def normalize(text):
     plain=re.sub('[^A-Z]','',text.upper())

@@ -23,12 +23,13 @@ def isolated(root):
                XDG_CONFIG_HOME=str(root/"config"), XDG_DATA_HOME=str(root/"data"),
                XDG_CACHE_HOME=str(root/".cache"), GEMINI_CLI_HOME=str(root/".gemini"),
                AGY_CONFIG_DIR=str(root/".agy"), NOTESCOPE_PYTHON=sys.executable,
+               NOTESCOPE_HOME=str(root/"notescope"),
                NOTESCOPE_LIBRARY=str(root/"private.db"), NOTESCOPE_STATIC=str(root/"no-art.zip"),
                NOTESCOPE_CHARTS=str(root/"charts"), NOTESCOPE_TASK_HOME=str(root/"tasks"),
-               NOTESCOPE_JUDGE_MODEL=str(root/".notescope/models/judge.onnx"),
-               NOTESCOPE_DX_MODEL=str(root/".notescope/models/dx-simple.npz"),
-               NOTESCOPE_R8_MODELS=str(root/".notescope/r8-g11"),
-               NOTESCOPE_R61_MODELS=str(root/".notescope/r6.1"), PYTHONDONTWRITEBYTECODE="1",
+               NOTESCOPE_JUDGE_MODEL=str(root/"notescope/models/judge.onnx"),
+               NOTESCOPE_DX_MODEL=str(root/"notescope/models/dx-simple.npz"),
+               NOTESCOPE_R8_MODELS=str(root/"notescope/r8-g11"),
+               NOTESCOPE_R61_MODELS=str(root/"notescope/r6.1"), PYTHONDONTWRITEBYTECODE="1",
                PYTHONUTF8="1", DO_NOT_TRACK="1")
     for key in ["APPDATA", "LOCALAPPDATA"]:
         Path(env[key]).mkdir()

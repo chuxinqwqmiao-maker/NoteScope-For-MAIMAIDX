@@ -10,6 +10,8 @@ import shutil
 import sys
 import tempfile
 
+import notescope_paths
+
 ROOT = Path(__file__).resolve().parent
 MODELS = ROOT / 'models'
 HEADS = ('sequence', 'strip', 'feedback', 'timing', 'glyph', 'impact', 'arrival',
@@ -99,7 +101,7 @@ def verify_supplement():
 
 
 def r61_destination():
-    return Path.home().resolve() / '.notescope' / 'r6.1'
+    return notescope_paths.home() / 'r6.1'
 
 
 def verify_words(folder):
@@ -154,12 +156,11 @@ def preflight(full=False):
 
 
 def destination():
-    return Path.home().resolve() / '.notescope' / 'models'
+    return notescope_paths.home() / 'models'
 
 
 def check_location(target):
-    home = Path.home().resolve()
-    require(target == home/'.notescope'/'models' and target.resolve() == target,
+    require(target == notescope_paths.home()/'models' and target.resolve() == target,
             '请使用本机用户目录。目标不允许符号链接或目录联接。')
 
 

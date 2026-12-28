@@ -171,7 +171,7 @@ def run(root):
 if __name__=='__main__':
     with TemporaryDirectory() as tmp:
         base = Path(tmp)
-        isolated = {key:str(base/key) for key in ('NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY',
+        isolated = {key:str(base/key) for key in ('NOTESCOPE_HOME','NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY',
                      'NOTESCOPE_JUDGE_MODEL','NOTESCOPE_DX_MODEL','DSH_HOME','CODEX_HOME')}
         with patch.dict(os.environ,isolated):
             run(base)

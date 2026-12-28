@@ -1,13 +1,13 @@
 """Private, optional DX Simple candidate networks. No pickle and no updates to judge.onnx."""
-from pathlib import Path
-import os,json
+import json
 import numpy as np
 from PIL import Image
+import notescope_paths
 
 COLORS=('other','pink','green','yellow')
 TIMING=('none','FAST','LATE')
 def location():
-    return Path(os.getenv('NOTESCOPE_DX_MODEL') or Path.home()/'.notescope/models/dx-simple.npz')
+    return notescope_paths.dx_model()
 
 def train(x,y,classes,steps=230):
     """Two-layer classifier with tanh units. Balance distinct labels in a small set."""

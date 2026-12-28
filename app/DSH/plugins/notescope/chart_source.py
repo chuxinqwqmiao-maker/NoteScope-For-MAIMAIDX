@@ -18,7 +18,7 @@ from urllib.parse import quote
 
 import core
 import music_source as music
-from appearance import home
+import notescope_paths
 from sight import Reject
 
 PAGES = {'standard': 32, 'dx': 808}
@@ -128,7 +128,7 @@ class Lookup:
 
 
 def shelf():
-    return Path(os.environ.get('NOTESCOPE_CHARTS') or home() / 'charts').expanduser()
+    return notescope_paths.charts()
 
 
 def normalized(text):

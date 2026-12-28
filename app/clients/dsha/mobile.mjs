@@ -40,8 +40,8 @@ export function config(){
   const env={DSH_HOME:process.env.DSH_HOME||join(homedir(),'.dsh'),HOME:homedir(),
     OMP_NUM_THREADS:'1',OPENBLAS_NUM_THREADS:'1',MKL_NUM_THREADS:'1'}
   // Forward only known local storage overrides, never provider keys.
-  for(const key of ['NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY','NOTESCOPE_JUDGE_MODEL',
-    'NOTESCOPE_DX_MODEL','NOTESCOPE_R61_MODELS','NOTESCOPE_CHARTS','NOTESCOPE_STATIC']){
+  for(const key of ['NOTESCOPE_HOME','NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY','NOTESCOPE_JUDGE_MODEL',
+    'NOTESCOPE_DX_MODEL','NOTESCOPE_R61_MODELS','NOTESCOPE_R8_MODELS','NOTESCOPE_CHARTS','NOTESCOPE_STATIC']){
     if(process.env[key]!==undefined)env[key]=process.env[key]
   }
   return {serverName:'notescope',transport:'stdio',command:python,args:args('DSHA'),
