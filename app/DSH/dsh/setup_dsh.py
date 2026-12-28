@@ -4,14 +4,15 @@ from pathlib import Path
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent
 PLUGIN=ROOT/'plugins'/'notescope'
+sys.path.insert(0,str(PLUGIN))
+import notescope_paths
 NAME='dsh-notescope'
 _manifest=json.loads((HERE/'package.json').read_text('utf-8-sig'))
 VERSION=_manifest.get('notescopeVersion',_manifest['version'])
 SOURCES=['notescope_paths.py','practice_delivery.py','practice_db.py','neural.py','dual_review.py','sequence_review.py','tail_feedback.py','motion_review.py','native_review.py','strike_review.py','timeline_frames.py','closeup.py','button_rim.py','rim_alignment.py','rhythm_alignment.py','test_prep.py','song_match.py','chart_source.py','detector.py','hit_effect.py','dx_net.py','train_dx.py','dx_scan.py','local_review.py','score_local.py','slide_review.py','miss_review.py','rim_counter.py','gauge_review.py','gauge_fusion.py','gauge_view.py','score_glare.py','gauge_estimate.py','gauge.html','score_review.py','focused.py','handoff.py','session_store.py','run_usage.py','usage_stages.py','workflow.py', 'calibrate.py', 'audit.html', 'studio.py', 'requirements-c.txt']+['server.py','core.py','audio_mix.py','music_source.py','sight.py','render.py','arcade.py','appearance.py','Nunito.b64','Nunito-OFL.txt','Orbit.b64','Orbit-OFL.txt','player.html','recap.py','r61_review.py','r8_review.py','r16_review.py','optical_evidence.py','pending_review.py','export_dir.py','recap.js','model_review.py','chart-reader.cjs','chart.js','scoring.js']
 PROFILES=['desktop','web','tui']
 HOME=Path(os.environ.get('DSH_HOME') or Path.home()/'.dsh').expanduser().resolve()
-APP=(Path(os.environ.get('LOCALAPPDATA') or Path.home())/'NoteScope'/'DSH' if os.name=='nt'
-     else Path.home().resolve()/'.notescope'/'plugins'/'DSH')
+APP=notescope_paths.home()/'plugins'/'DSH'
 
 def cli():
     dsh=(shutil.which('dsh.cmd') if os.name=='nt' else None) or shutil.which('dsh')
@@ -173,7 +174,8 @@ def registered_path(profile):
     dep=manifest(profile)['dependencies'][NAME]
     if not dep.startswith('file:'):raise ValueError('此同名插件由其他来源安装，当前安装器不会替换它。')
     dest=(HOME/'profiles'/profile/dep[5:]).resolve()
-    if not dest.is_relative_to(APP.resolve()):raise ValueError('同名包来自另一目录，请先在 DSH 检查来源。')
+    if not dest.is_relative_to(APP.resolve()):
+        raise ValueError('同名包来自另一目录，请先在 DSH 检查来源。')
     return dest
 
 def verify_registration(profile,dest):

@@ -85,7 +85,7 @@ def example_checks(folder, env):
 
 
 def activation(folder, env):
-    where = folder/'.notescope/models'
+    where = folder/'notescope/models'
     assert Path(env['USERPROFILE']) == Path(env['HOME']) == folder
     # Validate the home returned by the same interpreter before allowing the test to write.
     child('-c', ['from pathlib import Path;import sys;assert Path.home().resolve()==Path(sys.argv[1])',
@@ -95,13 +95,13 @@ def activation(folder, env):
     assert not where.exists()
     child(script, ['enable'], folder, env, b'Y\n')
     manager.verify(where)
-    r8 = folder/'.notescope/r8-g11'
+    r8 = folder/'notescope/r8-g11'
     group = manager.r8_runtime()
     assert {p.name for p in r8.iterdir()} == set(group.WEIGHTS)
     for name in group.WEIGHTS:
         group.payload(r8,name)
     before8 = {p.name:p.stat().st_mtime_ns for p in r8.iterdir()}
-    r16 = folder/'.notescope/r16-optical'
+    r16 = folder/'notescope/r16-optical'
     opt = manager.r16_runtime()
     assert {p.name for p in r16.iterdir()} == set(opt.WEIGHTS)
     for name in opt.WEIGHTS:
@@ -112,7 +112,7 @@ def activation(folder, env):
     assert before == {p.name: p.stat().st_mtime_ns for p in where.iterdir()}
     assert before8 == {p.name:p.stat().st_mtime_ns for p in r8.iterdir()}
     assert before16 == {p.name:p.stat().st_mtime_ns for p in r16.iterdir()}
-    word = folder/'.notescope/r6.1'
+    word = folder/'notescope/r6.1'
     child(script, ['enable-r61'], folder, env, b'n\n')
     assert not word.exists()
     child(script, ['enable-r61'], folder, env, b'Y\n')
@@ -149,7 +149,7 @@ def main():
         env = isolated(home, ROOT/'models')
         env.update(YOLO_CONFIG_DIR=str(home/'yolo'), YOLO_OFFLINE='true', YOLO_AUTOINSTALL='false',
                    WANDB_MODE='disabled', TORCH_HOME=str(home/'torch'), CUDA_VISIBLE_DEVICES='')
-        env['NOTESCOPE_R61_MODELS']=str(home/'.notescope/r6.1')
+        env['NOTESCOPE_R61_MODELS']=str(home/'notescope/r6.1')
         example_checks(home, env)
         activation(home, env)
         child(ROOT/'supplements/r8/verify.py', [], home, env)

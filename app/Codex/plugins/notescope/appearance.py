@@ -10,6 +10,8 @@ import zipfile
 
 from PIL import Image, ImageFont
 
+import notescope_paths
+
 FONTS = {
     "latin": "Torus SemiBold.otf",
     "display": "FOT-NewRodin Pro EB.otf",
@@ -19,8 +21,7 @@ LEVELS = ("BASIC","ADVANCED","EXPERT","MASTER","Re:MASTER")
 
 
 def home():
-    override = os.environ.get("NOTESCOPE_TASK_HOME")
-    return Path(override).expanduser() if override else Path.home()/".notescope"
+    return notescope_paths.home()
 
 
 def archive():

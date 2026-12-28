@@ -15,8 +15,8 @@ export function home() {
   if (override) return resolve(expandHome(override))
   let base
   if (process.platform === 'win32') {
-    const appdata = envName('APPDATA')
-    base = appdata && isAbsolute(appdata) ? appdata : join(homedir(), 'AppData', 'Roaming')
+    const appdata = envName('LOCALAPPDATA')
+    base = appdata && isAbsolute(appdata) ? appdata : join(homedir(), 'AppData', 'Local')
   } else if (process.platform === 'darwin') {
     base = join(homedir(), 'Library', 'Application Support')
   } else {

@@ -3,9 +3,10 @@ from pathlib import Path
 import argparse
 import hashlib
 from importlib import metadata
-import os
 import subprocess
 import sys
+
+import notescope_paths
 
 NAME = 'ch_PP-OCRv5_rec_mobile.onnx'
 SIZE = 16631306
@@ -20,11 +21,7 @@ def verified(path):
 
 
 def destination():
-    if os.environ.get('NOTESCOPE_TASK_HOME'):
-        home = Path(os.environ['NOTESCOPE_TASK_HOME']).expanduser()
-    else:
-        home = Path.home() / '.notescope'
-    return home / 'card-reader' / NAME
+    return notescope_paths.home() / 'card-reader' / NAME
 
 
 def compatible():

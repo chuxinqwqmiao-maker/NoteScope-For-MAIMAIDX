@@ -156,13 +156,13 @@ class StageUsage(unittest.TestCase):
 
     def test_dsh_snapshot(self):
         key=str(uuid.uuid4())
-        path=self.root/'notescope/usage'/(key+'.json')
+        path=self.root/'usage'/(key+'.json')
         path.parent.mkdir(parents=True)
         raw=dict(status='running',calls=2,reported_calls=2,mode='test',task_id=key,
                  input_tokens=40,output_tokens=8,cached_input_tokens=28,total_tokens=48,
                  stages=dict(ready=dict(reading(1),calls=1),test=dict(reading(3),calls=1)))
         path.write_text(json.dumps(raw),'utf8')
-        with patch.dict(os.environ,{'DSH_HOME':str(self.root)}):
+        with patch.dict(os.environ,{'NOTESCOPE_HOME':str(self.root)}):
             data=usage.dispatch('DSH',lambda *_:({},None),'notescope_test',dict(usage_id=key))[0]
         info=data['usage']
         self.assertEqual(info['stage_method'],'host_messages')
@@ -172,7 +172,7 @@ class StageUsage(unittest.TestCase):
         self.assertIsNone(stages.messages(dict(raw,stages={'fake':{}})))
 
     def test_no_host_and_error(self):
-        with patch.dict(os.environ,{'DSH_HOME':str(self.root)}):
+        with patch.dict(os.environ,{'NOTESCOPE_HOME':str(self.root)}):
             first,_=usage.dispatch('DSH',lambda *_:({'test_id':'prepared'},None),'notescope_ready',{})
             usage.dispatch('DSH',lambda *_:({},None),'notescope_chart',{'test_id':'prepared'})
             def fail(*_):raise ValueError('no reference')

@@ -13,7 +13,7 @@ import notescope_paths as paths
 
 KEYS = ('NOTESCOPE_HOME', 'NOTESCOPE_TASK_HOME', 'NOTESCOPE_LIBRARY', 'NOTESCOPE_CHARTS',
         'NOTESCOPE_JUDGE_MODEL', 'NOTESCOPE_DX_MODEL', 'NOTESCOPE_R8_MODELS',
-        'NOTESCOPE_R61_MODELS', 'XDG_DATA_HOME', 'APPDATA', 'HOME', 'USERPROFILE')
+        'NOTESCOPE_R61_MODELS', 'XDG_DATA_HOME', 'LOCALAPPDATA', 'HOME', 'USERPROFILE')
 
 
 @contextlib.contextmanager
@@ -22,6 +22,10 @@ def environment(platform, **values):
         for key in KEYS:
             os.environ.pop(key, None)
         os.environ.update(values)
+        if 'HOME' in values and 'USERPROFILE' not in values:
+            os.environ['USERPROFILE'] = values['HOME']
+        if 'USERPROFILE' in values and 'HOME' not in values:
+            os.environ['HOME'] = values['USERPROFILE']
         yield
 
 
@@ -43,11 +47,11 @@ class Paths(unittest.TestCase):
         with environment('darwin', HOME=str(self.root)):
             self.assertEqual(paths.home(),
                              self.root / 'Library' / 'Application Support' / 'NoteScope')
-        with environment('win32', HOME=str(self.root), APPDATA=str(self.root / 'Roaming')):
-            self.assertEqual(paths.home(), self.root / 'Roaming' / 'NoteScope')
+        with environment('win32', HOME=str(self.root), LOCALAPPDATA=str(self.root / 'Local')):
+            self.assertEqual(paths.home(), self.root / 'Local' / 'NoteScope')
         with environment('win32', HOME=str(self.root)):
             self.assertEqual(paths.home(),
-                             self.root / 'AppData' / 'Roaming' / 'NoteScope')
+                             self.root / 'AppData' / 'Local' / 'NoteScope')
 
     def test_home_override(self):
         custom = self.root / 'custom'

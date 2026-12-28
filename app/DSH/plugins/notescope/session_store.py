@@ -2,6 +2,8 @@
 import contextlib, hashlib, json, os, shutil, tempfile, time, uuid
 from pathlib import Path
 
+import notescope_paths
+
 SCHEMA='NoteScope/Task-2'
 _ACTIVE={'running','paused','ready','failed'}
 MAP_FIELDS='marks reasons first final why effect_hints signals edits prior_ai'.split()
@@ -24,15 +26,13 @@ def uid(value):
 
 
 def root(host):
-    override=os.environ.get('NOTESCOPE_TASK_HOME')
-    if override:return Path(override).expanduser().resolve()/host.lower()
-    var='DSH_HOME' if host=='DSH' else 'CODEX_HOME'
-    return (Path(os.environ.get(var) or Path.home()/('.dsh' if host=='DSH' else '.codex')).expanduser()/'notescope'/'tasks').resolve()
+    return notescope_paths.task_home(host)
 
 
 def directory(host,task_id):
+    key=uid(task_id)
     base=root(host)
-    path=base/uid(task_id)
+    path=base/key
     if path.resolve().parent!=base or path.is_symlink():raise ValueError('任务目录无效')
     return path
 
@@ -120,6 +120,10 @@ def check_budget(value):
 
 def document(host,key):
     folder=directory(host,key)
+    return _document(folder,host,key)
+
+
+def _document(folder,host,key):
     path=folder/'task.json'
     if not path.is_file() or path.is_symlink():raise ValueError('没有找到本地 NoteScope 断点。')
     d=read(path)
@@ -148,7 +152,7 @@ def public(doc,folder):
     key=doc.get('snapshot',{}).get('invocation')
     if doc.get('host')=='DSH' and key:
         try:
-            path=Path(os.environ.get('DSH_HOME') or Path.home()/'.dsh')/'notescope/usage'/(uid(key)+'.json')
+            path=notescope_paths.usage()/(uid(key)+'.json')
             if not path.is_symlink() and path.stat().st_size<=8192:
                 meter=read(path)
                 if meter.get('task_id')==doc['task_id'] and type(meter.get('total_tokens'))==int and meter['total_tokens']>=data.get('consumed',0):
@@ -298,19 +302,23 @@ def scan_folder(host,task_id):
 
 
 def status(host,task_id):
-    return public(document(host,task_id),directory(host,task_id))
+    key=uid(task_id)
+    folder=directory(host,key)
+    return public(_document(folder,host,key),folder)
 
 
 def list_recent(host,limit=8):
     base=root(host)
     if not base.is_dir():return []
-    files=sorted(base.glob('*/task.json'),key=lambda f:f.stat().st_mtime,reverse=True)
-    result=[]
-    for f in files:
-        try:result.append(status(host,f.parent.name))
+    rows=[]
+    for f in base.glob('*/task.json'):
+        try:
+            if f.parent.is_symlink() or f.is_symlink():continue
+            key=uid(f.parent.name)
+            rows.append((f.stat().st_mtime,public(_document(f.parent,host,key),f.parent)))
         except (OSError,ValueError,KeyError):continue
-        if len(result)>=max(1,min(20,int(limit))):break
-    return result
+    ordered=sorted(rows,key=lambda row:row[0],reverse=True)
+    return [row for _,row in ordered[:max(1,min(20,int(limit)))]]
 
 
 def freeze(job,folder):

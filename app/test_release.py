@@ -27,7 +27,7 @@ class PublicBuild(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='NoteScope adapter ') as path:
             env = dict(os.environ)
             for key in ('HOME','USERPROFILE','APPDATA','LOCALAPPDATA','DSH_HOME','CODEX_HOME',
-                        'NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY','NOTESCOPE_JUDGE_MODEL',
+                        'NOTESCOPE_HOME','NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY','NOTESCOPE_JUDGE_MODEL',
                         'NOTESCOPE_DX_MODEL','NOTESCOPE_R61_MODELS','NOTESCOPE_R8_MODELS','NOTESCOPE_R16_MODELS'):
                 env[key] = str(Path(path)/key.lower())
             env.update(NOTESCOPE_DEVICE='cpu', PYTHONDONTWRITEBYTECODE='1')

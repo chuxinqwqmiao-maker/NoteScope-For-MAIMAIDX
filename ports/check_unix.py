@@ -28,11 +28,11 @@ def sandbox(home):
         'PATH', 'LANG', 'LC_ALL', 'LD_LIBRARY_PATH', 'TZ', 'SSL_CERT_FILE')}
     for name in ('tmp', 'config', 'cache', 'codex', 'dsh'):
         (home/name).mkdir(exist_ok=True)
-    models = home/'.notescope/models'
+    models = home/'notescope/models'
     env.update(HOME=str(home), USERPROFILE=str(home), TMPDIR=str(home/'tmp'),
                XDG_CONFIG_HOME=str(home/'config'), XDG_CACHE_HOME=str(home/'cache'),
                CODEX_HOME=str(home/'codex'), DSH_HOME=str(home/'dsh'),
-               NOTESCOPE_TASK_HOME=str(home/'tasks'), NOTESCOPE_LIBRARY=str(home/'empty.db'),
+               NOTESCOPE_HOME=str(home/'notescope'), NOTESCOPE_TASK_HOME=str(home/'tasks'), NOTESCOPE_LIBRARY=str(home/'empty.db'),
                NOTESCOPE_JUDGE_MODEL=str(models/'judge.onnx'), NOTESCOPE_DX_MODEL=str(models/'dx-simple.npz'),
                NOTESCOPE_CHARTS=str(home/'charts'), NOTESCOPE_TEST='1', NOTESCOPE_DEVICE='cpu',
                NOTESCOPE_PYTHON=sys.executable, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='2',
@@ -56,7 +56,7 @@ def probe(home, env, client):
         bound = Path(json.loads(values['cwd']))
         cmd = [json.loads(values['command']), *json.loads(values['args'])]
         assert (bundle/'command.mjs').read_bytes() == (bound/'command.mjs').read_bytes()
-    assert bound.is_relative_to(home) and Path(cmd[0]) == home/'.notescope/runtime/v1.0.3.6/bin/python'
+    assert bound.is_relative_to(home) and Path(cmd[0]) == home/'notescope/runtime/v1.0.3.4/bin/python'
     calls = [('initialize', dict(protocolVersion='2025-06-18', capabilities={}, clientInfo={'name':'smoke','version':'1'})),
              ('tools/list', {}), ('tools/call', dict(name='notescope_info', arguments={})),
              ('tools/call', dict(name='notescope_vision', arguments={}))]
@@ -105,15 +105,15 @@ def test(tmp):
     home.mkdir()
     env = sandbox(home)
     run([launcher, 'verify'], home, env)
-    assert not (home/'.notescope').exists()
-    default = home/'.notescope/models'
+    assert not (home/'notescope').exists()
+    default = home/'notescope/models'
     default.mkdir(parents=True)
     marker = default/'local-only'
     marker.write_bytes(b'keep')
     run([launcher, 'install', 'both', '--models'], home, env, ok=False)
-    assert marker.read_bytes() == b'keep' and not (home/'.notescope/runtime').exists()
+    assert marker.read_bytes() == b'keep' and not (home/'notescope/runtime').exists()
     default.rename(home/'original-models')
-    word = home / '.notescope/r6.1'
+    word = home / 'notescope/r6.1'
     word.mkdir()
     (word/'keep').write_bytes(b'keep')
     run([launcher, 'install', 'both', '--models', '--r61'], home, env, ok=False)
@@ -124,10 +124,10 @@ def test(tmp):
     assert len(stamps) == 16
     assert {p.name for p in word.iterdir()} == {'visual2.onnx', 'visual3.onnx'}
     stamps.update({p: p.stat().st_mtime_ns for p in word.iterdir()})
-    r16 = home / '.notescope/r16-optical'
+    r16 = home / 'notescope/r16-optical'
     assert len(list(r16.glob('*.onnx'))) == 10
     stamps.update({p: p.stat().st_mtime_ns for p in r16.iterdir()})
-    g11 = home / '.notescope/r8-g11'
+    g11 = home / 'notescope/r8-g11'
     assert len(list(g11.glob('*.onnx'))) == 10
     stamps.update({p: p.stat().st_mtime_ns for p in g11.iterdir()})
     run([launcher, 'install', 'both', '--models', '--r61'], home, env)
@@ -138,12 +138,12 @@ def test(tmp):
     run([launcher, 'check', 'both'], home, env)
     for client in ('codex', 'dsh'):
         probe(home, env, client)
-    py = home/'.notescope/runtime/v1.0.3.6/bin/python'
+    py = home/'notescope/runtime/v1.0.3.4/bin/python'
     run([py, '-B', '-u', moved/'tests/check_open.py'], home, env)
     run([launcher, 'remove', 'both'], home, env)
     assert all(p.stat().st_mtime_ns == n for p, n in stamps.items())
     assert not (home/'empty.db').exists()
-    assert not list((home/'.notescope/plugins').rglob('*.sqlite*'))
+    assert not list((home/'notescope/plugins').rglob('*.sqlite*'))
     print(system, 'native install, repeat, check, move, media, remove and preservation passed.')
 
 

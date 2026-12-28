@@ -8,6 +8,8 @@ from pathlib import Path
 import os
 import tempfile
 
+import notescope_paths
+
 STAGES = ("anchors", "field", "lesson", "passage", "relay")
 WEIGHTS = {
   "anchors-0.onnx": "7683cf06e3b25ef98913cc593f650f9457bf46f78125da5d1effe5d4101f13c1",
@@ -26,15 +28,12 @@ GROUP = "R8-G11"
 
 
 def default_path():
-    return Path.home() / ".notescope" / FOLDER
+    return notescope_paths.home() / FOLDER
 
 
 def location():
-    override = os.environ.get("NOTESCOPE_R8_MODELS", "").strip()
-    if override.casefold() in {"0", "off", "disabled"}:
-        return None
-    if override:
-        return Path(override).expanduser()
+    if os.environ.get("NOTESCOPE_R8_MODELS", "").strip():
+        return notescope_paths.r8_models()
     embedded = Path(__file__).resolve().parent / FOLDER
     return embedded if embedded.is_dir() else default_path()
 
@@ -65,7 +64,7 @@ def install(files):
             for name in WEIGHTS:
                 payload(dest, name)
         except (OSError, ValueError) as exc:
-            raise ValueError("已有不同的 R8 模型，已保留。请检查 ~/.notescope/r8-g11。") from exc
+            raise ValueError("已有不同的 R8 模型，已保留。请检查 " + str(dest) + "。") from exc
         return "present"
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".install-r8-") as temp:

@@ -24,8 +24,8 @@ def home():
     if override:
         return Path(override).expanduser().resolve()
     if sys.platform == 'win32':
-        base = _value('APPDATA')
-        base = Path(base) if _absolute(base) else Path.home() / 'AppData' / 'Roaming'
+        base = _value('LOCALAPPDATA')
+        base = Path(base) if _absolute(base) else Path.home() / 'AppData' / 'Local'
     elif sys.platform == 'darwin':
         base = Path.home() / 'Library' / 'Application Support'
     else:

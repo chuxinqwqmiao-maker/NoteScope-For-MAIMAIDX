@@ -1,13 +1,13 @@
 /** Resolve the user-selected interpreter without a shell. Shared by DSHA and Antigravity. */
 import {existsSync} from 'node:fs'
-import {homedir} from 'node:os'
 import {dirname,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {spawn} from 'node:child_process'
+import {home} from './paths.mjs'
 
 export const root=dirname(fileURLToPath(import.meta.url))
 const windows=process.platform==='win32'
-const venv=join(homedir(),'.notescope','clients-venv',windows?'Scripts':'bin',windows?'python.exe':'python')
+const venv=join(home(),'clients-venv',windows?'Scripts':'bin',windows?'python.exe':'python')
 export const python=process.env.NOTESCOPE_PYTHON || (existsSync(venv)?venv:windows?'python':'python3')
 export const args=client=>['-B','-X','utf8',join(root,'runtime.py'),client]
 
