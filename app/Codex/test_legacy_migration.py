@@ -1,4 +1,6 @@
 """Migrate legacy DSH/Codex task and usage data into the NoteScope home."""
+import hashlib
+import json
 import os
 import sys
 import tempfile
@@ -10,6 +12,9 @@ ROOT = Path(__file__).parent
 sys.path.insert(0, str(ROOT / 'plugins' / 'notescope'))
 import legacy_migration as legacy
 import session_store
+import music_source
+
+HOST = 'DSH' if (ROOT / 'dsh').is_dir() else 'Codex'
 
 
 class LegacyMigration(unittest.TestCase):
@@ -26,49 +31,131 @@ class LegacyMigration(unittest.TestCase):
         self.addCleanup(self.env.stop)
         os.environ.pop('NOTESCOPE_TASK_HOME', None)
 
-    def put(self, path, text):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding='utf8')
-        return path
+    def task(self, base, task_id, host, state='running', paused=True, extra=None):
+        folder = base / task_id
+        folder.mkdir(parents=True, exist_ok=True)
+        doc = dict(schema='NoteScope/Task-2', task_id=task_id, host=host, state=state,
+                   mode='test', run_id=1, created=0.0, updated_epoch=0.0,
+                   signature={}, files={}, media={}, snapshot={'invocation': None})
+        if extra:
+            doc.update(extra)
+        (folder / 'task.json').write_text(json.dumps(doc), 'utf8')
+        if paused:
+            (folder / 'pause.json').write_text(json.dumps({'task_id': task_id, 'reason': 'test'}), 'utf8')
+        return folder, doc
 
-    def test_moves_legacy_tasks_and_usage(self):
-        dsh_task = self.put(self.dsh / 'notescope' / 'tasks' / 'one' / 'task.json', 'dsh')
-        codex_task = self.put(self.codex / 'notescope' / 'tasks' / 'two' / 'task.json', 'codex')
-        usage = self.put(self.dsh / 'notescope' / 'usage' / 'meter.json', 'usage')
-        refs = self.put(self.dsh / 'notescope' / 'usage' / 'refs' / 'ref.json', 'ref')
-        target = self.data / '.notescope'
-        self.assertEqual(legacy.tasks_root('DSH'), target / 'tasks' / 'dsh')
-        self.assertEqual(session_store.root('Codex'), target / 'tasks' / 'codex')
-        self.assertEqual(legacy.usage_root(), target / 'usage')
-        self.assertEqual((target / 'tasks' / 'dsh' / 'one' / 'task.json').read_text('utf8'), 'dsh')
-        self.assertEqual((target / 'tasks' / 'codex' / 'two' / 'task.json').read_text('utf8'), 'codex')
-        self.assertEqual((target / 'usage' / 'meter.json').read_text('utf8'), 'usage')
-        self.assertEqual((target / 'usage' / 'refs' / 'ref.json').read_text('utf8'), 'ref')
-        for path in (dsh_task, codex_task, usage, refs):
-            self.assertFalse(path.exists())
-        self.assertEqual(legacy.tasks_root('DSH'), target / 'tasks' / 'dsh')
-        self.assertEqual(legacy.usage_root(), target / 'usage')
+    def test_listing_is_read_only_and_operation_migrates(self):
+        key = '11111111-1111-4111-8111-111111111111'
+        folder, _ = self.task(self.dsh / 'notescope' / 'tasks', key, 'DSH')
+        items = session_store.list_recent('DSH')
+        self.assertEqual([item['task_id'] for item in items], [key])
+        self.assertEqual(items[0]['state'], 'paused')
+        self.assertTrue(folder.exists())
+        self.assertFalse((self.data / '.notescope' / 'tasks' / 'dsh' / key).exists())
+        self.assertEqual(session_store.status('DSH', key)['state'], 'paused')
+        self.assertTrue(folder.exists())
+        target = session_store.directory('DSH', key)
+        self.assertEqual(target, self.data / '.notescope' / 'tasks' / 'dsh' / key)
+        self.assertTrue((target / 'task.json').is_file())
+        self.assertFalse(folder.exists())
 
-    def test_conflicting_entries_are_kept(self):
-        target = self.data / '.notescope' / 'tasks' / 'dsh' / 'same'
-        old = self.put(self.dsh / 'notescope' / 'tasks' / 'same' / 'task.json', 'old')
-        extra = self.put(self.dsh / 'notescope' / 'tasks' / 'same' / 'extra.json', 'extra')
-        self.put(target / 'task.json', 'new')
-        self.assertEqual(legacy.tasks_root('DSH'), target.parent)
-        self.assertEqual((target / 'task.json').read_text('utf8'), 'new')
-        self.assertEqual((target / 'extra.json').read_text('utf8'), 'extra')
-        self.assertEqual(old.read_text('utf8'), 'old')
-        self.assertFalse(extra.exists())
+    def test_other_hosts_do_not_touch_codex_tasks(self):
+        key = '22222222-2222-4222-8222-222222222222'
+        folder, _ = self.task(self.codex / 'notescope' / 'tasks', key, 'Codex')
+        self.assertEqual(session_store.list_recent('Cursor'), [])
+        self.assertEqual(session_store.list_recent('Codex')[0]['task_id'], key)
+        self.assertTrue(folder.exists())
+        self.assertFalse((self.data / '.notescope' / 'tasks' / 'cursor').exists())
+
+    def test_running_task_stays_in_place(self):
+        key = '33333333-3333-4333-8333-333333333333'
+        folder, doc = self.task(self.dsh / 'notescope' / 'tasks', key, 'DSH', paused=False)
+        self.assertEqual(session_store.list_recent('DSH')[0]['task_id'], key)
+        self.assertFalse(legacy.migrate_task('DSH', key))
+        self.assertTrue(folder.exists())
+        self.assertFalse((self.data / '.notescope' / 'tasks' / 'dsh' / key).exists())
+        doc['updated_epoch'] = 1.0
+        (folder / 'task.json').write_text(json.dumps(doc), 'utf8')
+        self.assertEqual(json.loads((folder / 'task.json').read_text('utf8'))['updated_epoch'], 1.0)
+
+    def test_same_id_conflict_keeps_whole_old_task(self):
+        key = '44444444-4444-4444-8444-444444444444'
+        old, _ = self.task(self.dsh / 'notescope' / 'tasks', key, 'DSH')
+        (old / 'attachment.bin').write_bytes(b'old')
+        target = self.data / '.notescope' / 'tasks' / 'dsh' / key
+        target.mkdir(parents=True)
+        (target / 'task.json').write_text(json.dumps({'task_id': key, 'host': 'DSH', 'state': 'completed'}), 'utf8')
+        self.assertEqual(session_store.directory('DSH', key), target)
+        self.assertEqual(json.loads((target / 'task.json').read_text('utf8'))['state'], 'completed')
+        self.assertFalse((target / 'attachment.bin').exists())
+        self.assertEqual((old / 'attachment.bin').read_bytes(), b'old')
+        self.assertTrue((old / 'task.json').is_file())
+
+    def test_audio_references_and_checksums_are_updated(self):
+        key = '55555555-5555-4555-8555-555555555555'
+        folder, _ = self.task(self.dsh / 'notescope' / 'tasks', key, 'DSH')
+        audio = folder / 'music.mp3'
+        audio.write_bytes(b'audio-data')
+        chart = folder / 'chart.txt'
+        chart.write_text('chart', 'utf8')
+        doc = json.loads((folder / 'task.json').read_text('utf8'))
+        doc['media'] = {str(audio.resolve()): ['old', 1, 1]}
+        doc['files'] = {str(chart.resolve()): 'old'}
+        doc['snapshot']['audio_file_id'] = [str(audio.resolve()), 1, 1]
+        doc['snapshot']['soundtrack'] = {'reference': str(audio.resolve())}
+        doc['snapshot']['reuse_mix'] = str(folder / 'NoteScope.mp4')
+        (folder / 'task.json').write_text(json.dumps(doc), 'utf8')
+        self.assertTrue(legacy.migrate_task('DSH', key))
+        target = self.data / '.notescope' / 'tasks' / 'dsh' / key
+        moved = json.loads((target / 'task.json').read_text('utf8'))
+        new_audio = str((target / 'music.mp3').resolve())
+        new_chart = str((target / 'chart.txt').resolve())
+        stat = os.stat(new_audio)
+        identity = [new_audio, stat.st_size, stat.st_mtime_ns]
+        self.assertEqual(moved['media'], {new_audio: identity})
+        self.assertEqual(moved['files'], {new_chart: hashlib.sha256(b'chart').hexdigest()})
+        self.assertEqual(moved['snapshot']['soundtrack']['reference'], new_audio)
+        self.assertEqual(moved['snapshot']['reuse_mix'], str(target / 'NoteScope.mp4'))
+        self.assertEqual(moved['snapshot']['audio_file_id'], identity)
 
     def test_task_home_override_skips_task_migration(self):
-        old = self.put(self.dsh / 'notescope' / 'tasks' / 'one' / 'task.json', 'old')
-        usage = self.put(self.dsh / 'notescope' / 'usage' / 'meter.json', 'usage')
+        key = '66666666-6666-4666-8666-666666666666'
+        old, _ = self.task(self.dsh / 'notescope' / 'tasks', key, 'DSH')
         os.environ['NOTESCOPE_TASK_HOME'] = str(self.root / 'custom')
         self.assertEqual(legacy.tasks_root('DSH'), self.root / 'custom' / 'dsh')
+        self.assertFalse(legacy.migrate_task('DSH', key))
         self.assertTrue(old.exists())
-        self.assertEqual(legacy.usage_root(), self.data / '.notescope' / 'usage')
-        self.assertEqual((self.data / '.notescope' / 'usage' / 'meter.json').read_text('utf8'), 'usage')
-        self.assertFalse(usage.exists())
+
+    def test_paused_legacy_task_with_audio_resumes(self):
+        folder = self.root / 'work'
+        folder.mkdir()
+        video = folder / 'synthetic.mp4'
+        video.write_bytes(b'fixture video')
+        audio = folder / 'reference.mp3'
+        audio.write_bytes(b'fixture audio')
+        meta = {'video': str(video), 'duration': 1.0}
+        job = {'id': 'review-legacy', 'host': HOST, 'mode_name': 'test', 'm': meta,
+               'rows': [], 'at': 0, 'marks': {}, 'pending': set(), 'area': [0, 0, 1, 1],
+               'source': music_source.sig(meta), 'bind': 'fixed', 'window': (0., 1.0),
+               'project': {'notes': []}, 'closed': True, 'focused': True, 'queue': [],
+               'requested': set(), 'verified_ids': set(), 'reviewed_ids': set(),
+               'first': {}, 'why': {}, 'final': {}, 'manual_points': {}, 'trace': [],
+               'audio_owner': True, 'soundtrack': {'reference': str(audio)}}
+        created = session_store.create(job, HOST)
+        task = created['task_id']
+        session_store.cancel(HOST, task)
+        target = session_store.directory(HOST, task)
+        legacy_root = legacy.legacy_tasks(HOST)
+        legacy_root.mkdir(parents=True, exist_ok=True)
+        old_folder = legacy_root / task
+        target.rename(old_folder)
+        legacy._update_task(old_folder, target, old_folder)
+        self.assertEqual([item['task_id'] for item in session_store.list_recent(HOST)], [task])
+        self.assertTrue(old_folder.exists())
+        restored = session_store.restore(HOST, task, meta)
+        self.assertEqual(restored['id'], 'review-legacy')
+        self.assertFalse(old_folder.exists())
+        self.assertEqual(session_store.directory(HOST, task), target)
 
 
 if __name__ == '__main__':

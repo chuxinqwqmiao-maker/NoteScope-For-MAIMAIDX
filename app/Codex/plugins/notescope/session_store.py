@@ -30,9 +30,12 @@ def root(host):
 
 
 def directory(host,task_id):
+    key=uid(task_id)
     base=root(host)
-    path=base/uid(task_id)
+    path=base/key
     if path.resolve().parent!=base or path.is_symlink():raise ValueError('任务目录无效')
+    if not (path/'task.json').is_file():
+        legacy_migration.migrate_task(host,key)
     return path
 
 
@@ -119,6 +122,10 @@ def check_budget(value):
 
 def document(host,key):
     folder=directory(host,key)
+    return _document(folder,host,key)
+
+
+def _document(folder,host,key):
     path=folder/'task.json'
     if not path.is_file() or path.is_symlink():raise ValueError('没有找到本地 NoteScope 断点。')
     d=read(path)
@@ -146,8 +153,8 @@ def public(doc,folder):
     key=doc.get('snapshot',{}).get('invocation')
     if doc.get('host')=='DSH' and key:
         try:
-            path=legacy_migration.usage_root()/(uid(key)+'.json')
-            if not path.is_symlink() and path.stat().st_size<=8192:
+            path=legacy_migration.find_usage(uid(key)+'.json')
+            if path is not None and not path.is_symlink() and path.stat().st_size<=8192:
                 meter=read(path)
                 if meter.get('task_id')==doc['task_id'] and type(meter.get('total_tokens'))==int and meter['total_tokens']>=data.get('consumed',0):
                     data.update(consumed=meter['total_tokens'],usage_status=meter.get('status'),
@@ -295,19 +302,25 @@ def scan_folder(host,task_id):
 
 
 def status(host,task_id):
-    return public(document(host,task_id),directory(host,task_id))
+    key=uid(task_id)
+    folder=legacy_migration.locate_task(host,key)
+    if folder is None:raise ValueError('没有找到本地 NoteScope 断点。')
+    return public(_document(folder,host,key),folder)
 
 
 def list_recent(host,limit=8):
-    base=root(host)
-    if not base.is_dir():return []
-    files=sorted(base.glob('*/task.json'),key=lambda f:f.stat().st_mtime,reverse=True)
-    result=[]
-    for f in files:
-        try:result.append(status(host,f.parent.name))
-        except (OSError,ValueError,KeyError):continue
-        if len(result)>=max(1,min(20,int(limit))):break
-    return result
+    found={}
+    for base in legacy_migration.task_roots(host):
+        if not base.is_dir():continue
+        for f in base.glob('*/task.json'):
+            try:
+                if f.parent.is_symlink() or f.is_symlink():continue
+                key=uid(f.parent.name)
+                if key in found:continue
+                found[key]=(f.stat().st_mtime,public(_document(f.parent,host,key),f.parent))
+            except (OSError,ValueError,KeyError):continue
+    ordered=sorted(found.values(),key=lambda row:row[0],reverse=True)
+    return [row for _,row in ordered[:max(1,min(20,int(limit)))]]
 
 
 def freeze(job,folder):
