@@ -218,6 +218,26 @@ class LegacyMigration(unittest.TestCase):
         self.assertEqual(session_store.directory(HOST, task), target)
         self.assertFalse(old.exists())
 
+    def test_old_running_job_checkpoint_on_budget_pause_keeps_its_audio(self):
+        task, meta, old = self.crashed_task()
+        current = session_store.restore(HOST, task, meta, budget=1000)
+        current['token_usage'] = 1010
+        # run_usage.dispatch saves the final counter immediately after cancelling.
+        session_store.cancel(HOST, task, 'budget')
+        result = session_store.checkpoint(current)
+        self.assertEqual((result['state'], result['consumed']), ('paused', 1010))
+        self.assertTrue((old / 'pause.json').is_file())
+        restored = session_store.restore(HOST, task, meta)
+        new = self.data / '.notescope' / 'tasks' / HOST.lower() / task
+        self.assertFalse(old.exists())
+        ref = Path(restored['soundtrack']['reference'])
+        self.assertEqual(ref, new / 'music.mp3')
+        self.assertEqual(ref.read_bytes(), b'fixture audio')
+        self.assertEqual(restored['audio_file_id'], music_source.sig({'video': str(ref)}))
+        self.assertIn(str(ref), session_store.document(HOST, task)['media'])
+        with self.assertRaises(ValueError):
+            session_store.checkpoint(current)
+
     def test_running_legacy_task_can_be_stopped_in_place(self):
         task, _, old = self.crashed_task()
         target = self.data / '.notescope' / 'tasks' / HOST.lower() / task
