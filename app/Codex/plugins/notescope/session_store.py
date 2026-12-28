@@ -2,8 +2,6 @@
 import contextlib, hashlib, json, os, shutil, tempfile, time, uuid
 from pathlib import Path
 
-import legacy_migration
-
 SCHEMA='NoteScope/Task-2'
 _ACTIVE={'running','paused','ready','failed'}
 MAP_FIELDS='marks reasons first final why effect_hints signals edits prior_ai'.split()
@@ -26,23 +24,18 @@ def uid(value):
 
 
 def root(host):
-    return legacy_migration.tasks_root(host)
+    override=os.environ.get('NOTESCOPE_TASK_HOME')
+    if override:return Path(override).expanduser().resolve()/host.lower()
+    if host not in ('Codex','DSH'):
+        return (Path.home()/'.notescope'/'tasks'/host.lower()).resolve()
+    var='DSH_HOME' if host=='DSH' else 'CODEX_HOME'
+    return (Path(os.environ.get(var) or Path.home()/('.dsh' if host=='DSH' else '.codex')).expanduser()/'notescope'/'tasks').resolve()
 
 
-def directory(host,task_id,*,migrate=True):
-    key=uid(task_id)
+def directory(host,task_id):
     base=root(host)
-    path=base/key
+    path=base/uid(task_id)
     if path.resolve().parent!=base or path.is_symlink():raise ValueError('任务目录无效')
-    if not (path/'task.json').is_file():
-        # Temporary migration-period fallback; remove with legacy_migration.py later.
-        if migrate:legacy_migration.migrate_task(host,key)
-        if not (path/'task.json').is_file():
-            # A running legacy task stays in its old directory; resume or stop it
-            # there, and migrate it once it has a pause marker.
-            legacy=legacy_migration.locate_task(host,key)
-            if legacy is not None and legacy.resolve()!=path.resolve():
-                return legacy
     return path
 
 
@@ -129,10 +122,6 @@ def check_budget(value):
 
 def document(host,key):
     folder=directory(host,key)
-    return _document(folder,host,key)
-
-
-def _document(folder,host,key):
     path=folder/'task.json'
     if not path.is_file() or path.is_symlink():raise ValueError('没有找到本地 NoteScope 断点。')
     d=read(path)
@@ -161,9 +150,8 @@ def public(doc,folder):
     key=doc.get('snapshot',{}).get('invocation')
     if doc.get('host')=='DSH' and key:
         try:
-            # Temporary migration-period read fallback for old usage files.
-            path=legacy_migration.find_usage(uid(key)+'.json')
-            if path is not None and not path.is_symlink() and path.stat().st_size<=8192:
+            path=Path(os.environ.get('DSH_HOME') or Path.home()/'.dsh')/'notescope/usage'/(uid(key)+'.json')
+            if not path.is_symlink() and path.stat().st_size<=8192:
                 meter=read(path)
                 if meter.get('task_id')==doc['task_id'] and type(meter.get('total_tokens'))==int and meter['total_tokens']>=data.get('consumed',0):
                     data.update(consumed=meter['total_tokens'],usage_status=meter.get('status'),
@@ -249,13 +237,9 @@ def _commit(j,folder,doc):
 
 def checkpoint(job):
     if not job.get('task_id'):return
-    # The live snapshot still references its working directory. In particular,
-    # a budget pause writes pause.json just before this final checkpoint.
-    folder=directory(job['host'],job['task_id'],migrate=False)
-    if job.get('task_dir') and Path(job['task_dir']).resolve()!=folder.resolve():
-        raise ValueError('旧任务已失效，请使用恢复后返回的编号。')
+    folder=directory(job['host'],job['task_id'])
     with lock(folder):
-        doc=_document(folder,job['host'],job['task_id'])
+        doc=document(job['host'],job['task_id'])
         if doc['run_id']!=job['task_run_id'] or doc['mode']!=job['mode_name'] or doc['snapshot']['id']!=job['id']:
             raise ValueError('旧任务已失效，请使用恢复后返回的编号。')
         if doc['state']=='completed' or doc.get('delivery')=='failed':
@@ -316,44 +300,19 @@ def scan_folder(host,task_id):
 
 
 def status(host,task_id):
-    key=uid(task_id)
-    # During the migration period, read old and new locations without moving them.
-    folder=legacy_migration.locate_task(host,key)
-    if folder is None:raise ValueError('没有找到本地 NoteScope 断点。')
-    return public(_document(folder,host,key),folder)
+    return public(document(host,task_id),directory(host,task_id))
 
 
 def list_recent(host,limit=8):
-    # Stat first. Task snapshots include all note traces and can be several MiB each.
-    limit=max(1,min(20,int(limit)))
-    choices={}
-    order=0
-    for base in legacy_migration.task_roots(host):
-        if not base.is_dir():continue
-        for f in base.glob('*/task.json'):
-            try:
-                if f.parent.is_symlink() or f.is_symlink():continue
-                key=uid(f.parent.name)
-                stamp=f.stat().st_mtime_ns
-                choices.setdefault(key,[]).append((stamp,-order,f.parent))
-                order+=1
-            except (OSError,ValueError):continue
-    # Rank by the newest possible time, but prefer a valid entry in the current
-    # root even when an older-format duplicate has a later modification time.
-    found=[]
-    for key,options in sorted(choices.items(),key=lambda pair:max(pair[1])[:2],reverse=True):
-        if len(found)==limit and max(options)[:2]<=found[-1][:2]:
-            break
-        for stamp,rank,folder in options:
-            try:
-                data=public(_document(folder,host,key),folder)
-            except (OSError,ValueError,KeyError,TypeError,AttributeError):
-                continue
-            found.append((stamp,rank,data))
-            found.sort(reverse=True)
-            del found[limit:]
-            break
-    return [entry[2] for entry in found]
+    base=root(host)
+    if not base.is_dir():return []
+    files=sorted(base.glob('*/task.json'),key=lambda f:f.stat().st_mtime,reverse=True)
+    result=[]
+    for f in files:
+        try:result.append(status(host,f.parent.name))
+        except (OSError,ValueError,KeyError):continue
+        if len(result)>=max(1,min(20,int(limit))):break
+    return result
 
 
 def freeze(job,folder):

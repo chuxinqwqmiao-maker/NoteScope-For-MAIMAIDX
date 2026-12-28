@@ -121,15 +121,11 @@ console.log('PASS public commands, music, attachments, filenames, local-only ana
 // Exercise the public Cordis events without invoking a model, video pipeline or live DSH profile.
 const tmp=mkdtempSync(join(tmpdir(),'ns-usage-'))
 const priorRoot=process.env.NOTESCOPE_TASK_HOME
-const priorHome=process.env.HOME
-const priorProfile=process.env.USERPROFILE
-const priorDsh=process.env.DSH_HOME
 delete process.env.NOTESCOPE_TASK_HOME
-process.env.HOME=tmp
-process.env.USERPROFILE=tmp
-process.env.DSH_HOME=join(tmp,'dsh')
-const directory=join(tmp,'.notescope','usage')
+const home=process.env.DSH_HOME
+const directory=join(tmp,'notescope','usage')
 try {
+  process.env.DSH_HOME=tmp
   const hooks=new Map(),session={},foreign={}
   const host={session,followup:m=>messages.push(m)}
   const emit=(type,data,time,source=session)=>hooks.get('session/event')(source,{type,data,time})
@@ -225,7 +221,7 @@ try {
   assert.equal(cancelCount,0)
   const stopped=run('stop',controlHost)
   assert.equal(messages.length,before)
-  assert.equal(JSON.parse(readFileSync(join(tmp,'.notescope','tasks','dsh',id4,'pause.json'),'utf8')).task_id,id4)
+  assert.equal(JSON.parse(readFileSync(join(tmp,'notescope','tasks',id4,'pause.json'),'utf8')).task_id,id4)
   assert.equal(cancelCount,1)
   assert.equal(keepInboxValue,true)
   assert.match(stopped.text,/发送取消信号/)
@@ -250,7 +246,7 @@ try {
   emit('tool/result',{turn:8,message:{toolCallId:'review-call',content:[{type:'text',text:JSON.stringify({task_id:task})}]}},7200,loose)
   assert.equal(read(ref.usage_id).task_id,task)
   emit('assistant/message',{turn:8,usage:{inputTokens:10,cacheReadTokens:999900,outputTokens:20}},7500,loose)
-  assert.equal(existsSync(join(tmp,'.notescope','tasks','dsh',task,'pause.json')),false)
+  assert.equal(existsSync(join(tmp,'notescope','tasks',task,'pause.json')),false)
   assert.equal(read(ref.usage_id).token_budget,null)
   emit('turn/end',{turn:8,reason:{kind:'completed'}},7800,loose)
   assert.equal(read(ref.usage_id).status,'partial')
@@ -654,7 +650,7 @@ try {
   assert.equal((await tool('notescope_render')).kind,'deny')
   local('turn/end',{turn:11,reason:{kind:'completed'}},9690)
   assert.equal((await tool('read')).kind,'allow')
-  const settings=join(tmp,'.notescope','settings.json')
+  const settings=join(tmp,'notescope','settings.json')
   writeFileSync(settings,JSON.stringify({token_budget_enabled:false}))
   try {
     assert.match(run('help').text,/默认只统计用量/)
@@ -709,19 +705,15 @@ try {
   console.log('PASS attachment-first command, direct quota, pre-step veto, uncapped preparation and session isolation')
 } finally {
   if(priorRoot!==undefined)process.env.NOTESCOPE_TASK_HOME=priorRoot
-  if (priorHome===undefined) delete process.env.HOME
-  else process.env.HOME=priorHome
-  if (priorProfile===undefined) delete process.env.USERPROFILE
-  else process.env.USERPROFILE=priorProfile
-  if (priorDsh===undefined) delete process.env.DSH_HOME
-  else process.env.DSH_HOME=priorDsh
+  if (home===undefined) delete process.env.DSH_HOME
+  else process.env.DSH_HOME=home
   if (existsSync(directory)) {
     rmSync(join(directory,'refs'),{recursive:true,force:true})
     for (const name of readdirSync(directory)) unlinkSync(join(directory,name))
     rmdirSync(directory)
   }
-  rmSync(join(tmp,'.notescope','tasks'),{recursive:true,force:true})
-  if (existsSync(join(tmp,'.notescope'))) rmdirSync(join(tmp,'.notescope'))
+  rmSync(join(tmp,'notescope','tasks'),{recursive:true,force:true})
+  if (existsSync(join(tmp,'notescope'))) rmdirSync(join(tmp,'notescope'))
   rmdirSync(tmp)
 }
 console.log('PASS DSH per-turn usage, cache accounting, missing usage, session isolation and model-free queries')

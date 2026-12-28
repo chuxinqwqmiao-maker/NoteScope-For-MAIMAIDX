@@ -150,6 +150,5 @@ if __name__=='__main__':
     else:
         with tempfile.TemporaryDirectory(prefix='NS-task-') as temp:
             with patch.dict(os.environ,NOTESCOPE_TASK_HOME=temp+'/tasks',NOTESCOPE_DX_MODEL=temp+'/none.npz',
-                            NOTESCOPE_LIBRARY=temp+'/library.db',CODEX_THREAD_ID='invalid',DSH_HOME=temp+'/dsh',
-                            HOME=temp+'/home',USERPROFILE=temp+'/home'):
+                            NOTESCOPE_LIBRARY=temp+'/library.db',CODEX_THREAD_ID='invalid',DSH_HOME=temp+'/dsh'):
                 cycle(Path(temp))

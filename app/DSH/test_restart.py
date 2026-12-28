@@ -107,7 +107,7 @@ def cycle(folder):
         assert store.status(HOST,task)['consumed']==1010 and before<1010
         # Only the new user command's meter can set a DSH limit, not an inferred tool argument.
         key=str(uuid.uuid4())
-        meter=Path.home()/'.notescope/usage'/(key+'.json')
+        meter=Path(os.environ['DSH_HOME'])/'notescope/usage'/(key+'.json')
         meter.parent.mkdir(parents=True,exist_ok=True)
         meter.write_text(json.dumps(dict(status='running',mode='continue',task_id=task,
                                          token_budget=3000,total_tokens=0)),'utf8')
@@ -156,6 +156,5 @@ if __name__=='__main__':
     else:
         with tempfile.TemporaryDirectory(prefix='NS-task-') as temp:
             with patch.dict(os.environ,NOTESCOPE_TASK_HOME=temp+'/tasks',NOTESCOPE_DX_MODEL=temp+'/none.npz',
-                            NOTESCOPE_LIBRARY=temp+'/library.db',CODEX_THREAD_ID='invalid',DSH_HOME=temp+'/dsh',
-                            HOME=temp+'/home',USERPROFILE=temp+'/home'):
+                            NOTESCOPE_LIBRARY=temp+'/library.db',CODEX_THREAD_ID='invalid',DSH_HOME=temp+'/dsh'):
                 cycle(Path(temp))
