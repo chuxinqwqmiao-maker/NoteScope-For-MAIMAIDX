@@ -169,12 +169,41 @@ def verify(dest):
             raise ValueError('安装目录内 Simai 难度或计数核验失败。')
     print(f'NoteScope v{VERSION} 已通过工具清单、局部复核入口和图片输出检查，已检查可用的谱面读取器。',flush=True)
 
+def legacy_windows_bundle(dest):
+    """Recognize the previous Windows layout for registration changes only."""
+    if os.name != 'nt':
+        return False
+    import re
+    base = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'NoteScope' / 'DSH'
+    if not base.is_absolute() or base.resolve() != base:
+        return False
+    if dest.name != 'bundle' or dest.parent.parent != base:
+        return False
+    try:
+        for name in ('package.json', 'cordis.patch.yml', 'command.mjs', 'dsh_server.py'):
+            item = dest / name
+            if not item.is_file() or item.resolve() != item:
+                return False
+        meta = dest / 'package.json'
+        if meta.stat().st_size > 64 * 1024:
+            return False
+        info = json.loads(meta.read_text('utf-8-sig'))
+        version = info.get('notescopeVersion', info.get('version'))
+        return bool(info.get('name') == NAME and info.get('main') == './command.mjs'
+                    and info.get('dsh', {}).get('bundle', {}).get('patch') == './cordis.patch.yml'
+                    and isinstance(version, str) and re.fullmatch(r'1\.0\.\d+(?:\.\d+)?', version)
+                    and re.fullmatch(re.escape(version) + '-[0-9a-f]{12}', dest.parent.name))
+    except (AttributeError, OSError, ValueError, RuntimeError):
+        return False
+
+
 def registered_path(profile):
     if not installed(profile):raise ValueError('当前配置还未启用 NoteScope。')
     dep=manifest(profile)['dependencies'][NAME]
     if not dep.startswith('file:'):raise ValueError('此同名插件由其他来源安装，当前安装器不会替换它。')
     dest=(HOME/'profiles'/profile/dep[5:]).resolve()
-    if not dest.is_relative_to(APP.resolve()):raise ValueError('同名包来自另一目录，请先在 DSH 检查来源。')
+    if not dest.is_relative_to(APP.resolve()) and not legacy_windows_bundle(dest):
+        raise ValueError('同名包来自另一目录，请先在 DSH 检查来源。')
     return dest
 
 def verify_registration(profile,dest):
@@ -208,6 +237,9 @@ def run(action,profile):
     m=manifest(profile)
     if action=='check':
         dest=registered_path(profile)
+        if not dest.is_relative_to(APP.resolve()):
+            # Do not start a server from an older registration just to check it.
+            raise ValueError('检测到旧版 Windows 插件。请先选择安装或更新，原有副本会保留。')
         verify(dest)
         verify_registration(profile,dest)
         return
