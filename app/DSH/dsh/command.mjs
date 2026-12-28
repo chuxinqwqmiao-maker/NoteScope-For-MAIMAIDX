@@ -1,8 +1,8 @@
 /** Cordis command for DeepSeek Harness. No credentials or external requests. */
 import {registerWorkers,stopChildren,markPaused,validId,taskStatus} from './workers.mjs'
+import {usageRoot} from './legacy_migration.mjs'
 import {randomUUID} from 'node:crypto'
 import {mkdirSync,readFileSync,renameSync,statSync,unlinkSync,writeFileSync} from 'node:fs'
-import {homedir} from 'node:os'
 import {join} from 'node:path'
 
 export const name = 'notescope-command'
@@ -15,7 +15,6 @@ const evidence = ' 核实本键新星簇，粉 GREAT、绿 GOOD，报 effect=pin
 const test = '公开版 /ns test 独立测试。第一步只调用一次 notescope_ready，传 video。若返回 ring_review，直接看三张原图，确认手和实体外键后，仅用 ring_args 加 hand_ring=[左,上,宽,高] 调 notescope_chart。按单张图 0–1 框出外键内缘以内的可见圆屏，出画处框到图边。收到 ring_verified 才沿用 layout_args 继续查谱。看不清或核验失败就停止，勿猜、勿重开 ready。直接查看随结果内嵌的图，不用 read_image。核实手元、完整曲名（保留标点）、谱种与难度。直接用插件查谱，勿手工搜索或原样反复重试。difficulty 只填难度名。传 video、test_id、scene、title、chart_type(dx/standard)、difficulty 给 notescope_chart，省略 chart 就会复用已验缓存或自动查国服，缺少该曲、谱种或难度才查日服，核验后缓存。用户指定文件时传 chart、level。图未显示仅用同一 video、test_id 调 notescope_chart，传 replay=overview 或 sync。曲名不清时先沿用 video、test_id 调 notescope_chart 传 replay=title 补看曲名卡和结算。仍不清楚再单独用 identify=true 查曲库，可传部分 title，省略时仅在本机读曲名卡。候选不作定论，必要时请玩家补充。同名时按曲师、BPM、物量确认后传 chart_id。只有确认地区才指定 chart_region=cn 或 jp。确认后去掉 identify 和 replay，沿用原编号查谱，不重开 ready。直接看首中尾校时图，沿用返回的 chart、level。不得用脚本下载、遍历目录、另行拆图或用 OCR 补判。无可靠匹配时核实本地候选，缺谱或校时证据不足则说明并停止。把 ready 的 meter_ref 传给 music_search 和 test 统计耗时。确认校时后把 test_args 里的 video、sync_id 和 audio_args 里的 reference_id、require_music 合并，附上任务与计量编号调用 notescope_test。校时值已由本机保管，不传 test_id，勿追加谱面字段、offset、anchors 或 mirror。只有 NS_TEST_ARGUMENTS 表示尚未启动，可保留原编号更正参数，成功后不得重复推理。先用本地 ONNX 和 R8 判定。有 next_action=notescope_pending 时，用 pending_args 调 notescope_pending，直接读内嵌 READ 图。逐页 submit 本页每颗编号和判定，看清同一等级且能唯一归属才附上两个帧号，否则填 UNCERTAIN。仅 FAST 或 LATE 不定等级。无图可 show，无法看图用 finish 保留待核。用户明确要求纯本地判定时，给 notescope_test 传 ai_review=false。收到 render_args 后再预览和导出。禁止另行截帧、读文件、OCR 补判、按分数反推或入库。推理失败或已暂停立即停止。成功后用 render_args，按实际整曲或片段补 scope 和本机新目录 output_dir，先 preview=true 再 preview=false。两次参数一致，勿自行补判或补填结算。预览已返回图片时直接检查图，不另读文件。正式导出 running 时仅用 notescope_status 传 job 至终态，由本地脚本等待，勿另用 wait_agent、cua_run_code、文件工具、task 或 info 等待。只交付插件正式输出，失败时保留断点，报告任务号和原错误，禁止自行制作 HTML 或剪片替代。正式导出 done 后，按返回的 present_args 只调用一次 present 展示本轮观看文件。随后直接答复，缺项说明，不再调用任何工具，不查询资源、目录、插件或用量，不列出工程和原片。报告覆盖率、待核数，覆盖率不能当作准确率。'
 
 // DSH commits usage on assistant/message. command/done only acknowledges queueing.
-const usageRoot=()=>join(process.env.DSH_HOME || join(homedir(),'.dsh'),'notescope','usage')
 const usageFile=id=>join(usageRoot(),id+'.json')
 const stageTitles={
   ready:'模型自检与取景',vision:'视觉自检',inspect:'画面检查',chart:'谱面与首中尾校时',

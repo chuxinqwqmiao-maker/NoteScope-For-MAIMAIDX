@@ -2,6 +2,8 @@
 import contextlib, hashlib, json, os, shutil, tempfile, time, uuid
 from pathlib import Path
 
+import legacy_migration
+
 SCHEMA='NoteScope/Task-2'
 _ACTIVE={'running','paused','ready','failed'}
 MAP_FIELDS='marks reasons first final why effect_hints signals edits prior_ai'.split()
@@ -24,10 +26,7 @@ def uid(value):
 
 
 def root(host):
-    override=os.environ.get('NOTESCOPE_TASK_HOME')
-    if override:return Path(override).expanduser().resolve()/host.lower()
-    var='DSH_HOME' if host=='DSH' else 'CODEX_HOME'
-    return (Path(os.environ.get(var) or Path.home()/('.dsh' if host=='DSH' else '.codex')).expanduser()/'notescope'/'tasks').resolve()
+    return legacy_migration.tasks_root(host)
 
 
 def directory(host,task_id):
@@ -147,7 +146,7 @@ def public(doc,folder):
     key=doc.get('snapshot',{}).get('invocation')
     if doc.get('host')=='DSH' and key:
         try:
-            path=Path(os.environ.get('DSH_HOME') or Path.home()/'.dsh')/'notescope/usage'/(uid(key)+'.json')
+            path=legacy_migration.usage_root()/(uid(key)+'.json')
             if not path.is_symlink() and path.stat().st_size<=8192:
                 meter=read(path)
                 if meter.get('task_id')==doc['task_id'] and type(meter.get('total_tokens'))==int and meter['total_tokens']>=data.get('consumed',0):
