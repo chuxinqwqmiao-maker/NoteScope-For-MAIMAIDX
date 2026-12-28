@@ -1,4 +1,7 @@
-"""Move legacy host-scoped NoteScope tasks and usage into the NoteScope home."""
+"""Move legacy host-scoped NoteScope tasks and usage into the NoteScope home.
+
+Temporary migration helper; remove after the migration period.
+"""
 from pathlib import Path
 import os
 import shutil
