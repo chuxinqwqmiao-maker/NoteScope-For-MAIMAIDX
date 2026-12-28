@@ -11,8 +11,10 @@ import tempfile
 import venv
 import zipfile
 
+import notescope_paths
+
 ROOT = Path(__file__).resolve().parent
-HOME = Path.home().resolve() / ".notescope"
+HOME = notescope_paths.home()
 ENV = HOME / "clients-venv"
 PYTHON = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 CLIENTS = {"cursor": "Cursor", "claude": "ClaudeCode", "copilot": "Copilot",

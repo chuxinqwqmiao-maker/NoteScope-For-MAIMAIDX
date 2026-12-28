@@ -9,6 +9,7 @@ import {taskPath,registerWorkers} from './workers.mjs'
 
 const home=mkdtempSync(join(tmpdir(),'ns-workers-'))
 try {
+  process.env.NOTESCOPE_HOME=home
   process.env.HOME=home
   process.env.USERPROFILE=home
   process.env.DSH_HOME=join(home,'dsh')
@@ -91,7 +92,7 @@ try {
   invalid=true
   assert.equal((await go([packet('judge')])).results[0].state,'fallback')
   invalid=false
-  const counts=()=>JSON.parse(readFileSync(join(home,'.notescope','usage',id+'.json'),'utf8'))
+  const counts=()=>JSON.parse(readFileSync(join(home,'usage',id+'.json'),'utf8'))
   assert.equal(counts().total_tokens,540)
   assert.equal(counts().cached_input_tokens,80)
   // Every new proof has its own ticket. No fixed cumulative ticket cap.

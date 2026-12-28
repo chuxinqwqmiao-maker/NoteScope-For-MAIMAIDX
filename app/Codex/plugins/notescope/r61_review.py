@@ -12,6 +12,8 @@ from pathlib import Path
 import math
 import os
 
+import notescope_paths
+
 GRADES = ("CRITICAL_PERFECT", "PERFECT", "GREAT", "GOOD", "MISS")
 WEIGHTS = {
     "visual2": "925d449935687563114fb1b77ddc66e77874e5a951f1cc772ef4b7960f0428fd",
@@ -24,14 +26,8 @@ PENDING = "UNCERTAIN"
 
 
 def location():
-    override = os.environ.get("NOTESCOPE_R61_MODELS", "").strip()
-    if override.lower() in {"off", "0", "disabled"}:
-        return None
-    return (
-        Path(override).expanduser().absolute()
-        if override
-        else Path.home().resolve() / ".notescope" / "r6.1"
-    )
+    path = notescope_paths.r61_models()
+    return path.absolute() if path is not None else None
 
 
 def payload(name, directory):

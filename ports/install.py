@@ -15,13 +15,14 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 APP = ROOT / 'app'
 VERSION = '1.0.2.2'
-USER = Path.home().resolve() / '.notescope'
+SELECTOR = 'notescope@notescope-local'
+sys.path[:0] = [str(ROOT), str(APP/'Codex'), str(APP/'DSH/dsh')]
+import notescope_paths
+USER = notescope_paths.home()
 PY_ENV = USER / 'runtime' / ('v' + VERSION)
 PYTHON = PY_ENV / 'bin/python'
 PLUGINS = USER / 'plugins'
 CODEX = PLUGINS / 'Codex'
-SELECTOR = 'notescope@notescope-local'
-sys.path[:0] = [str(ROOT), str(APP/'Codex'), str(APP/'DSH/dsh')]
 
 
 def require(condition, message):
@@ -38,7 +39,8 @@ def verify_files():
     require(all(name in files for name in (
         'ports/install.py', 'ports/requirements.txt', 'app/Codex/setup_codex.py',
         'app/DSH/dsh/setup_dsh.py', 'app/DSH/dsh/command.mjs',
-        'app/Codex/plugins/notescope/.mcp.json')), '安装目录不完整，请重新解压完整版。')
+        'app/Codex/plugins/notescope/.mcp.json', 'notescope_paths.py')),
+        '安装目录不完整，请重新解压完整版。')
     return files
 
 

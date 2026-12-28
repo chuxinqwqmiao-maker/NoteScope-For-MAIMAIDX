@@ -3,6 +3,7 @@ import contextlib, hashlib, json, os, shutil, tempfile, time, uuid
 from pathlib import Path
 
 import legacy_migration
+import notescope_paths
 
 SCHEMA='NoteScope/Task-2'
 _ACTIVE={'running','paused','ready','failed'}
@@ -26,7 +27,7 @@ def uid(value):
 
 
 def root(host):
-    return legacy_migration.tasks_root(host)
+    return notescope_paths.task_home(host)
 
 
 def directory(host,task_id,*,migrate=True):

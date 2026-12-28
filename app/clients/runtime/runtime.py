@@ -7,6 +7,8 @@ from pathlib import Path
 import shutil
 import sys
 
+import notescope_paths
+
 ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT / "engine"
 CLIENTS = ("DSHA", "Antigravity", "ClaudeCode", "Cursor", "Copilot", "TRAE", "MCP")
@@ -27,9 +29,8 @@ def status(client):
                 missing.append(label)
         except (ImportError, OSError, RuntimeError, ValueError):
             missing.append(label)
-    models = Path.home() / ".notescope" / "models"
-    base = Path(os.environ.get("NOTESCOPE_JUDGE_MODEL") or models / "judge.onnx").expanduser()
-    dx = Path(os.environ.get("NOTESCOPE_DX_MODEL") or models / "dx-simple.npz").expanduser()
+    base = notescope_paths.judge_model()
+    dx = notescope_paths.dx_model()
     facts = dict(platform=client, version=(ROOT / "VERSION").read_text("utf8").strip(),
                  ready=not missing, missing=missing, weights_found=base.is_file(), dx_enabled=dx.is_file())
     facts["card_reader_installed"] = find_spec("rapidocr_onnxruntime") is not None

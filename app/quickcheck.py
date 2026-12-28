@@ -39,6 +39,7 @@ def isolated(directory, models):
                APPDATA=str(directory/'Roaming'), XDG_CONFIG_HOME=str(directory/'config'))
     env.update(PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1', OPENBLAS_NUM_THREADS='1',
                OMP_NUM_THREADS='2', MKL_NUM_THREADS='1', NOTESCOPE_DEVICE='cpu',
+               NOTESCOPE_HOME=str(directory / 'notescope'),
                NOTESCOPE_TASK_HOME=str(directory / 'tasks'), NOTESCOPE_LIBRARY=str(directory / 'empty.db'),
                NOTESCOPE_R8_MODELS=str(models.parent / 'supplements/r8/models'),
                NOTESCOPE_DX_MODEL=str(models / 'dx-simple.npz'), NOTESCOPE_JUDGE_MODEL=str(models / 'judge.onnx'),

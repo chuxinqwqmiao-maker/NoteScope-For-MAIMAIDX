@@ -1,12 +1,12 @@
 """Private shared training library. Store only labelled crops and review provenance."""
-from pathlib import Path
 from contextlib import closing
-import hashlib, io, json, os, sqlite3, uuid
+import hashlib, io, json, sqlite3, uuid
 from PIL import Image
 import calibrate, detector
+import notescope_paths
 
 def path():
-    return Path(os.getenv('NOTESCOPE_LIBRARY') or Path.home()/'.notescope'/'practice.sqlite3').expanduser().resolve()
+    return notescope_paths.library()
 
 def connect():
     db=path()

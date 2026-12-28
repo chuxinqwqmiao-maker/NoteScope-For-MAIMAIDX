@@ -28,7 +28,7 @@ async function attach(mod){
   fibers.push(fiber)
   await fiber.await()
 }
-for(const key of ['NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY','NOTESCOPE_JUDGE_MODEL','NOTESCOPE_DX_MODEL','DSH_HOME','CODEX_HOME']){
+for(const key of ['NOTESCOPE_HOME','NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY','NOTESCOPE_JUDGE_MODEL','NOTESCOPE_DX_MODEL','DSH_HOME','CODEX_HOME']){
   assert(process.env[key], 'Only run this in an isolated testing environment')
 }
 try {

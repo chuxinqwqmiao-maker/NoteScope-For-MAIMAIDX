@@ -29,6 +29,7 @@ def run_script(client, file, logs):
         with tempfile.TemporaryDirectory(prefix='ns-test-') as name:
             iso = Path(name)
             env = dict(os.environ, TEMP=name, TMP=name, TMPDIR=name,
+                       NOTESCOPE_HOME=str(iso / 'notescope'),
                        HOME=str(iso), USERPROFILE=str(iso),
                        NOTESCOPE_TASK_HOME=str(iso / 'tasks'),
                        NOTESCOPE_R8_MODELS=str(iso / 'r8-g11'),

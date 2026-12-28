@@ -261,8 +261,10 @@ def main():
     if not shutil.which('ffprobe') or not shutil.which('ffmpeg'):
         raise Stop('未找到 FFmpeg 或 ffprobe，请使用原先可以运行 NoteScope 的环境。')
     folder,video = choose(opt.folder,opt.video)
+    sys.path.insert(0,str(engine))
+    import notescope_paths
     models = opt.models or (HERE/'models' if (HERE/'models').is_dir() else
-                            Path(os.environ.get('NOTESCOPE_JUDGE_MODEL') or Path.home()/'.notescope/models/judge.onnx').parent)
+                            Path(os.environ.get('NOTESCOPE_JUDGE_MODEL') or notescope_paths.judge_model()).parent)
     os.environ.update(NOTESCOPE_DEVICE='cpu',OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='2',
                       MKL_NUM_THREADS='1',NOTESCOPE_STATIC='',OPENCV_FOR_THREADS_NUM='2')
     # No uploads, remote searches, client state, task resumption or database reads.
@@ -271,9 +273,8 @@ def main():
             raise Stop('检查包不发起网络请求。')
     sys.addaudithook(offline)
     sys.dont_write_bytecode = True
-    sys.path.insert(0,str(engine))
     with TemporaryDirectory(prefix='notescope-check-') as tmp:
-        for key in ('NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY','NOTESCOPE_JUDGE_MODEL',
+        for key in ('NOTESCOPE_HOME','NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY','NOTESCOPE_JUDGE_MODEL',
                     'NOTESCOPE_DX_MODEL','NOTESCOPE_CHARTS','DSH_HOME','CODEX_HOME'):
             os.environ[key]=str(Path(tmp)/key.lower())
         report = '\n'.join(compare(folder,video,models,opt.quick))+'\n'
