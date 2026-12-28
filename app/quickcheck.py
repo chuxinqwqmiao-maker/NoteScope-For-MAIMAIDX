@@ -11,7 +11,9 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.0.3.6'
+ENGINE = ROOT.parent / 'engine'
+PLUGINS = ROOT.parent / 'plugins'
+VERSION = '1.0.3.4'
 
 
 def require(ok, message):
@@ -52,10 +54,10 @@ def isolated(directory, models):
 
 
 def model_probe():
-    # Runs in a subprocess with one adapter on the module path.
+    # Runs in a subprocess with the shared engine on the module path.
     import numpy as np
     from PIL import Image
-    sys.path.insert(0, str(Path.cwd()))
+    sys.path.insert(0, str(ENGINE))
     import neural
     import dx_net
     net = neural.load({})
@@ -80,10 +82,9 @@ def model_probe():
 
 
 def verify_adapter(name, env, weights):
-    client = ROOT / name
-    plugin = client / 'plugins' / 'notescope'
-    folder, server = ((plugin, 'codex_server.py') if name == 'Codex'
-                      else (client / 'dsh', 'dsh_server.py'))
+    folder = PLUGINS / name
+    server = 'codex_server.py' if name == 'Codex' else 'dsh_server.py'
+    env = dict(env, PYTHONPATH=str(ENGINE))
     requests = [('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {},
                                 'clientInfo': {'name': 'notescope-preflight', 'version': VERSION}}),
                 ('tools/list', {}), ('tools/call', {'name': 'notescope_info', 'arguments': {}}),
@@ -130,12 +131,12 @@ def verify_adapter(name, env, weights):
     print(f'  {name} v{VERSION} · {len(names)} 个工具，服务握手和图像输出正常')
     if shutil.which('node'):
         chart = dict(csv=False, text='&inote_5=(120){4}1,E\n&inote_6=(120){4}1,2,3,4,E', level=6)
-        data = run(['node', str(plugin / 'chart-reader.cjs')], plugin, env, json.dumps(chart).encode())
+        data = run(['node', str(ENGINE / 'chart-reader.cjs')], ENGINE, env, json.dumps(chart).encode())
         score = json.loads(data)
         require(not score['warn'] and [n['k'] for n in score['items']] == [1, 2, 3, 4], 'Simai 难度读取失败')
         print('  本地 Simai 读谱正常')
     if weights:
-        result = run([*py, str(ROOT / 'quickcheck.py'), '--probe-models'], plugin, env)
+        result = run([*py, str(ROOT / 'quickcheck.py'), '--probe-models'], ENGINE, env)
         info = json.loads(result.splitlines()[-1])
         print(f"  真实权重自检 · {info['models']} 个基础网络，R8 {info['r8']} 个，R16 {info['r16']} 个，DX {len(info['dx'])} 组，{info['provider']}")
     return names

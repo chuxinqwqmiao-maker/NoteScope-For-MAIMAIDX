@@ -198,7 +198,7 @@ def usage_checks(home):
         assert saved['usage']['cached_input_tokens']==190 and saved['usage']['total_tokens']==272
         assert core.load_json(home/'usage.json')==saved['usage']
         assert run_usage.snapshot(run_usage.begin('DSH',dict(usage_id='../invalid')))['input_tokens'] is None
-    if (Path(__file__).parent/'plugins'/'notescope'/'codex_usage.py').exists():
+    if (Path(__file__).resolve().parents[2]/'plugins'/'Codex'/'codex_usage.py').exists():
         import codex_usage
         tmp=home/'sessions'/'2026'/'12'/'01';tmp.mkdir(parents=True)
         log=tmp/f'rollout-time-{key}.jsonl'

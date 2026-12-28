@@ -2,9 +2,10 @@
 from pathlib import Path
 from unittest.mock import patch
 from importlib.util import find_spec
-import os,json,shutil,tempfile,unittest,uuid
+import os,json,shutil,sys,tempfile,unittest,uuid
 import numpy as np
 from PIL import Image
+sys.path.insert(0,str(Path(__file__).resolve().parent/'dsh'))
 from test_model import call,blocked
 import core,server,sight,neural,run_usage,test_prep as prep
 

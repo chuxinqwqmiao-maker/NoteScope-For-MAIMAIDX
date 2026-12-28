@@ -5,7 +5,7 @@ from unittest.mock import patch
 from test_model import call, blocked, review as mr
 import session_store as store,dx_scan as dx,run_usage,server,core,sight,music_source
 
-HOST=mr.HOST
+HOST=server.HOST
 VIEW=dict(scene='handcam',ring=[0,0,1,1],capture=None,cabinet=[0,0,1,1],quad=None)
 
 

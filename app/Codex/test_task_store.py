@@ -4,9 +4,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT=Path(__file__).parent
+BASE=ROOT.parents[1]
 HOST='DSH' if (ROOT/'dsh').is_dir() else 'Codex'
-sys.path.insert(0,str(ROOT/'plugins'/'notescope'))
-if HOST=='DSH':sys.path.insert(0,str(ROOT/'dsh'))
+sys.path[:0]=[str(BASE/'engine'),str(BASE/'plugins'/HOST)]
 import session_store,music_source
 
 class TaskStoreTests(unittest.TestCase):

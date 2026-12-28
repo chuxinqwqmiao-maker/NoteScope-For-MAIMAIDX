@@ -13,9 +13,12 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 import zlib
 
 ROOT = Path(__file__).resolve().parent
+PROJECT = ROOT.parent
+ENGINE = PROJECT / 'engine'
+PLUGINS = PROJECT / 'plugins'
 ADAPTERS = {
-    'Codex': ('Codex/plugins/notescope/.codex-plugin/plugin.json', 'Codex/build.py'),
-    'DSH': ('DSH/dsh/package.json', 'DSH/dsh/build.py'),
+    'Codex': ('plugins/Codex/.codex-plugin/plugin.json', 'app/Codex/build.py'),
+    'DSH': ('plugins/DSH/package.json', 'app/DSH/dsh/build.py'),
 }
 TOP_FILES = ('.gitattributes', '.gitignore', 'README.md', 'PRIVACY.md', 'NOTICE.md', 'CHANGELOG.md',
              'LICENSE', 'runall.py', 'quickcheck.py', 'Check-Windows.cmd',
@@ -38,23 +41,30 @@ def check(ok, why):
         raise ValueError(why)
 
 
+def engine_version():
+    text = (ENGINE / 'notescope_version.py').read_text('utf8')
+    match = re.search(r"^VERSION\s*=\s*'([^']+)'\s*$", text, re.M)
+    check(match, 'engine/notescope_version.py 缺少 VERSION')
+    return match.group(1)
+
+
 def version():
-    manifests = {name: json.loads((ROOT / path).read_text('utf-8-sig'))
+    manifests = {name: json.loads((PROJECT / path).read_text('utf-8-sig'))
                  for name, (path, _) in ADAPTERS.items()}
-    v = manifests['Codex']['version']
+    v = engine_version()
     check(re.fullmatch(r'(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2,3}', v), '请使用三段或四段正式版号')
+    check(manifests['Codex']['version'] == v, 'Codex 插件版本与 engine 不一致')
     dsh = manifests['DSH']
     # npm accepts three numeric components. Keep a fourth as build metadata.
     npm = '+'.join(v.rsplit('.', 1)) if v.count('.') == 3 else v
-    check(dsh['version'] == npm and dsh.get('notescopeVersion', dsh['version']) == v, '两端版本不一致')
+    check(dsh['version'] == npm and dsh.get('notescopeVersion', dsh['version']) == v, 'DSH 版本与 engine 不一致')
     check((ROOT / 'README.md').read_text('utf-8-sig').splitlines()[0] == '# NoteScope v'+v,
-          'README 与清单版本不一致')
+          'README 与 engine 版本不一致')
     check('## v'+v in (ROOT / 'CHANGELOG.md').read_text('utf-8-sig').splitlines(), '更新记录未同步')
     check(("VERSION = '"+v+"'") in (ROOT/'quickcheck.py').read_text('utf-8-sig').splitlines(),
           '自检版本未同步')
-    for client in ADAPTERS:
-        page = (ROOT/client/'plugins/notescope/audit.html').read_text('utf-8-sig')
-        check('v'+v+'</small>' in page, '校验台版本未同步 '+client)
+    page = (ENGINE/'audit.html').read_text('utf-8-sig')
+    check('v'+v+'</small>' in page, '校验台版本未同步')
     return v
 
 
@@ -65,7 +75,7 @@ def audit(name, data):
           and not any(x.endswith((' ', '.')) for x in path.parts), '不安全的发行路径')
     check(len(data) <= 2_000_000, '文件过大，请复查 '+name)
     if path.name in FONTS:
-        check(name in {p+'/plugins/notescope/'+path.name for p in ADAPTERS}, '字体位置不符')
+        check(name == 'engine/'+path.name, '字体位置不符')
         compressed = base64.b64decode(b''.join(data.split()), validate=True)
         engine = zlib.decompressobj()
         font = engine.decompress(compressed, 200_000)
@@ -77,7 +87,7 @@ def audit(name, data):
     content = data.decode('utf8')
     check('\x00' not in content and not SENSITIVE.search(content), '发现疑似私有数据，请人工检查 '+name)
     # Only the two command parser fixtures use synthetic Windows drive names.
-    if name not in ('DSH/dsh/test_command.mjs', 'DSH/dsh/test_workers.mjs'):
+    if name not in ('app/DSH/dsh/test_command.mjs', 'app/DSH/dsh/test_workers.mjs'):
         check(not re.search(r'(?i)(?<![\w:])[a-z]:[\\/](?=[\w.-]{2})', content),
               '请移除本机路径 '+name)
     if path.name.endswith('.json'):
@@ -85,20 +95,43 @@ def audit(name, data):
 
 
 def local_bytes(name):
-    file = ROOT / name
+    file = PROJECT / name
     check(file.resolve() == file and file.is_file(), '需要本地普通源码文件 '+name)
     source = file.read_text('utf-8-sig')
-    if name == '.gitignore':
+    if file.name == '.gitignore':
         source = source.split('# Local workspace only', 1)[0]
-    if name.endswith('.cmd'):
+    if file.name.endswith('.cmd'):
         source = source.replace('\n', '\r\n')
     return source.encode('utf8')
 
 
+def archive_key(key):
+    path = PurePosixPath(key)
+    check(str(path) == key and path.parts and not path.is_absolute()
+          and not any(x in key for x in ('\\', ':', '\x00')) and '..' not in path.parts
+          and not any(x.endswith((' ', '.')) for x in path.parts), '不安全的发行路径')
+
+
+def installed_source(client, key):
+    """Map an installed archive path back to its single source file."""
+    if key.startswith('plugins/notescope/'):
+        rest = key[len('plugins/notescope/'):]
+        candidates = ('engine/'+rest, 'plugins/'+client+'/'+rest)
+    elif client == 'DSH' and key.startswith('dsh/'):
+        rest = key[len('dsh/'):]
+        candidates = ('plugins/DSH/'+rest, 'app/DSH/dsh/'+rest, 'engine/'+rest)
+    else:
+        candidates = ('app/'+client+'/'+key,)
+    for name in candidates:
+        if (PROJECT / name).is_file():
+            return name
+    raise ValueError('未找到发行文件对应的源码 '+key)
+
+
 def read_adapter(client, stage, v):
     _, script = ADAPTERS[client]
-    subprocess.run([sys.executable, '-B', '-X', 'utf8', str(ROOT / script), str(stage)],
-                   cwd=ROOT, check=True)
+    subprocess.run([sys.executable, '-B', '-X', 'utf8', str(PROJECT / script), str(stage)],
+                   cwd=PROJECT, check=True)
     prefix = f'NoteScope-{client}-{v}/'
     archive = stage / f'NoteScope-{client}-{v}-Windows.zip'
     setup = stage / f'NoteScope-{client}-Setup-{v}.cmd'
@@ -113,15 +146,16 @@ def read_adapter(client, stage, v):
         for entry in z.infolist():
             check(entry.filename.startswith(prefix), '单端 ZIP 文件夹不符')
             key = entry.filename[len(prefix):]
-            name = client+'/'+key
+            archive_key(key)
+            name = installed_source(client, key)
             data = z.read(entry)
             audit(name, data)
             check(name not in files and data == local_bytes(name), '源码副本不一致 '+name)
             check(payload.pop(key) == data.decode('utf8').replace('\r\n', '\n'),
-                  '安装器与 ZIP 内容不同 '+name)
+                  '安装器与 ZIP 内容不同 '+key)
             files[name] = data
     check(not payload, '安装器有额外文件')
-    check(('# NoteScope v'+v).encode() in files[client+'/README.md'], '单端 README 版本不符')
+    check(('# NoteScope v'+v).encode() in files['app/'+client+'/README.md'], '单端 README 版本不符')
     return files
 
 
@@ -145,11 +179,16 @@ def build(output, v):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.notescope-', dir=output.parent) as tmp:
         stage = Path(tmp)
-        files = {name: local_bytes(name) for name in TOP_FILES}
-        for name, data in files.items():
-            audit(name, data)
+        files = {}
+        for name in TOP_FILES + ('engine_build.py',):
+            source = 'app/'+name if name != 'engine_build.py' else name
+            data = local_bytes(source)
+            audit(source, data)
+            files[source] = data
         for client in ADAPTERS:
-            files.update(read_adapter(client, stage, v))
+            for name, data in read_adapter(client, stage, v).items():
+                check(name not in files or files[name] == data, '多端源码不一致 '+name)
+                files[name] = data
         combined(stage / f'NoteScope-v{v}-Windows.zip', files, v)
         records = [sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n'
                    for p in sorted(stage.iterdir())]

@@ -15,10 +15,9 @@ class PublicBuild(unittest.TestCase):
     def test_version_and_old_records(self):
         v = pack_release.version()
         self.assertEqual(v, quickcheck.VERSION)
-        for client in pack_release.ADAPTERS:
-            base = pack_release.ROOT / client / 'plugins' / 'notescope'
-            self.assertIn('core.CALIBRATION_SCHEMA', (base/'studio.py').read_text('utf8'))
-            self.assertIn('app_version=core.APP_VERSION', (base/'calibrate.py').read_text('utf8'))
+        base = pack_release.ENGINE
+        self.assertIn('core.CALIBRATION_SCHEMA', (base/'studio.py').read_text('utf8'))
+        self.assertIn('app_version=core.APP_VERSION', (base/'calibrate.py').read_text('utf8'))
 
     def test_dsh_tool_manifest(self):
         # Exercise the installer's exact tool set, not only the source server.
@@ -57,11 +56,11 @@ class PublicBuild(unittest.TestCase):
             with ZipFile(first / f'NoteScope-v{v}-Windows.zip') as archive:
                 archive.extractall(folder / 'copy')
             repo = folder / 'copy' / ('NoteScope-v'+v)
-            for name in ('private.db', 'Codex/.env', 'DSH/dsh/preview.jpg', 'DSH/plugins/notescope/weights.pt',
-                         'Codex/plugins/notescope/extra.py', 'Codex/plugins/notescope/secret.json'):
+            for name in ('private.db', 'app/Codex/.env', 'app/DSH/dsh/preview.jpg',
+                         'plugins/Codex/extra.py', 'plugins/Codex/secret.json', 'plugins/DSH/extra.py'):
                 (repo / name).write_bytes(b'dummy unpublished content')
             second = folder / 'rebuilt'
-            cmd = [sys.executable, '-B', '-X', 'utf8', str(repo/'pack_release.py'), str(second)]
+            cmd = [sys.executable, '-B', '-X', 'utf8', str(repo/'app/pack_release.py'), str(second)]
             subprocess.run(cmd, cwd=repo, check=True)
             def digest(directory):
                 return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in directory.iterdir()}
@@ -70,7 +69,7 @@ class PublicBuild(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack_release.build(second, v)
             self.assertEqual((second / 'notes.txt').read_text('utf8'), 'keep me')
-            (repo/'README.md').write_text((repo/'README.md').read_text('utf8')+'x'*200, 'utf8')
+            (repo/'app/README.md').write_text((repo/'app/README.md').read_text('utf8')+'x'*200, 'utf8')
             blocked = folder/'blocked'
             result = subprocess.run(cmd[:-1]+[str(blocked)], cwd=repo, capture_output=True)
             self.assertNotEqual(result.returncode, 0)

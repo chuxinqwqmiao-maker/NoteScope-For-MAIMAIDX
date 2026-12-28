@@ -14,10 +14,10 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 APP = ROOT / 'app'
-VERSION = '1.0.3.4'
 SELECTOR = 'notescope@notescope-local'
-sys.path[:0] = [str(ROOT), str(APP/'Codex'), str(APP/'DSH/dsh')]
+sys.path[:0] = [str(ROOT/'engine'), str(ROOT), str(APP/'Codex'), str(APP/'DSH/dsh')]
 import notescope_paths
+from notescope_version import VERSION
 USER = notescope_paths.home()
 PY_ENV = USER / 'runtime' / ('v' + VERSION)
 PYTHON = PY_ENV / 'bin/python'
@@ -38,8 +38,9 @@ def verify_files():
     manage_models.verify_supplement()
     require(all(name in files for name in (
         'ports/install.py', 'ports/requirements.txt', 'app/Codex/setup_codex.py',
-        'app/DSH/dsh/setup_dsh.py', 'app/DSH/dsh/command.mjs',
-        'app/Codex/plugins/notescope/.mcp.json', 'notescope_paths.py')),
+        'app/DSH/dsh/setup_dsh.py', 'plugins/DSH/command.mjs',
+        'plugins/Codex/.mcp.json', 'engine/notescope_paths.py',
+        'engine/notescope_version.py')),
         '安装目录不完整，请重新解压完整版。')
     return files
 
@@ -91,8 +92,12 @@ def materialize(files, paths):
     # Keep only reviewed plugin files. No user settings, samples, or media.
     prefix = 'app/Codex/'
     mapping = {p[len(prefix):]: b for p, b in files.items()
-               if p.startswith(prefix + 'plugins/notescope/') or
-               p in (prefix + '.agents/plugins/marketplace.json', prefix + 'LICENSE')}
+               if p in (prefix + '.agents/plugins/marketplace.json', prefix + 'LICENSE')}
+    for name, data in files.items():
+        if name.startswith('engine/'):
+            mapping['plugins/notescope/' + name[len('engine/'):]] = data
+        elif name.startswith('plugins/Codex/'):
+            mapping['plugins/notescope/' + name[len('plugins/Codex/'):]] = data
     config = 'plugins/notescope/.mcp.json'
     data = json.loads(mapping[config])
     data['mcpServers']['notescope']['command'] = str(PYTHON)

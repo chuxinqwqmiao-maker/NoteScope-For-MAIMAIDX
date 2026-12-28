@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 ROOT=Path(__file__).parent
 HOST='DSH' if (ROOT/'dsh').is_dir() else 'Codex'
-sys.path.insert(0,str(ROOT/'plugins'/'notescope'))
-if HOST=='DSH':sys.path.insert(0,str(ROOT/'dsh'))
+sys.path.insert(0,str(ROOT.parent.parent/'engine'))
+if HOST=='DSH':sys.path.insert(0,str(ROOT.parent.parent/'plugins'/'DSH'))
 import session_store,music_source
 
 class TaskStoreTests(unittest.TestCase):

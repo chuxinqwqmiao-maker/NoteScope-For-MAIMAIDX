@@ -21,7 +21,7 @@ PALETTE = ['#102b37', '#291f48', '#203451', '#302830', '#25342e', '#232b43']
 
 
 def make(folder, *, portable=False):
-    font = zlib.decompress(base64.b64decode((ROOT/'app/Codex/plugins/notescope/Nunito.b64').read_bytes()))
+    font = zlib.decompress(base64.b64decode((ROOT/'engine'/'Nunito.b64').read_bytes()))
     rng = random.Random(341)
     folder.mkdir(parents=True, exist_ok=False)
     records = []
@@ -79,6 +79,6 @@ if __name__ == '__main__':
     parser.add_argument('new_directory', type=Path)
     args = parser.parse_args()
     make(args.new_directory)
-    sys.path.insert(0,str(ROOT/'app/Codex/plugins/notescope'))
+    sys.path.insert(0,str(ROOT/'engine'))
     import studio
     studio.check_split(args.new_directory.resolve())

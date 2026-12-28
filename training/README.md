@@ -12,9 +12,9 @@
 | 检查参数能否还原网络 | [parameters.py](parameters.py) | 否 | 14 个 PyTorch 网络和 ONNX 的样例输出误差 |
 | 重建整套 ONNX | [export_onnx.py](export_onnx.py) | 否 | 新目录中的 14 个 ONNX、绑定清单与 DX 文件 |
 | 从五类检测器现有参数继续训练 | [adapt_detector.py](adapt_detector.py) | 真正训练需要 | 单独的检测器候选、数值权重、训练日志 |
-| 从随机初始化训练单检测器 | [studio.py](../app/Codex/plugins/notescope/studio.py) | 是 | 训练目录和独立 best.onnx |
+| 从随机初始化训练单检测器 | [studio.py](../engine/studio.py) | 是 | 训练目录和独立 best.onnx |
 | 研究时序分支的训练 | [architecture.py](architecture.py) 与 [recipes/](recipes) | 训练需要按分支准备的张量与已审标签 | 参考循环、局部模型和自有实验结果 |
-| 重训 DX 网络 | [train_dx.py](../app/Codex/plugins/notescope/train_dx.py) | 需要颜色、快慢、数字标注 | 独立 NPZ 文件 |
+| 重训 DX 网络 | [train_dx.py](../engine/train_dx.py) | 需要颜色、快慢、数字标注 | 独立 NPZ 文件 |
 
 **能力边界。** 这里提供最终权重、可修改结构、优化步骤和局部数据格式。训练集里的截图、逐帧真值、私有样本映射、原始运行目录以及把具体手元加工成多任务标签的逐片操作没有发布。采集库只能直接提供判定字样本。其余任务需另外制作时序监督，无法用一份 SQLite 文件直接重训所有分支。
 
@@ -121,7 +121,7 @@ $run = Join-Path $work 'detector-run-01'
 
 同一工作目录里不要混放不同任务的 `records.json`。模块里的 `i` 是自己数据的来源分组，`hold` 是留出来源列表。行序必须和原始图像矩阵、逐帧标签一一对应。参考循环里有的目标使用 `-100` 让交叉熵忽略无法核实的局部证据，具体按各自代码。图像增强应同步作用于相关帧和对应位置标签。
 
-原始训练脚本中与特定片号、路径和人工特例有关的操作已移除或换成显式数据标记。留下的函数从已对齐、已审核的张量开始，并不包含私人原片的切片计划。要复现取景，阅读 [sequence_review.py](../app/Codex/plugins/notescope/sequence_review.py)、[motion_review.py](../app/Codex/plugins/notescope/motion_review.py)、[strike_review.py](../app/Codex/plugins/notescope/strike_review.py) 以及适配层。推理维度描述模型对外接口，训练时常需额外的邻帧、未缩放图像、归属和掩码。
+原始训练脚本中与特定片号、路径和人工特例有关的操作已移除或换成显式数据标记。留下的函数从已对齐、已审核的张量开始，并不包含私人原片的切片计划。要复现取景，阅读 [sequence_review.py](../engine/sequence_review.py)、[motion_review.py](../engine/motion_review.py)、[strike_review.py](../engine/strike_review.py) 以及适配层。推理维度描述模型对外接口，训练时常需额外的邻帧、未缩放图像、归属和掩码。
 
 ## 6　验证顺序
 

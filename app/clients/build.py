@@ -1,15 +1,20 @@
-"""Build reproducible, code-only adapters from the two independent sources."""
+"""Build reproducible, code-only adapters from the shared engine and plugins."""
 import argparse
-import ast
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import sys
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
+APP = HERE.parent
+ROOT = APP.parent
+sys.path.insert(0, str(ROOT))
+import engine_build
+
+PLUGINS = ROOT / "plugins"
 PROJECT = "https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX"
 RUNTIME = ["runtime.py", "setup.py", "launch.mjs", "paths.mjs", "notescope_paths.py", "public-models.sha256", "requirements.txt"]
 
@@ -21,41 +26,27 @@ def encode(data):
 def bundled_guide(path):
     """Keep links usable both in the source tree and in the flattened ZIP."""
     content = path.read_bytes()
-    entries = [(ROOT / "LICENSE", "LICENSE"), (HERE / "NOTICE.md", "NOTICE.md")]
+    entries = [(APP / "LICENSE", "LICENSE"), (HERE / "NOTICE.md", "NOTICE.md")]
     for name in ("Nunito-OFL.txt", "Orbit-OFL.txt"):
-        entries.append((ROOT / "Codex/plugins/notescope" / name, "engine/" + name))
+        entries.append((ROOT / "engine" / name, "engine/" + name))
     for original, packaged in entries:
         relative = Path(os.path.relpath(original, path.parent)).as_posix()
         content = content.replace(f"]({relative})".encode(), f"]({packaged})".encode())
     return content
 
 
-def source_names():
-    # Read the existing allowlist as data, without executing a desktop installer.
-    def strings(expr):
-        if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
-            return strings(expr.left) + strings(expr.right)
-        return ast.literal_eval(expr)
-    code = (ROOT / "DSH/dsh/setup_dsh.py").read_text("utf8")
-    assignment = next(x for x in ast.parse(code).body if isinstance(x, ast.Assign) and
-                      any(isinstance(t, ast.Name) and t.id == "SOURCES" for t in x.targets))
-    names = strings(assignment.value)
-    if any(not isinstance(name, str) or name != Path(name).name or name.startswith(".")
-           or Path(name).suffix not in (".py", ".html", ".js", ".cjs", ".b64", ".txt") for name in names):
-        raise ValueError("Invalid runtime source list")
-    return [name for name in names if name not in ("requirements-c.txt", "train_dx.py")]
-
-
 def make(mobile, open_zip=None):
-    source = ROOT / ("DSH" if mobile else "Codex") / "plugins/notescope"
-    dsh = ROOT / "DSH/dsh"
-    manifest = dsh / "package.json" if mobile else source / ".codex-plugin/plugin.json"
+    dsh = PLUGINS / "DSH"
+    dsha = PLUGINS / "DSHA"
+    codex = PLUGINS / "Codex"
+    antigravity = PLUGINS / "Antigravity"
+    manifest = dsh / "package.json" if mobile else codex / ".codex-plugin/plugin.json"
     app = json.loads(manifest.read_text("utf-8-sig"))
-    version = app.get("notescopeVersion", app["version"])
+    version = engine_build.version()
     semver = "+".join(version.rsplit(".", 1)) if version.count(".") == 3 else version
     kind = "DSHA" if mobile else "Antigravity"
-    files = {"VERSION": (version + "\n").encode(), "LICENSE": (ROOT / "LICENSE").read_bytes(),
-             "README.md": bundled_guide(HERE / ("dsha" if mobile else "antigravity") / "README.md"),
+    files = {"VERSION": (version + "\n").encode(), "LICENSE": (APP / "LICENSE").read_bytes(),
+             "README.md": bundled_guide((dsha if mobile else antigravity) / "README.md"),
              "NOTICE.md": bundled_guide(HERE / "NOTICE.md")}
     for item in RUNTIME:
         files[item] = (HERE / "runtime" / item).read_bytes()
@@ -77,9 +68,8 @@ def make(mobile, open_zip=None):
             for block in iter(lambda: stream.read(1024 * 1024), b""):
                 h.update(block)
         files["release.json"] = encode({"root":prefix, "sha256":h.hexdigest()})
-    for name in source_names():
-        base = dsh if mobile and name == "model_review.py" else source
-        files["engine/" + name] = (base / name).read_bytes()
+    for name, data in engine_build.files().items():
+        files["engine/" + name] = data
     if mobile:
         app.update(main="./mobile.mjs", description="NoteScope for DSHA · 舞萌 DX 手元复盘预览版")
         files["package.json"] = encode(app)
@@ -90,12 +80,12 @@ def make(mobile, open_zip=None):
         for item in ("command.mjs", "workers.mjs", "paths.mjs"):
             files[item] = (dsh / item).read_bytes()
         for item in ("mobile.mjs", "cordis.patch.yml"):
-            files[item] = (HERE / "dsha" / item).read_bytes()
+            files[item] = (dsha / item).read_bytes()
     else:
         files["engine/.codex-plugin/plugin.json"] = encode(dict(name="notescope", version=version))
-        files["engine/codex_server.py"] = (source / "codex_server.py").read_bytes()
+        files["engine/codex_server.py"] = (codex / "codex_server.py").read_bytes()
         for item in ("skills/ns/SKILL.md", "mcp_config.json", "notescope.svg"):
-            files[item] = (HERE / "antigravity" / item).read_bytes()
+            files[item] = (antigravity / item).read_bytes()
         files["plugin.json"] = encode({
             "$schema": "https://antigravity.google/schemas/v1/plugin.json",
             "name": "notescope", "displayName": "NoteScope", "version": semver,
@@ -116,12 +106,12 @@ def add_checksums(files):
 
 
 def check_bundle():
-    source = ROOT / "Codex/plugins/notescope"
-    files = {"LICENSE": (ROOT / "LICENSE").read_bytes()}
+    engine = engine_build.files()
+    files = {"LICENSE": (APP / "LICENSE").read_bytes()}
     for name in ("notescope_paths.py", "chart_source.py", "appearance.py", "music_source.py", "audio_mix.py",
                  "core.py", "sight.py", "slide_review.py", "chart-reader.cjs", "chart.js", "scoring.js"):
-        files["engine/" + name] = (source / name).read_bytes()
-    version = json.loads((source / ".codex-plugin/plugin.json").read_text("utf8"))["version"]
+        files["engine/" + name] = engine[name]
+    version = engine_build.version()
     files["engine/.codex-plugin/plugin.json"] = encode(dict(name="notescope", version=version))
     files["README.md"] = bundled_guide(HERE / "check/README.md")
     for name in ("chart_check.py", "Check-Codex.cmd"):
@@ -153,7 +143,7 @@ def build(out, open_zip=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", type=Path, default=ROOT / "dist/client-preview")
+    parser.add_argument("--out", type=Path, default=APP / "dist/client-preview")
     parser.add_argument("--open-zip",type=Path,help="Pin the verified Windows Open ZIP for portable import")
     args = parser.parse_args()
     build(args.out, args.open_zip)

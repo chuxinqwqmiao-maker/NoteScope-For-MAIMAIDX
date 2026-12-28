@@ -100,7 +100,7 @@ class StageUsage(unittest.TestCase):
         self.assertEqual(usage.report(run,dict(total_tokens=7,status='partial',elapsed_seconds=2))['total_tokens_per_wall_second'],3.5)
 
     def test_request_thread_metadata(self):
-        if not (Path(__file__).parent/'plugins'/'notescope'/'codex_usage.py').exists():
+        if not (Path(__file__).resolve().parents[2]/'plugins'/'Codex'/'codex_usage.py').exists():
             return
         import server
         a,b,c=[str(uuid.uuid4()) for _ in range(3)]

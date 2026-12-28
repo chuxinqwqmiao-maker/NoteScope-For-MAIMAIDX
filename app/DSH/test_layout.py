@@ -1,7 +1,7 @@
 """Offline circularity and layout tests. No video uploads."""
 from pathlib import Path
 import sys,math
-sys.path.insert(0,str(Path(__file__).resolve().parent/'plugins'/'notescope'))
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent.parent/'engine'))
 import numpy as np
 import sight
 

@@ -72,7 +72,7 @@
 
 ### 本地主题资源
 
-把自己提供的 `static.zip` 放在 `~/.notescope/static.zip`，或将绝对路径写进同目录的 `static.path`。也可以用 `NOTESCOPE_STATIC` 指定 ZIP。显式设置空值可关闭资源主题。自定义任务目录时，资源指针和曲库缓存位于 `NOTESCOPE_TASK_HOME` 下。浏览器不读取本机资源目录，查看复盘时不需要这个压缩包。
+把自己提供的 `static.zip` 放在 NoteScope 数据目录的 `static.zip`，或将绝对路径写进同目录的 `static.path`。也可以用 `NOTESCOPE_STATIC` 指定 ZIP。显式设置空值可关闭资源主题。自定义任务目录时，资源指针和曲库缓存位于 `NOTESCOPE_TASK_HOME` 下。浏览器不读取本机资源目录，查看复盘时不需要这个压缩包。
 
 渲染按需读取包里的 `static/mai/cover`、`static/mai/pic` 和 `static/font`。缺少素材时自动回退。HTML 只嵌入本页用到的贴图和字形，字形子集需要本机安装可选依赖 `fonttools`。安装包不附带曲绘、贴图和外部字体。对外分享时请确认相应资源的使用范围。
 
@@ -121,7 +121,7 @@ Codex 在本机按当前线程与当前轮次读取当前对话的累计用量�
 
 ## DX 简约反馈模型
 
-DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，也可设置 `NOTESCOPE_DX_MODEL`。小型神经网络分别提示星色、快慢和数字。文字 ONNX 和其训练库单独管理。采集模式只收清晰等级文字框，核分有疑点时还要求真实的新字证据和 fresh=true。复训 DX 模型可在插件目录执行 `python train_dx.py 样本目录 新权重.npz`。样本目录含 `parts.npz` 的 tiles、leds、scores 数组及 `labels.json` 的 effects 和 scores 标注。颜色、方向和顶屏读数须独立核实。评估应使用其他视频。
+DX 参数的默认位置为 NoteScope 数据目录的 `models/dx-simple.npz`，也可设置 `NOTESCOPE_DX_MODEL`。小型神经网络分别提示星色、快慢和数字。文字 ONNX 和其训练库单独管理。采集模式只收清晰等级文字框，核分有疑点时还要求真实的新字证据和 fresh=true。复训 DX 模型可在 `engine/` 目录执行 `python train_dx.py 样本目录 新权重.npz`。样本目录含 `parts.npz` 的 tiles、leds、scores 数组及 `labels.json` 的 effects 和 scores 标注。颜色、方向和顶屏读数须独立核实。评估应使用其他视频。
 
 部署完成后推理只依赖权重。删除训练输入会失去重训和溯源能力，继续编辑仍需对应的原片与工程。完整开放包提供 14 个判定网络、DX 参数、模型结构、数值权重、统计和合成样例。单端安装器仍只安装对应应用。
 
@@ -147,7 +147,7 @@ DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，�
 
 ## 从样本库训练和部署
 
-在 plugins/notescope 目录下执行。先检查样本质量、少数类和覆盖场景，确认需要训练后再安装训练依赖。默认 --device auto 自检 CUDA，也可指定 --device cpu 或 --device 0。进度见每个运行目录中的 progress.json。依赖下载可能需要联网。权重和框架的发布授权请自行核对。
+在 `engine/` 目录下执行。先检查样本质量、少数类和覆盖场景，确认需要训练后再安装训练依赖。默认 --device auto 自检 CUDA，也可指定 --device cpu 或 --device 0。进度见每个运行目录中的 progress.json。依赖下载可能需要联网。权重和框架的发布授权请自行核对。
 
     python studio.py stats
     python studio.py export ".\work\batch01"
@@ -158,7 +158,7 @@ DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，�
 
     python studio.py dataset ".\work\legacy" "第一局输出目录" "第二局输出目录"
 
-训练使用 YOLO11n 从头训练，输出固定 320×320 ONNX。训练脚本会对导出文件做一次加载和推理自检。独立测试只需在插件使用的 Python 环境安装 `onnxruntime`。在保留的视频上先用 `judge_model` 指定可信的 best.onnx 绝对路径，人工比较真实判定、漏检、误报和待核，再决定是否部署。确认后将文件另存为 `%USERPROFILE%\.notescope\models\judge.onnx`，或设置 `NOTESCOPE_JUDGE_MODEL` 后重启客户端。保留原有权重备份。
+训练使用 YOLO11n 从头训练，输出固定 320×320 ONNX。训练脚本会对导出文件做一次加载和推理自检。独立测试只需在插件使用的 Python 环境安装 `onnxruntime`。在保留的视频上先用 `judge_model` 指定可信的 best.onnx 绝对路径，人工比较真实判定、漏检、误报和待核，再决定是否部署。确认后将文件另存为 NoteScope 数据目录的 `models/judge.onnx`，或设置 `NOTESCOPE_JUDGE_MODEL` 后重启客户端。保留原有权重备份。
 
 ## 独立测试
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {rmSync,writeFileSync} from 'node:fs'
-import {apply} from './command.mjs'
+import {apply} from '../../../plugins/DSH/command.mjs'
 import {mkdtempSync,readFileSync,readdirSync,rmdirSync,unlinkSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'

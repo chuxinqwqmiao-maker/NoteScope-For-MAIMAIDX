@@ -149,8 +149,9 @@ def smoke(env, client, command, weights, network):
 
 
 def verify(root, opts):
-    for directory in ("", "dsha", "antigravity", "check"):
-        check_doc_links(TESTS.parent/directory, ROOT)
+    for directory in (TESTS.parent, ROOT/"plugins"/"DSHA", ROOT/"plugins"/"Antigravity",
+                      TESTS.parent/"check"):
+        check_doc_links(directory, ROOT)
     env = isolated(root/"isolated")
     build = root/"build"
     pin = (["--open-zip",opts.models] if opts.models and opts.models.is_file()

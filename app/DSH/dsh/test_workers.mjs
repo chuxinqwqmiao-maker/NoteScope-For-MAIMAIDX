@@ -4,8 +4,8 @@ import {mkdtempSync,writeFileSync,readFileSync,mkdirSync,rmSync,existsSync} from
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {randomUUID} from 'node:crypto'
-import {apply} from './command.mjs'
-import {taskPath,registerWorkers} from './workers.mjs'
+import {apply} from '../../../plugins/DSH/command.mjs'
+import {taskPath,registerWorkers} from '../../../plugins/DSH/workers.mjs'
 
 const home=mkdtempSync(join(tmpdir(),'ns-workers-'))
 try {

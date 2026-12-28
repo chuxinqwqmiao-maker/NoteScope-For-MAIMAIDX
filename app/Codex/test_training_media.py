@@ -12,7 +12,8 @@ from unittest.mock import patch
 from PIL import Image
 import numpy as np
 
-sys.path.insert(0,str(Path(__file__).parent/'plugins'/'notescope'))
+base=Path(__file__).resolve().parents[2]
+sys.path[:0]=[str(base/'engine'),str(base/'plugins'/'Codex')]
 
 
 @contextmanager

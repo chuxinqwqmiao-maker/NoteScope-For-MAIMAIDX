@@ -63,7 +63,7 @@ def r61_index():
 
 def r8_runtime():
     import importlib.util
-    spec = importlib.util.spec_from_file_location('r8_review',ROOT/'app/Codex/plugins/notescope/r8_review.py')
+    spec = importlib.util.spec_from_file_location('r8_review',ROOT/'engine/r8_review.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

@@ -1,7 +1,8 @@
 """Offline protocol regression tests. No API requests or OCR."""
 import sys,tempfile,subprocess as sp,os,json
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parent/'plugins'/'notescope'))
+base=Path(__file__).resolve().parents[2]
+sys.path[:0]=[str(base/'engine'),str(base/'plugins'/'Codex')]
 import codex_server as ds
 ds.server.serve=lambda name:None
 ds.main()
@@ -31,7 +32,7 @@ def test():
     assert info['natural_workflow']=='test' and info['delivery_policy']=='notescope_only'
     assert info.get('natural_first_tool',info.get('first_tool'))=='notescope_ready'
     assert info['local_judgement'] and len(info['tools'])==20
-    version=json.loads((Path(__file__).resolve().parent/'plugins'/'notescope'/'.codex-plugin'/'plugin.json').read_text('utf-8-sig'))['version']
+    version=json.loads((base/'plugins'/'Codex'/'.codex-plugin'/'plugin.json').read_text('utf-8-sig'))['version']
     assert info['version']==info['workflow']==ds.server.SERVICE_VERSION==version
     verdict=next(t for t in ds.server.tools if t['name']=='notescope_verify')['inputSchema']['properties']['decisions']['items']
     assert 'text_issue' not in verdict['properties']

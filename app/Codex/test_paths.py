@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).parent
-sys.path.insert(0, str(ROOT / 'plugins' / 'notescope'))
+sys.path.insert(0, str(ROOT.parents[1] / 'engine'))
 import notescope_paths as paths
 
 KEYS = ('NOTESCOPE_HOME', 'NOTESCOPE_TASK_HOME', 'NOTESCOPE_LIBRARY', 'NOTESCOPE_CHARTS',

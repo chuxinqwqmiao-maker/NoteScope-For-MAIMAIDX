@@ -4,7 +4,7 @@ import json
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).parent / "plugins" / "notescope"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "engine"))
 import core
 import recap
 

@@ -77,11 +77,9 @@ def example_checks(folder, env):
                 assert ImageChops.difference(left, right).getbbox() is None
         elif p.name != 'manifest.jsonl':
             assert p.read_bytes() == q.read_bytes()
-    for t in ('Codex', 'DSH'):
-        plugin = ROOT/'app'/t/'plugins/notescope'
-        child('-c', ["from pathlib import Path;import sys;sys.path.insert(0,sys.argv[1]);"
-                     "import studio;studio.check_split(Path.cwd())", plugin], bundled, env)
-    print('Synthetic pixels, labels, checksums and train/val groups checked for both clients.')
+    child('-c', ["from pathlib import Path;import sys;sys.path.insert(0,sys.argv[1]);"
+                 "import studio;studio.check_split(Path.cwd())", ROOT/'engine'], bundled, env)
+    print('Synthetic pixels, labels, checksums and train/val groups checked.')
 
 
 def activation(folder, env):

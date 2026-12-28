@@ -1,8 +1,15 @@
 """Install the local NoteScope Codex adapter, without touching the DSH profile."""
 from pathlib import Path
-import os,sys,shutil,json,subprocess as sp
+import os,re,sys,shutil,json,subprocess as sp
 ROOT=Path(__file__).resolve().parent
-VERSION=json.loads((ROOT/'plugins/notescope/.codex-plugin/plugin.json').read_text('utf-8-sig'))['version']
+REPO=ROOT.parent.parent
+if ROOT.parent.name=='app' and (REPO/'engine').is_dir() and (REPO/'plugins/Codex').is_dir():
+    ENGINE=REPO/'engine'
+    ADAPTER=REPO/'plugins/Codex'
+else:
+    ENGINE=ROOT/'plugins/notescope'
+    ADAPTER=ENGINE
+VERSION=re.search(r"^VERSION\s*=\s*'([^']+)'\s*$",(ENGINE/'notescope_version.py').read_text('utf-8-sig'),re.M).group(1)
 CLI=shutil.which('codex') or str(Path(os.environ.get('LOCALAPPDATA') or Path.home())/'Programs/OpenAI/Codex/bin/codex.exe')
 def call(*args):
     return sp.check_output([CLI,*args],cwd=ROOT,timeout=120).decode('utf8','replace')
@@ -70,7 +77,7 @@ def verify(expected_python='python'):
     print(f'Codex · NoteScope v{VERSION} 已通过工具清单、局部复核入口和图片输出检查，已检查可用的谱面读取器。更新后请重启 Codex 并新建会话。')
 def install_r8():
     import importlib.util
-    plugin=ROOT/'plugins/notescope/r8_review.py'
+    plugin=ENGINE/'r8_review.py'
     base=ROOT.parent
     if base.name=='app' and (base.parent/'manage_models.py').is_file():
         base=base.parent
@@ -81,7 +88,7 @@ def install_r8():
     spec=importlib.util.spec_from_file_location('r8_review',plugin)
     module=importlib.util.module_from_spec(spec)
     # The full kit loads the R8 module by filename, outside the plugin import path.
-    sys.path.insert(0, str(plugin.parent))
+    sys.path.insert(0, str(ENGINE))
     try:
         spec.loader.exec_module(module)
     finally:
