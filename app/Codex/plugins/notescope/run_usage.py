@@ -31,6 +31,7 @@ def begin(host,x):
     if host=='DSH':
         key=x.get('usage_id')
         if isinstance(key,str) and re.fullmatch(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}',key):
+            # Temporary migration-period fallback in legacy_migration.usage_root().
             run.update(key=key,path=legacy_migration.usage_root()/(key+'.json'))
     elif host=='Codex':
         try:
@@ -85,6 +86,7 @@ def linked_run(x):
     for field in KEYS:
         value=x.get(field)
         if not isinstance(value,str) or not re.fullmatch(r'[0-9a-fA-F-]{32,36}',value):continue
+        # Temporary migration-period fallback in legacy_migration.usage_root().
         ref=legacy_migration.usage_root()/'refs'/(field+'-'+value+'.json')
         try:
             if ref.is_symlink() or ref.stat().st_size>512:continue
