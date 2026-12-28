@@ -130,6 +130,23 @@ class Paths(unittest.TestCase):
             os.environ['NOTESCOPE_HOME'] = str(self.root / 'custom')
             self.assertEqual(paths.home(), self.root / 'custom')
 
+    def test_empty_folders_and_system_files_do_not_count_as_data(self):
+        with environment('linux', HOME=str(self.root)):
+            old = self.root / '.notescope'
+            old.mkdir()
+            (old / 'models').mkdir()
+            (old / 'models' / 'marker').write_text('old', 'utf8')
+            new = self.root / '.local' / 'share' / 'notescope'
+            (new / 'tasks' / 'dsh').mkdir(parents=True)
+            (new / 'Desktop.ini').write_text('system', 'utf8')
+            (new / 'tasks' / 'Thumbs.db').write_text('system', 'utf8')
+            (new / 'tasks' / '.DS_Store').write_text('system', 'utf8')
+            (new / '.directory').write_text('system', 'utf8')
+            self.assertEqual(paths.home(), old)
+            (new / 'unknown.bin').write_text('new', 'utf8')
+            with self.assertRaisesRegex(RuntimeError, 'NOTESCOPE_HOME'):
+                paths.home()
+
 
 if __name__ == '__main__':
     unittest.main()
