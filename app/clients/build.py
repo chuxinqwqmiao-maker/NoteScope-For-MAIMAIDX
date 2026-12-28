@@ -87,7 +87,7 @@ def make(mobile, open_zip=None):
                                                    notescopeVersion=version, type="module"))
         files["engine/runtime.json"] = encode({"bins": []})
         files["engine/dsh_server.py"] = (dsh / "dsh_server.py").read_bytes()
-        for item in ("command.mjs", "workers.mjs"):
+        for item in ("command.mjs", "workers.mjs", "legacy_migration.mjs"):
             files[item] = (dsh / item).read_bytes()
         for item in ("mobile.mjs", "cordis.patch.yml"):
             files[item] = (HERE / "dsha" / item).read_bytes()

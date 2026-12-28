@@ -142,8 +142,8 @@ class LocalChecks(unittest.TestCase):
             self.assertFalse(test(**cfg)['marks'])
 
     def test_direct_meter(self):
-        with tempfile.TemporaryDirectory() as folder,patch.dict(os.environ,DSH_HOME=folder):
-            usage=Path(folder)/'notescope'/'usage';refs=usage/'refs';refs.mkdir(parents=True)
+        with tempfile.TemporaryDirectory() as folder,patch.dict(os.environ,HOME=folder,USERPROFILE=folder):
+            usage=Path(folder)/'.notescope'/'usage';refs=usage/'refs';refs.mkdir(parents=True)
             task=str(uuid.uuid4());key=str(uuid.uuid4());rid=uuid.uuid4().hex
             file=usage/(key+'.json')
             data=dict(task_id=task,status='running',mode='direct',input_tokens=66,output_tokens=4,cached_input_tokens=33,child_usage_partial=True)

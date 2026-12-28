@@ -3,6 +3,7 @@ from collections import OrderedDict
 from pathlib import Path
 import json, math, os, re, time, uuid
 import usage_stages as stages
+import legacy_migration
 
 RUNS=OrderedDict()
 FIELDS=('input_tokens','output_tokens','cached_input_tokens','cache_write_input_tokens','total_tokens','reasoning_output_tokens')
@@ -30,8 +31,8 @@ def begin(host,x):
     if host=='DSH':
         key=x.get('usage_id')
         if isinstance(key,str) and re.fullmatch(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}',key):
-            home=Path(os.environ.get('DSH_HOME') or Path.home()/'.dsh').expanduser()
-            run.update(key=key,path=home/'notescope'/'usage'/(key+'.json'))
+            # Temporary migration-period fallback in legacy_migration.usage_root().
+            run.update(key=key,path=legacy_migration.usage_root()/(key+'.json'))
     elif host=='Codex':
         try:
             import codex_usage,server
@@ -82,11 +83,11 @@ ADVANCE=('notescope_pending','notescope_verify','notescope_reconcile','notescope
 def linked_run(x):
     # Only IDs explicitly associated with a live NoteScope tool call by
     # Cordis are considered. No search of unrelated threads or log files.
-    home=Path(os.environ.get('DSH_HOME') or Path.home()/'.dsh').expanduser()
     for field in KEYS:
         value=x.get(field)
         if not isinstance(value,str) or not re.fullmatch(r'[0-9a-fA-F-]{32,36}',value):continue
-        ref=home/'notescope/usage/refs'/(field+'-'+value+'.json')
+        # Temporary migration-period fallback in legacy_migration.usage_root().
+        ref=legacy_migration.usage_root()/'refs'/(field+'-'+value+'.json')
         try:
             if ref.is_symlink() or ref.stat().st_size>512:continue
             data=json.loads(ref.read_text('utf8'))

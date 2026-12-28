@@ -7,7 +7,7 @@ PLUGIN=ROOT/'plugins'/'notescope'
 NAME='dsh-notescope'
 _manifest=json.loads((HERE/'package.json').read_text('utf-8-sig'))
 VERSION=_manifest.get('notescopeVersion',_manifest['version'])
-SOURCES=['practice_delivery.py','practice_db.py','neural.py','dual_review.py','sequence_review.py','tail_feedback.py','motion_review.py','native_review.py','strike_review.py','timeline_frames.py','closeup.py','button_rim.py','rim_alignment.py','rhythm_alignment.py','test_prep.py','song_match.py','chart_source.py','detector.py','hit_effect.py','dx_net.py','train_dx.py','dx_scan.py','local_review.py','score_local.py','slide_review.py','miss_review.py','rim_counter.py','gauge_review.py','gauge_fusion.py','gauge_view.py','score_glare.py','gauge_estimate.py','gauge.html','score_review.py','focused.py','handoff.py','session_store.py','run_usage.py','usage_stages.py','workflow.py', 'calibrate.py', 'audit.html', 'studio.py', 'requirements-c.txt']+['server.py','core.py','audio_mix.py','music_source.py','sight.py','render.py','arcade.py','appearance.py','Nunito.b64','Nunito-OFL.txt','Orbit.b64','Orbit-OFL.txt','player.html','recap.py','r61_review.py','r8_review.py','pending_review.py','recap.js','model_review.py','chart-reader.cjs','chart.js','scoring.js']
+SOURCES=['legacy_migration.py','practice_delivery.py','practice_db.py','neural.py','dual_review.py','sequence_review.py','tail_feedback.py','motion_review.py','native_review.py','strike_review.py','timeline_frames.py','closeup.py','button_rim.py','rim_alignment.py','rhythm_alignment.py','test_prep.py','song_match.py','chart_source.py','detector.py','hit_effect.py','dx_net.py','train_dx.py','dx_scan.py','local_review.py','score_local.py','slide_review.py','miss_review.py','rim_counter.py','gauge_review.py','gauge_fusion.py','gauge_view.py','score_glare.py','gauge_estimate.py','gauge.html','score_review.py','focused.py','handoff.py','session_store.py','run_usage.py','usage_stages.py','workflow.py', 'calibrate.py', 'audit.html', 'studio.py', 'requirements-c.txt']+['server.py','core.py','audio_mix.py','music_source.py','sight.py','render.py','arcade.py','appearance.py','Nunito.b64','Nunito-OFL.txt','Orbit.b64','Orbit-OFL.txt','player.html','recap.py','r61_review.py','r8_review.py','pending_review.py','recap.js','model_review.py','chart-reader.cjs','chart.js','scoring.js']
 PROFILES=['desktop','web','tui']
 HOME=Path(os.environ.get('DSH_HOME') or Path.home()/'.dsh').expanduser().resolve()
 APP=(Path(os.environ.get('LOCALAPPDATA') or Path.home())/'NoteScope'/'DSH' if os.name=='nt'
@@ -62,7 +62,7 @@ def check_dependencies(dsh):
 
 def build(bins):
     files={n:((HERE if n=='model_review.py' else PLUGIN)/n).read_bytes() for n in SOURCES}
-    for n in ('dsh_server.py','package.json','command.mjs','workers.mjs'):files[n]=(HERE/n).read_bytes()
+    for n in ('dsh_server.py','package.json','command.mjs','workers.mjs','legacy_migration.mjs'):files[n]=(HERE/n).read_bytes()
     files['LICENSE']=(ROOT/'LICENSE').read_bytes()
     files['runtime.json']=json.dumps(dict(bins=bins),ensure_ascii=False).encode()
     template=(HERE/'cordis.patch.yml').read_text('utf8')
@@ -144,7 +144,7 @@ def verify(dest):
         raise ValueError('尚未加载国服与日服自动查谱，请检查插件实际加载目录。')
     if info.get('default_workflow')!='test' or info.get('modes')!={'test':'onnx_then_review'}:
         raise ValueError('请更新 DSH 插件，公开版分析应默认使用 /ns test。')
-    if info['version']!=VERSION or not info['local_judgement'] or not (dest/'command.mjs').is_file() or not (dest/'workers.mjs').is_file() or 'name: dsh-notescope' not in conf:
+    if info['version']!=VERSION or not info['local_judgement'] or not all((dest/n).is_file() for n in ('command.mjs','workers.mjs','legacy_migration.mjs')) or 'name: dsh-notescope' not in conf:
         raise ValueError('公开版版本或指令缺失')
     if not all(info['binaries'][n] for n in ('ffmpeg','ffprobe')):raise ValueError('媒体工具不可用。')
     if (info.get('default_token_budget',False) is not None or info.get('token_budget_enabled') is not False
@@ -179,7 +179,7 @@ def registered_path(profile):
 def verify_registration(profile,dest):
     # The CLI resolves commands from node_modules, and the MCP server from the bundle.
     target=HOME/'profiles'/profile/'node_modules'/NAME
-    for name in ('cordis.patch.yml','command.mjs','workers.mjs'):
+    for name in ('cordis.patch.yml','command.mjs','workers.mjs','legacy_migration.mjs'):
         if not (target/name).is_file() or (target/name).read_bytes()!=(dest/name).read_bytes():
             raise ValueError('DSH 已注册的 '+name+' 与本机版本不一致，请重新安装。')
 

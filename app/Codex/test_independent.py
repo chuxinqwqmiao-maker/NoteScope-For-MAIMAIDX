@@ -13,7 +13,8 @@ class Preparation(unittest.TestCase):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name)
-        env=patch.dict(os.environ,NOTESCOPE_CHARTS=str(self.root/'shelf'),DSH_HOME=str(self.root/'home'),
+        env=patch.dict(os.environ,NOTESCOPE_CHARTS=str(self.root/'shelf'),HOME=str(self.root),
+                       USERPROFILE=str(self.root),DSH_HOME=str(self.root/'home'),
                        NOTESCOPE_TASK_HOME=str(self.root/'tasks'))
         env.start()
         self.addCleanup(env.stop)
@@ -1282,7 +1283,7 @@ class Preparation(unittest.TestCase):
 
     def test_preparation_budget(self):
         key=str(uuid.uuid4())
-        f=Path(os.environ['DSH_HOME'])/'notescope/usage'/(key+'.json')
+        f=Path.home()/'.notescope/usage'/(key+'.json')
         f.parent.mkdir(parents=True)
         meta=dict(status='running',task_id=key,mode='test',token_budget=1200,total_tokens=1200)
         f.write_text(json.dumps(meta),'utf8')
