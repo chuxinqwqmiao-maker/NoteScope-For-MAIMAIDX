@@ -83,6 +83,21 @@ def install_r8():
     spec.loader.exec_module(module)
     print('R8 G11',module.deploy(source),flush=True)
 
+def install_r16():
+    import importlib.util
+    plugin=ROOT/'plugins/notescope/r16_review.py'
+    base=ROOT.parent
+    if base.name=='app' and (base.parent/'manage_models.py').is_file():
+        base=base.parent
+    source=base/'supplements/r16/models'
+    if not source.is_dir():
+        print('当前目录只有程序。完整包或更新包附带 R16 光学网络，已安装的模型会保留。')
+        return
+    spec=importlib.util.spec_from_file_location('r16_review',plugin)
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    print('R16 光学网络',module.deploy(source),flush=True)
+
 
 def install():
     if sys.version_info<(3,10):raise ValueError('需要 Python 3.10 以上')
@@ -93,6 +108,7 @@ def install():
     except ImportError:sp.check_call([sys.executable,'-m','pip','install','-r',str(ROOT/'requirements.txt')])
     if not shutil.which('node'):print('读取 Simai 需要 Node.js。')
     install_r8()
+    install_r16()
     old=market()
     if old==ROOT:
         call('plugin','add','notescope@notescope-local','--json')

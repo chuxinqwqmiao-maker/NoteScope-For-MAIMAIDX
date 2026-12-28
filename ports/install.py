@@ -1,4 +1,4 @@
-"""Install the NoteScope v1.0.2.2 plugins on macOS or Linux, in the current account.
+"""Install the NoteScope v1.0.3 plugins on macOS or Linux, in the current account.
 SPDX-License-Identifier: AGPL-3.0-only
 """
 import argparse
@@ -14,7 +14,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 APP = ROOT / 'app'
-VERSION = '1.0.2.2'
+VERSION = '1.0.3'
 USER = Path.home().resolve() / '.notescope'
 PY_ENV = USER / 'runtime' / ('v' + VERSION)
 PYTHON = PY_ENV / 'bin/python'
@@ -154,7 +154,7 @@ def codex_run(action, files, paths):
 
 
 def menu():
-    print('NoteScope v1.0.2.2  |  macOS · Linux\n'
+    print('NoteScope v1.0.3  |  macOS · Linux\n'
           '1  安装 Codex     2  安装 DSH Web     3  两端都安装\n'
           '4  安装 DSH 桌面版（已有桌面环境）      0  退出')
     choice = input('请选择数字，直接回车退出  ').strip()
@@ -164,7 +164,7 @@ def menu():
     client = {'1': 'codex', '2': 'dsh', '3': 'both', '4': 'dsh'}[choice]
     values = ['install', client, '--profile', 'desktop' if choice == '4' else 'web']
     print('将安装到 ' + str(USER) + '，首次安装需要联网下载 Python 依赖。')
-    if input('同时启用随包的 14 个基础网络、10 个 R8 网络和 DX 参数？不会覆盖已有的其他权重。输入 Y 启用  ').strip().upper() == 'Y':
+    if input('同时启用随包的 14 个基础网络、10 个 R8 网络、10 个 R16 光学网络和 DX 参数？不会覆盖已有的其他权重。输入 Y 启用  ').strip().upper() == 'Y':
         values.append('--models')
         if input('再启用 R6.1 待核建议？它不改分数。输入 Y 启用  ').strip().upper() == 'Y':
             values.append('--r61')
@@ -189,7 +189,7 @@ def main():
     require(not args.r61 or args.models, '--r61 需要同时指定 --models。')
     files = verify_files()
     if args.action == 'verify':
-        print('发行文件、14 个基础网络、10 个 R8 判定字网络、15 个 R6.1 网络和 DX 参数校验通过。未安装插件。')
+        print('发行文件、14 个基础网络、10 个 R8 判定字网络、10 个 R16 光学网络、15 个 R6.1 网络和 DX 参数校验通过。未安装插件。')
         return
     require(sys.platform in ('darwin', 'linux'), '这是 macOS 和 Linux 入口。Windows 请用 .cmd 安装。')
     require(args.client, '请选择 codex / dsh / both。')
@@ -226,6 +226,7 @@ def main():
             print(manage_models.deploy(), flush=True)
         elif args.action=='install' and manage_models.destination().is_dir():
             print('R8 G11', manage_models.deploy_r8(), flush=True)
+            print('R16', manage_models.deploy_r16(), flush=True)
         if args.r61:
             print(manage_models.deploy_words(), flush=True)
         if any(os.getenv(k) for k in ('NOTESCOPE_JUDGE_MODEL', 'NOTESCOPE_DX_MODEL')):

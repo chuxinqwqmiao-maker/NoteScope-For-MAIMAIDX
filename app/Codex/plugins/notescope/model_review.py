@@ -509,7 +509,8 @@ def export(m,p,x):
         return
     j=get(x.get('review_id'))
     if stopped(j):raise ValueError('NS_TASK_STOPPED · 当前任务已停止，保留断点且未导出。')
-    if (j.get('pending_review') or {}).get('state')=='awaiting':
+    import pending_review
+    if pending_review.awaiting(j):
         raise sight.Reject('NS_PENDING_REVIEW','请先用 notescope_pending 继续复核。无法看图可用 action=finish 保留待核。')
     if j['bind']!=binding(m,p,sight.layout(m,x)):raise ValueError('片源、取景、曲谱或偏移与本次模型复核不符。')
     if not j.get('focused') and j['at']!=len(j['rows']):raise ValueError('NS_REVIEW_INCOMPLETE · 尚有未读的谱面页，请继续 model_read，禁止把抽查当成全曲。')
@@ -554,9 +555,12 @@ def cancel_task(host,task_id):
 def pending(p,start,dur):
     review=p.get('model_review',{})
     job=get(review['review_id']) if review.get('mode')=='test' else None
+    hints={r['i']:r['r16_review']['hint'] for r in job['rows']
+           if r.get('r16_review',{}).get('hint')} if job else {}
     for idx in review.get('uncertain',[]):
         n=p['notes'][idx-1]
         t=core.judgement_time(p,n)
         reason=review.get('pending_reasons',{}).get(idx,'模型未能核实，未计入掉分')
         if job:reason=job['final'][idx]['reason']
+        if idx in hints:reason+='。R16 线索 · '+hints[idx]+'。仍待核，不计分。'
         if start<=t<start+dur:p['events'].append(dict(t=t,noteId=idx,pending=True,memo=reason))

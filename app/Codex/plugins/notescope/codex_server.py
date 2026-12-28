@@ -28,14 +28,14 @@ def execute(name,x):
     if name=='notescope_reconcile':return workflow.reconcile(model.get(x['review_id']),x)
     if name=='notescope_resume':return workflow.resume(x,server.HOST)
     if name=='notescope_info':
-        import song_match
+        import song_match, pending_review, r16_review
         if x.get('check_chart') is True:
             import chart_source
             return chart_source.diagnose(server.HOST,server.progress),None
         return dict(version=VERSION,platform=server.HOST,theme='circle',vision='分析手元、复盘视频和查掉分默认 /ns test。先用 notescope_ready 读取视频，按返回的 test_id 查谱。',local_judgement=True,execution='local_python',ocr='song_lookup_only',training=False,
                     workflow=VERSION,display_version='v'+VERSION,default_workflow='test',natural_workflow='test',delivery_policy='notescope_only',default_command='/ns test',first_tool='notescope_ready',default_review_scope='focused',usage_reporting='per_turn' if server.HOST=='Codex' else 'elapsed_only',restartable=True,work_roles=['sources','layout','judge'],default_token_budget=session_store.default_budget(server.HOST),token_budget_enabled=False,focused_limits={'notes':4,'pages':None,'splits':None},
-                    chart_download=True,chart_cache=True,partial_ring_fit=True,assisted_ring_check=True,chart_regions=['cn','jp'],inline_replay=True,test_chart_checks=True,test_argument_retry=True,local_export_wait=True,sync_binding=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(test='onnx_then_review'),ai_review=True,weights_path=str(detector.default_path()),
-                    separate_api=False,calibration='chart_sync',weights_found=detector.default_path().is_file(),r61=r61_review.status(),r8=r8_review.status(),video_search=bool(server.music_source.downloader()),tools=[t['name'] for t in server.tools],
+                    chart_download=True,chart_cache=True,partial_ring_fit=True,assisted_ring_check=True,chart_regions=['cn','jp'],inline_replay=True,test_chart_checks=True,test_argument_retry=True,local_export_wait=True,sync_binding=True,preparation_limit=None,dx_model=str(dx_scan.dx_net.location()),dx_enabled=dx_scan.dx_net.location().is_file(),modes=dict(test='onnx_then_review'),ai_review=True,ai_review_limit_percent=pending_review.MAX_PENDING_PERCENT,weights_path=str(detector.default_path()),
+                    separate_api=False,calibration='chart_sync',weights_found=detector.default_path().is_file(),r61=r61_review.status(),r8=r8_review.status(),r16=r16_review.status(),video_search=bool(server.music_source.downloader()),tools=[t['name'] for t in server.tools],
                     tail_feedback=neural.tail_status(),chart_sources=['simai','wmc'],
                     song_lookup=song_match.status(),
                     binaries={k:bool(shutil.which(k)) for k in ('ffmpeg','ffprobe','node')}),None

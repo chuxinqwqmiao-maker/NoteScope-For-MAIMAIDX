@@ -472,6 +472,10 @@ if(data.review?.mode==='test' && data.review.low_coverage){
  const mark=q('#quality');mark.hidden=false;
  mark.textContent='判定覆盖率 '+(r.coverage*100).toFixed(1)+'% · 已判 '+r.recognized+' / '+r.total+' 颗，仍有 '+(r.total-r.recognized)+' 颗待核。'+(r.sampling?.hidden_letters?'多数按键没有读到判定字。':'')+(message||'')+'当前只能统计已确认的掉分，无法估算完整达成率。';
 }
+if(data.review?.mode==='test' && data.review.ai_review?.notice){
+ const mark=q('#quality');mark.hidden=false;
+ mark.textContent=data.review.ai_review.notice+(mark.textContent?' '+mark.textContent:'');
+}
 if(data.r61){
  const extra=data.r61,section=q('#r61'),hits=data.events.filter(m=>m.pending&&m.r61);
  section.hidden=false;
@@ -497,7 +501,7 @@ if(data.r61){
    q('#r61-list').append(button);
  }
 }
-q('#sum').textContent=(data.review?.mode==='test'?'本地首轮'+(data.review.r8?.state==='complete'?' · R8 补判 '+data.review.r8.applied+' 颗':'')+(data.review.ai_review?.reviewed?' · AI 复核 '+data.review.ai_review.reviewed+' 颗，补判 '+data.review.ai_review.applied+' 颗':'')+' · 识别 '+data.review.recognized+' / '+data.review.total+' 颗 · 检出掉分 ':'手元分析 · 已核掉分 ')+data.stats.confirmed+' 个'+(data.review?.review_counts?'':'，待核 '+data.stats.pending+' 个')+'。点击表格按类型筛选。';
+q('#sum').textContent=(data.review?.mode==='test'?'本地首轮'+(data.review.r8?.state==='complete'?' · R8 补判 '+data.review.r8.applied+' 颗':'')+(data.review.r16?.state==='complete'?' · R16 补判 '+data.review.r16.applied+' 颗':'')+(data.review.ai_review?.reviewed?' · AI 复核 '+data.review.ai_review.reviewed+' 颗，补判 '+data.review.ai_review.applied+' 颗':'')+' · 识别 '+data.review.recognized+' / '+data.review.total+' 颗 · 检出掉分 ':'手元分析 · 已核掉分 ')+data.stats.confirmed+' 个'+(data.review?.review_counts?'':'，待核 '+data.stats.pending+' 个')+'。点击表格按类型筛选。';
 for(let [nt,r] of Object.entries(data.stats.byType)){
  const tr=document.createElement('tr');tr.dataset.kind=nt;
  for(const v of [nt,r.count,nt==='BREAK'?r.PERFECT:'—',r.GREAT,r.GOOD,r.MISS,r.pending,r.loss]){

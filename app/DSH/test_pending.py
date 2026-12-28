@@ -237,10 +237,38 @@ def gates(tmp):
         assert g11.status()["state"]=="disabled"
 
 
+def gate_boundary():
+    for count, total, skip in [(0, 9, False), (1, 13, False), (8, 100, False),
+                               (2, 25, False), (2, 24, True), (501, 6262, True), (51, 100, True)]:
+        job = dict(rows=[{"i": i} for i in range(total)], pending=set(range(count)))
+        pending.begin(job, True)
+        meta = pending.summary(job)
+        assert meta["initial"] == count and meta["limit_percent"] == 8
+        assert pending.awaiting(job) == (count > 0 and not skip)
+        assert (meta.get("reason") == "pending_rate_exceeded") == skip
+        if skip:
+            assert "8%" in meta["notice"] and not meta["enabled"]
+            job["pending_review"].update(state="awaiting", enabled=True, cursor=1, pages=1)
+            job["pending_review"].pop("reason")
+            job["pending"].remove(0)
+            job["_pending_page"] = {}
+            job["mode_name"] = "test"
+            assert session_store.next_action(job) == "render"
+            assert not pending.awaiting(job) and "_pending_page" not in job
+            assert pending.summary(job)["remaining"] == count-1
+            assert pending.summary(job)["reviewed"] == 1
+    info = dict(mode="test", uncertain=list(range(100)), ai_review=meta)
+    out = dict(model_review=info, instruction="ok")
+    pending.delivery_notice(out)
+    assert len(info["uncertain"]) == 100 and len(out["model_review"]["uncertain"]) == 16
+    assert out["model_review"]["uncertain_count"] == 100 and "notice" in out
+
+
 def exercise(tmp):
+    gate_boundary()
     gates(tmp)
     video,chart,model=tmp/"input.mp4",tmp/"notes.csv",tmp/"test.onnx"
-    sp.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=400x400:duration=4:rate=30",
+    sp.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=400x400:duration=6:rate=30",
             "-pix_fmt","yuv420p","-c:v","libx264","-threads","1",str(video)],check=True)
     chart.write_text(".45,1,tap,0\n.92,3,break,0\n1.35,4,tap,0\n1.83,2,touch,0,B2\n2.35,6,tap,0\n2.97,7,tap,0\n","utf8")
     fixture(model)
@@ -255,14 +283,40 @@ def exercise(tmp):
         snapshots.append(session_store.document(job["host"], job["task_id"])["snapshot"])
         return reply
     with patch.object(detector.Detector,"predict",return_value=[]), patch.object(session_store,"create",save_first):
-        first,_=call("test",**args)
+        # At 100% pending the plugin must move straight to export, without a review page.
+        with patch.object(pending, "capture", side_effect=AssertionError("no AI keyframes")) as capture:
+            high,pic=call("test",**args,ai_review=True)
+            assert not pic and "pending_args" not in high and high["next_action"]=="notescope_render"
+            assert high["ai_review"]["reason"]=="pending_rate_exceeded" and high["low_coverage"]
+            assert "6/6" in high["notice"] and "8%" in high["notice"] and "render_args" in high
+            blocked("pending",review_id=high["review_id"],action="show")
+            blocked("pending",review_id=high["review_id"],action="submit",code="000000",decisions=[])
+            capture.assert_not_called()
         pure,_=call("test",**args,ai_review=False)
-    assert len(snapshots)==2
+        assert pure["ai_review"]["state"]=="disabled"
+        # Six unresolved out of 75 is exactly 8%. Keep testing both pages and resume.
+        more=tmp/"at-limit.csv"
+        more.write_text(chart.read_text("utf8")+"".join(
+            f"{3.25+i*.03:.3f},{1+i%8},tap,0\n" for i in range(69)), "utf8")
+        args=dict(args,chart=str(more))
+        original=neural._evaluate
+        def partial(job,*a,**kw):
+            original(job,*a,**kw)
+            for row in job["rows"][6:]:
+                i=row["i"]
+                job["final"][i]=dict(noteId=i,grade="CRITICAL_PERFECT",frame=1,score=1.)
+        with patch.object(neural,"_evaluate",partial):
+            first,_=call("test",**args)
+        assert first["ai_review"]["initial_percent"]==8 and first["total"]==75
+    assert len(snapshots)==3
+    high_resume=session_store.thaw(snapshots[0],tmp,snapshots[0]["host"])
+    assert pending.result(high_resume)[0]["next_action"]=="notescope_render"
+    assert not pending.awaiting(high_resume) and not high_resume["marks"]
     for snap in snapshots:
         assert snap["pending_review"]["render"]["video"]==str(video)
         assert "_pending_page" not in snap
     # Even an interruption before the normal post-response save must be resumable.
-    resumed=session_store.thaw(snapshots[0],tmp,snapshots[0]["host"])
+    resumed=session_store.thaw(snapshots[2],tmp,snapshots[2]["host"])
     assert pending.result(resumed)[0]["next_action"]=="notescope_pending"
     resumed["pending_review"]["state"]="skipped"
     assert pending.result(resumed)[0]["render_args"]["scene"]=="handcam"

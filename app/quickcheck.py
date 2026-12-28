@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.0.2.2'
+VERSION = '1.0.3'
 
 
 def require(ok, message):
@@ -41,6 +41,7 @@ def isolated(directory, models):
                OMP_NUM_THREADS='2', MKL_NUM_THREADS='1', NOTESCOPE_DEVICE='cpu',
                NOTESCOPE_TASK_HOME=str(directory / 'tasks'), NOTESCOPE_LIBRARY=str(directory / 'empty.db'),
                NOTESCOPE_R8_MODELS=str(models.parent / 'supplements/r8/models'),
+               NOTESCOPE_R16_MODELS=str(models.parent / 'supplements/r16/models'),
                NOTESCOPE_DX_MODEL=str(models / 'dx-simple.npz'), NOTESCOPE_JUDGE_MODEL=str(models / 'judge.onnx'),
                NOTESCOPE_STATIC='', NOTESCOPE_CHARTS=str(directory / 'charts'),
                CODEX_HOME=str(directory / 'codex'), DSH_HOME=str(directory / 'dsh'),
@@ -67,11 +68,14 @@ def model_probe():
     dx = dx_net.load()
     if dx_net.location().is_file():
         require(dx and all(np.isfinite(a).all() for arrays in dx.values() for a in arrays), 'DX 参数不完整')
-    import r8_review
+    import r8_review, r16_review
+    r16 = r16_review.status(probe=True)
+    if r16['state'] != 'absent':
+        require(r16.get('tested') == 10, 'R16 未能通过推理自检')
     r8 = r8_review.status(probe=True)
     if r8['state'] != 'absent':
         require(r8.get('tested') == 10, 'R8 G11 未能通过推理自检')
-    print(json.dumps(dict(models=1 + len(extra), r8=r8.get('tested',0), dx=sorted(dx), provider=net.provider)))
+    print(json.dumps(dict(models=1 + len(extra), r8=r8.get('tested',0), r16=r16.get('tested',0), dx=sorted(dx), provider=net.provider)))
 
 
 def verify_adapter(name, env, weights):
@@ -132,7 +136,7 @@ def verify_adapter(name, env, weights):
     if weights:
         result = run([*py, str(ROOT / 'quickcheck.py'), '--probe-models'], plugin, env)
         info = json.loads(result.splitlines()[-1])
-        print(f"  真实权重自检 · {info['models']} 个基础网络，R8 {info['r8']} 个，DX {len(info['dx'])} 组，{info['provider']}")
+        print(f"  真实权重自检 · {info['models']} 个基础网络，R8 {info['r8']} 个，R16 {info['r16']} 个，DX {len(info['dx'])} 组，{info['provider']}")
     return names
 
 

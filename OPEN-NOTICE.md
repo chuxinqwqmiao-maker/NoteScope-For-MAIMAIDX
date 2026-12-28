@@ -1,4 +1,4 @@
-# NoteScope v1.0.2.2 完整开放版声明
+# NoteScope v1.0.3 完整开放版声明
 
 本项目为独立开发的非官方复盘工具。此目录按 [GNU Affero General Public License 第 3 版](LICENSE) 提供。根目录的模型管理与校验程序、训练与转换程序、对应模型参数和公共数据说明采用 AGPL-3.0-only。应用和字体保留其各自的声明。
 
@@ -6,6 +6,7 @@
 | --- | --- |
 | [app/](app/) | NoteScope 双端应用源码保留 [MIT](app/LICENSE)。应用原有声明见 [app/NOTICE.md](app/NOTICE.md) |
 | `models/judge.onnx` 及对应数值参数 | 使用 Ultralytics YOLO11n 结构训练的五类模型。保留上游作者和许可信息，发布时重写部署元数据。[Ultralytics 许可说明](https://www.ultralytics.com/license)与[上游训练框架源码](https://github.com/ultralytics/ultralytics) |
+| [R16 画面复查](supplements/r16/) | 10 个运行网络和 4 个读数研究网络，以包含数值权重和结构的 ONNX 文件、输入说明、校验清单与验证程序提供，采用 AGPL-3.0-only。应用内推理代码采用 MIT。未附私有样本或该轮训练工程 |
 | [R8 G11](supplements/r8/) | 10 个多帧判定字网络，包含 ONNX、数值参数、对应的 PyTorch 结构及验证工具，采用 AGPL-3.0-only。应用内推理代码采用 MIT。没有附带原始手元、判定字截图或逐颗私有记录 |
 | [R6.1 模型和工具](supplements/r6.1/) | 15 份 ONNX、对应数值参数、结构、训练和重建程序按 AGPL-3.0-only 提供。`word_review.py` 和两端应用中的同一适配程序保留 [MIT](supplements/r6.1/APP-LICENSE)，`features.py` 中的原应用计数切片逻辑也保留该声明 |
 | 其他 ONNX、数值参数与训练工具 | NoteScope 的专用视觉网络、DX 简约反馈模型、重建及训练代码，随完整开放版提供 |
@@ -25,4 +26,4 @@
 
 ## 客户端与查谱数据
 
-本版保留 v1.0.1 的公开权重，增加 10 个 R8 G11 网络。DSHA、Antigravity 和通用 MCP 适配代码及查谱自检工具位于 [app/clients](app/clients/README.md)，采用 [MIT 许可](app/LICENSE)。预览包本身不含权重。模型与训练部分仍遵循原有许可。自动查谱涉及的 SEGA 日本曲目表、落雪曲库、arcade-songs、Simai 和 WMC 谱面及其本地缓存不随发行包提供，详见[第三方声明](app/NOTICE.md)和[隐私说明](app/PRIVACY.md)。
+本版保留原有公开权重和 10 个 R8 G11 网络，增加 14 个 R16 网络。DSHA、Antigravity 和通用 MCP 适配代码及查谱自检工具位于 [app/clients](app/clients/README.md)，采用 [MIT 许可](app/LICENSE)。预览包本身不含权重。模型与训练部分仍遵循原有许可。自动查谱涉及的 SEGA 日本曲目表、落雪曲库、arcade-songs、Simai 和 WMC 谱面及其本地缓存不随发行包提供，详见[第三方声明](app/NOTICE.md)和[隐私说明](app/PRIVACY.md)。

@@ -85,6 +85,7 @@ def run(tmp,client,models):
                 'NOTESCOPE_R61_MODELS','DSH_HOME','CODEX_HOME'):
         os.environ[key] = str(tmp/key.lower())
     os.environ.update(NOTESCOPE_R8_MODELS=str(models.parent/'supplements/r8/models'),
+                      NOTESCOPE_R16_MODELS=str(models.parent/'supplements/r16/models'),
                       NOTESCOPE_JUDGE_MODEL=str(models/'judge.onnx'),NOTESCOPE_DEVICE='cpu',
                       OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1',
                       NOTESCOPE_STATIC=str(tmp/'empty'),NOTESCOPE_DISPLAY_FONT='')

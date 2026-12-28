@@ -40,6 +40,7 @@ def test():
         except ValueError as e:assert '/ns test' in str(e)
         else:raise AssertionError(name)
     assert info['ai_review'] and 'notescope_pending' in info['tools']
+    assert info['ai_review_limit_percent']==8 and info['r16']['expected']==10
     assert info['natural_workflow']=='test' and info['delivery_policy']=='notescope_only'
     assert info.get('natural_first_tool',info.get('first_tool'))=='notescope_ready'
     assert info['local_judgement'] and len(info['tools'])==20

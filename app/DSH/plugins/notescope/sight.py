@@ -598,6 +598,42 @@ def marker_fit(meta,focus):
     _marker_fits[key]=result
     return result
 
+def _arc_plane(meta,fitted):
+    """Optionally refine an already accepted bezel. This never admits a rejected cabinet."""
+    import subprocess
+    from pathlib import Path
+    physical=fitted.get('physical') or {}
+    if (physical.get('fit') not in ('arcs','guided_arcs') or physical.get('calibration')
+            or not fitted.get('plane') or meta.get('duration',0)<12 or not meta.get('video')
+            or not Path(meta['video']).is_file()):
+        return
+    try:
+        import rim_alignment
+    except ImportError:
+        return
+    seed=fitted['plane']
+    key=(sig(meta),'arc_plane',tuple(seed))
+    if key in _marker_fits:
+        return _marker_fits[key]
+    result=None
+    try:
+        w=min(meta['width'],864,round(960*meta['width']/meta['height']))
+        frames=[]
+        for t in np.linspace(.15,.85,15):
+            with Image.open(io.BytesIO(frame(meta,t*meta['duration'],width=w))) as img:
+                frames.append(np.asarray(img.convert('L')))
+        result=rim_alignment.refine_arc_plane(frames,seed)
+        if not result:
+            result=rim_alignment.refine_arc_plane(frames[::2],seed)
+    except (ValueError,OSError,RuntimeError,subprocess.SubprocessError,
+            rim_alignment.cv2.error,np.linalg.LinAlgError):
+        result=None
+    if len(_marker_fits)>=24:
+        _marker_fits.pop(next(iter(_marker_fits)))
+    _marker_fits[key]=result
+    return result
+
+
 def _inner_markers(meta,candidate):
     """The detected dark rim may include the housing. Verify the inner lane separately."""
     if (candidate.get('motion',0)<.35 or candidate.get('strength',0)<.5
@@ -666,6 +702,12 @@ def layout(meta,args):
         plane=None if quad or args.get('centers') or (physical and physical['clipped']) else marker_fit(meta,focus)
     if not (cap or plane or quad or args.get('centers') or args.get('hand_ring') or args.get('ring')):
         plane=_inner_markers(meta,fitted)
+    if not (cap or plane or quad or args.get('centers')) and physical:
+        plane=_arc_plane(meta,fitted)
+        if plane:
+            # Keep the bezel quad for the exported left view. Only the note
+            # sampler uses the more accurate, slightly inset display surface.
+            physical=dict(physical,calibration=plane['method'],markers=plane['markers'])
     if plane:quad=plane['quad'][:]
     if physical and not quad:quad=fitted['plane'][:]
     if not quad and fitted.get('rim_quad') and (fitted['rim_coverage']>.73 or fitted.get('rim_support',0)>=2) and fitted['rim_error']<.024:

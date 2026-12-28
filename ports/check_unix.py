@@ -56,7 +56,7 @@ def probe(home, env, client):
         bound = Path(json.loads(values['cwd']))
         cmd = [json.loads(values['command']), *json.loads(values['args'])]
         assert (bundle/'command.mjs').read_bytes() == (bound/'command.mjs').read_bytes()
-    assert bound.is_relative_to(home) and Path(cmd[0]) == home/'.notescope/runtime/v1.0.2.2/bin/python'
+    assert bound.is_relative_to(home) and Path(cmd[0]) == home/'.notescope/runtime/v1.0.3/bin/python'
     calls = [('initialize', dict(protocolVersion='2025-06-18', capabilities={}, clientInfo={'name':'smoke','version':'1'})),
              ('tools/list', {}), ('tools/call', dict(name='notescope_info', arguments={})),
              ('tools/call', dict(name='notescope_vision', arguments={}))]
@@ -68,12 +68,14 @@ def probe(home, env, client):
     result = [json.loads(line)['result'] for line in data.splitlines()]
     info = json.loads(result[2]['content'][0]['text'])
     assert info['chart_regions'] == ['cn', 'jp']
-    assert info['platform'].lower() == client and info['version'] == '1.0.2.2'
+    assert info['platform'].lower() == client and info['version'] == '1.0.3'
     assert info['song_lookup']['card_reader_revision'] == 2 and info['song_lookup']['card_reader_installed']
     assert info['tail_feedback']['revision'] == 1 and info['tail_feedback']['opencv']
     assert len(result[1]['tools']) == 20 and info['default_workflow'] == 'test' and result[3]['content'][1]['type'] == 'image'
     assert info['weights_found'] and info['dx_enabled'] and all(info['binaries'][name] for name in ('ffmpeg', 'ffprobe', 'node'))
     assert info['r8']['state'] == 'ready' and info['r8']['verified'] == 10
+    assert info['r16']['state'] == 'ready' and info['r16']['verified'] == 10
+    assert info['ai_review_limit_percent'] == 8
     assert info['ai_review'] and 'notescope_pending' in info['tools']
     assert info['r61']['state'] == 'enabled' and info['r61']['networks'] == 2
     assert info['test_argument_retry'] and info['chart_cache'] and info['default_token_budget'] is None
@@ -122,6 +124,9 @@ def test(tmp):
     assert len(stamps) == 16
     assert {p.name for p in word.iterdir()} == {'visual2.onnx', 'visual3.onnx'}
     stamps.update({p: p.stat().st_mtime_ns for p in word.iterdir()})
+    r16 = home / '.notescope/r16-optical'
+    assert len(list(r16.glob('*.onnx'))) == 10
+    stamps.update({p: p.stat().st_mtime_ns for p in r16.iterdir()})
     g11 = home / '.notescope/r8-g11'
     assert len(list(g11.glob('*.onnx'))) == 10
     stamps.update({p: p.stat().st_mtime_ns for p in g11.iterdir()})
@@ -133,7 +138,7 @@ def test(tmp):
     run([launcher, 'check', 'both'], home, env)
     for client in ('codex', 'dsh'):
         probe(home, env, client)
-    py = home/'.notescope/runtime/v1.0.2.2/bin/python'
+    py = home/'.notescope/runtime/v1.0.3/bin/python'
     run([py, '-B', '-u', moved/'tests/check_open.py'], home, env)
     run([launcher, 'remove', 'both'], home, env)
     assert all(p.stat().st_mtime_ns == n for p, n in stamps.items())

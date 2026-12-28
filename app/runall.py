@@ -32,6 +32,7 @@ def run_script(client, file, logs):
                        HOME=str(iso), USERPROFILE=str(iso),
                        NOTESCOPE_TASK_HOME=str(iso / 'tasks'),
                        NOTESCOPE_R8_MODELS=str(iso / 'r8-g11'),
+                       NOTESCOPE_R16_MODELS=str(iso / 'r16-optical'),
                        NOTESCOPE_LIBRARY=str(iso / 'library.db'),
                        NOTESCOPE_JUDGE_MODEL=str(iso / 'absent.onnx'),
                        NOTESCOPE_DX_MODEL=str(iso / 'blank.npz'),

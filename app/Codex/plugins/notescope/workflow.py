@@ -5,6 +5,7 @@ from pathlib import Path
 import core,dx_scan as dx,score_review as audit,focused
 
 GUIDE="""NoteScope 公开版。收到“分析手元”“复盘这段视频”“看看这把掉在哪”“用 NoteScope 分析”等新分析请求，哪怕没写插件名或命令，也要直接按 /ns test 运行。/ns 和 $ns 同义。第一步只调用一次 notescope_ready 并传 video，无需再问选哪种模式。缺视频请先索取附件或本机路径，咨询用法、举例、否定、暂停或取消都不发起分析。明确要求不可用的旧指令时只提示 /ns test，不擅自执行。
+本地首轮结束后只按 next_action 继续。待核超过 8% 时，向用户转述 notice，直接用 notescope_render 预览和导出，不取待核图、不另行补判。仅当 next_action=notescope_pending 时分页复核。
 若返回 ring_review，直接看三张原图，确认手和实体外键后，仅用 ring_args 加 hand_ring=[左,上,宽,高] 调 notescope_chart。按单张图 0–1 框出外键内缘以内的可见圆屏，出画处框到图边。收到 ring_verified 才沿用 layout_args 继续查谱。看不清或核验失败就停止，勿猜、勿重开 ready。
 所有成片必须由 NoteScope 提供。只用 notescope_render 预览和正式导出，然后用 notescope_status 等到 done。只交付本轮正式导出返回的 viewer 或 files。失败时报告原始错误和已存进度，不要自行写 HTML、剪片或重做报告。待核页被拒并返回 replay_args 时，只按原参数重看当前页再纠正。
 仅在本轮末尾明确写 budget:N 且客户端支持时才传 token_budget=N，ready 和 test 两步都传，恢复也只读取当轮后缀。否则只计量，不继承额度或设置次数上限。沿用用量与任务编号，paused 时停止。

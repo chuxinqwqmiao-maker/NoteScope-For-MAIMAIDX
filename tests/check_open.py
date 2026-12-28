@@ -101,10 +101,17 @@ def activation(folder, env):
     for name in group.WEIGHTS:
         group.payload(r8,name)
     before8 = {p.name:p.stat().st_mtime_ns for p in r8.iterdir()}
+    r16 = folder/'.notescope/r16-optical'
+    opt = manager.r16_runtime()
+    assert {p.name for p in r16.iterdir()} == set(opt.WEIGHTS)
+    for name in opt.WEIGHTS:
+        opt.payload(r16,name)
+    before16 = {p.name:p.stat().st_mtime_ns for p in r16.iterdir()}
     before = {p.name: p.stat().st_mtime_ns for p in where.iterdir()}
     child(script, ['enable'], folder, env, b'Y\n')
     assert before == {p.name: p.stat().st_mtime_ns for p in where.iterdir()}
     assert before8 == {p.name:p.stat().st_mtime_ns for p in r8.iterdir()}
+    assert before16 == {p.name:p.stat().st_mtime_ns for p in r16.iterdir()}
     word = folder/'.notescope/r6.1'
     child(script, ['enable-r61'], folder, env, b'n\n')
     assert not word.exists()
@@ -147,6 +154,7 @@ def main():
         activation(home, env)
         child(ROOT/'supplements/r8/verify.py', [], home, env)
         print('R8 G11 CPU and numeric parameters passed.')
+        child(ROOT/'supplements/r16/verify.py', [], home, env)
         public=ROOT/'supplements/r6.1'
         child(public/'test_r61.py', [], home, env)
         print('R6.1 CPU, geometry, masked inputs, two-view agreement and file protection passed.')

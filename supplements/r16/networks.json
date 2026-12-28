@@ -1,0 +1,142 @@
+{
+  "hue0.onnx": {
+    "classes": 4,
+    "group": "models",
+    "input": [
+      9,
+      23,
+      64
+    ],
+    "sha256": "175b33aa7921a746e38f4d86132d59ddae217c913d6dbe3ae8f2726e6c0b5985"
+  },
+  "hue1.onnx": {
+    "classes": 4,
+    "group": "models",
+    "input": [
+      9,
+      23,
+      64
+    ],
+    "sha256": "bc87a2b35f626142e0b16ac30a85ef22ed71d56f6e004d0a0a02c27e4e7557ac"
+  },
+  "late0.onnx": {
+    "classes": 2,
+    "group": "models",
+    "input": [
+      3,
+      40,
+      64
+    ],
+    "sha256": "1944e2422ddd3104c339924cc51051281d7ac8fbe72d1754f9619df20da3b37a"
+  },
+  "late1.onnx": {
+    "classes": 2,
+    "group": "models",
+    "input": [
+      3,
+      40,
+      64
+    ],
+    "sha256": "c38b8192c87592970f6edb496ca10d9e1fc4de087025a736f804e27a5f587e73"
+  },
+  "moving0.onnx": {
+    "classes": 2,
+    "group": "models",
+    "input": [
+      9,
+      48,
+      108
+    ],
+    "sha256": "c285df75fbb56973a673952150b1d446f7ecba840599435a1d45885558ff06b0"
+  },
+  "moving1.onnx": {
+    "classes": 2,
+    "group": "models",
+    "input": [
+      9,
+      48,
+      108
+    ],
+    "sha256": "ba2aecb2879d1c5c2c880cf6dd3f58e1ee3c291292b3720e824f0bdd697f3853"
+  },
+  "rail0.onnx": {
+    "classes": 4,
+    "group": "models",
+    "input": [
+      3,
+      48,
+      108
+    ],
+    "sha256": "c8db2ea759e40f59bcf859f96a830d260d4cbd1c70395b9aeeb130fe70ba5899"
+  },
+  "rail1.onnx": {
+    "classes": 4,
+    "group": "models",
+    "input": [
+      3,
+      48,
+      108
+    ],
+    "sha256": "86f7614adf91a1f7c004e2cca50c4ea2f2b13b1a2a5690c71585d2869f15d5bf"
+  },
+  "tally0.onnx": {
+    "classes": 12,
+    "group": "research",
+    "input": [
+      3,
+      20,
+      18
+    ],
+    "sha256": "0c307f156f921b44dea527dafb6b20ea81d2fa21e31b164ff7d667c6a37d7341"
+  },
+  "tally1.onnx": {
+    "classes": 12,
+    "group": "research",
+    "input": [
+      3,
+      20,
+      18
+    ],
+    "sha256": "cf5d7929ee210e11d5eb929c35b5854298182cac98886be7f5166e7e47fea947"
+  },
+  "top0.onnx": {
+    "classes": 11,
+    "group": "research",
+    "input": [
+      3,
+      40,
+      28
+    ],
+    "sha256": "e5cd8d5e5967983a2105190cfee93bf3f0aba25cb341f7b84ea9c65cceaa7bbb"
+  },
+  "top1.onnx": {
+    "classes": 11,
+    "group": "research",
+    "input": [
+      3,
+      40,
+      28
+    ],
+    "sha256": "26ea451efa4a3890a7b9ee3ba82f3449be39a301f870cead9e7f0ebe7a9630b4"
+  },
+  "veto0.onnx": {
+    "classes": 4,
+    "group": "models",
+    "input": [
+      9,
+      23,
+      64
+    ],
+    "sha256": "edc482bd0120cd8362c97cbe5e889019151ac786c75753b28682f7d2f9afc524"
+  },
+  "veto1.onnx": {
+    "classes": 4,
+    "group": "models",
+    "input": [
+      9,
+      23,
+      64
+    ],
+    "sha256": "9d4213e50adcafd087d6fa28cded83565a1cb1355cb07e07283f970433fee11f"
+  }
+}

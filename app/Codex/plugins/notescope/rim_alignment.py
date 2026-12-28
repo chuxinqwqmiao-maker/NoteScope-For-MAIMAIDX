@@ -409,3 +409,95 @@ def moving_candidate(meta,regions):
                        residual=max(s[3]for s in support),arc=min(s[4]for s in support))
             return dict(ring=ring_box,motion=motion,outer=outer,strength=plane['arc']),plane
 
+
+def refine_arc_plane(frames, quad):
+    """R16. Refine the sampling plane only after the two physical rims are verified.
+
+    No continuous judgement line is needed. A moving camera, repeated hotspots,
+    missing landmarks or a weak improvement leave the physical fit unchanged.
+    """
+    import timeline_frames as tf
+
+    if len(frames) < 5:
+        return
+    h,w = frames[0].shape
+    if min(h,w)<180 or any(im.shape!=(h,w) for im in frames):
+        return
+    seed = tf._initial(quad,w,h)
+    ref = tf._project(seed,tf._MARKS)
+    radius = float(np.median(np.linalg.norm(ref-ref.mean(0),axis=1)))
+    if not 105 < radius < .60*max(w,h):
+        return
+    frames = np.asarray(frames,dtype=np.uint8)
+    gray = np.median(frames,axis=0).astype(np.uint8)
+    template = cv2.GaussianBlur(tf._TEMPLATE,(5,5),1.)
+    _,base,_ = tf._refine(gray,seed,template)
+    if base>=6:
+        return
+    # Detect the broad, repeatedly light centre of each diamond. A thin
+    # line or one bright frame cannot produce a valid disk.
+    s = radius / 430.
+    raw = cv2.GaussianBlur(gray,(5,5),max(.7,1.6*s))
+    peaks = []
+    pad = round(36*s)
+    y,x = np.ogrid[-pad:pad+1,-pad:pad+1]
+    d2 = (x*x+y*y)/(s*s)
+    core,edge = d2<80,(d2>800)&(d2<1260)
+    kernel = np.ones((2*max(3,round(12*s))+1,)*2,np.uint8)
+    for threshold in (95,110,125,140,155,170,185):
+        dt = cv2.distanceTransform((raw>threshold).astype(np.uint8),cv2.DIST_L2,5)
+        ys,xs = np.nonzero((dt==cv2.dilate(dt,kernel))&(dt>max(2.,7.2*s))&(dt<29*s))
+        if len(xs)>2048:
+            return
+        for y,x in zip(ys,xs):
+            if min(x,y,w-x-1,h-y-1)<pad or np.linalg.norm(ref-[x,y],axis=1).min()>.36*radius:
+                continue
+            chip = raw[y-pad:y+pad+1,x-pad:x+pad+1]
+            contrast = float(chip[core].mean()-np.median(chip[edge]))
+            if contrast<29:
+                continue
+            patches = frames[:,y-pad:y+pad+1,x-pad:x+pad+1]
+            ok = (patches[:,core].mean(1)-np.median(patches[:,edge],axis=1)>26)
+            if ok.sum()<max(3,len(frames)//2+1):
+                continue
+            peaks.append((x,y,contrast*.65+threshold*.2+min(dt[y,x]/s,16)*3))
+    if len(peaks)<6:
+        return
+    spots = np.asarray(peaks)
+    src,dst = [],[]
+    for index,center in enumerate(ref):
+        dist = np.linalg.norm(spots[:,:2]-center,axis=1)
+        near = np.flatnonzero(dist<.36*radius)
+        if not len(near):
+            continue
+        k = near[np.argmax(spots[near,2]-.22*dist[near]/s)]
+        close = ((np.linalg.norm(spots[:,:2]-spots[k,:2],axis=1)<9*s)&
+                 (spots[:,2]>spots[k,2]-30))
+        src.append(tf._MARKS[index])
+        dst.append(np.median(spots[close,:2],axis=0))
+    if len(src)<6:
+        return
+    fitted,mask = cv2.findHomography(np.float32(src),np.float32(dst),cv2.RANSAC,max(2.5,8*s))
+    if fitted is None or mask is None or mask.sum()<6 or not np.isfinite(fitted).all():
+        return
+    dots = tf._project(fitted,tf._MARKS)
+    if (not np.isfinite(dots).all() or np.linalg.norm(dots-ref,axis=1).max()>.34*radius
+            or np.linalg.norm(dots.mean(0)-ref.mean(0))>.13*radius):
+        return
+    refined,count,_ = tf._refine(gray,fitted,template)
+    if count<max(6,base+2) or not np.isfinite(refined).all():
+        return
+    final = tf._project(refined,tf._MARKS)
+    if np.linalg.norm(final-dots,axis=1).max()>max(3.,8*s):
+        return
+    votes = sum(tf._refine(im,refined,template)[1]>=4 for im in frames)
+    if votes<max(3,len(frames)//2+1):
+        return
+    corners = np.float32([[-1,-1],[1,-1],[-1,1],[1,1]])/(2*tf._RADIUS)
+    xy = tf._project(refined,corners) / [w,h]
+    polygon = np.float32(xy[[0,1,3,2]])
+    if (not np.isfinite(xy).all() or xy.min()<-.295 or xy.max()>1.295 or
+            not cv2.isContourConvex(polygon) or cv2.contourArea(polygon,oriented=True)<=0):
+        return
+    return dict(quad=xy.ravel().round(9).tolist(), method="r16_fiducials", markers=count,
+                previous_markers=base, votes=votes, inliers=int(mask.sum()))

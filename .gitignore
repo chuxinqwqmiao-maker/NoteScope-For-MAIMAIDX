@@ -56,3 +56,5 @@ venv/
 !/data/synthetic/manifest.jsonl
 !/supplements/r8/models/*.onnx
 !/supplements/r8/parameters/*.npz
+!/supplements/r16/models/*.onnx
+!/supplements/r16/research/*.onnx

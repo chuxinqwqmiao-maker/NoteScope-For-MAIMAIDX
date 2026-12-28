@@ -44,7 +44,7 @@ def model_profile(net, probe=False):
     The public bundle ID is computed from the 14 name/digest pairs, omitting
     manifest formatting and model location. Custom deployments remain valid.
     """
-    import r61_review, r8_review, sequence_review
+    import r61_review, r8_review, r16_review, sequence_review
     temporal = getattr(net,'temporal_info',None) or {}
     hashes = {'judge': net.model_id}
     hashes.update({name: entry.get('sha256') for name,entry in temporal.items()
@@ -58,6 +58,7 @@ def model_profile(net, probe=False):
     return dict(loaded=len(hashes),expected=1+len(sequence_review.SHAPES),
                 matches_public=exact,missing=missing,summary=status,
                 r8=r8_review.status(probe=probe),r8_use='基础网络匹配公开版时，自动复查待核按键。',
+                r16=r16_review.status(probe=probe),r16_use='待核 TOUCH 延迟 MISS 复查。颜色和星轨只提供线索。',
                 r61=r61_review.status(),r61_use='仅提供待核建议，不参与认歌、查谱或基础判定。')
 
 
@@ -257,14 +258,26 @@ def run(j,x,*,project=None,view=None):
     net=load(x)
     try:fps=float(Fraction(j['m'].get('fps') or '0'))
     except (ValueError,ZeroDivisionError):fps=0
-    _evaluate(j,x,net,mr,fps)
+    reader = profile = None
+    if j.get('mode_name')=='test' and getattr(net,'temporal',None):
+        import r16_review
+        profile=model_profile(net)
+        reader=r16_review.start(j,x,profile,fps)
+        if reader.info['state']=='ready':
+            j['_r16']=reader
+    try:
+        _evaluate(j,x,net,mr,fps)
+    finally:
+        j.pop('_r16',None)
     if j.get('scene')=='dual' and j.get('temporal_models'):
         import dual_review
         dual_review.recover(j,project,view,x,net,mr,_evaluate,fps)
     guard_clipped(j,view)
     if j.get('mode_name')=='test' and j.get('temporal_models'):
         import r8_review
-        r8_review.review(j,project,view,x,model_profile(net),mr.stopped)
+        r8_review.review(j,project,view,x,profile or model_profile(net),mr.stopped)
+        if reader is not None:
+            reader.finish(j)
     rows=j['rows']
     for r in rows:record(j,r)
     j.update(at=len(rows),closed=True)
@@ -303,6 +316,7 @@ def record(j,r):
         if v.get('source')=='ai_pending':
             e.update(origin='ai_pending',memo='AI 关键帧复核'+(' · TOO LATE' if v.get('slide_text')=='TOO LATE' else ''))
         if v.get('source')=='r8_g11':e['origin']='r8_g11'
+        if v.get('source')=='r16_late':e.update(origin='r16_late',memo='R16 TOUCH 延迟 MISS · 双网络多帧核对')
         j['marks'][i]=dict(event=e,rect=r['rect'],rotation=r['a'])
 
 
@@ -328,6 +342,7 @@ def summary(j):
                 low_coverage=recognized*2<=total,
                 grades=dict(Counter(v['grade'] for v in j['final'].values())),uncertain=sorted(j['pending']),
                 tail_recovered=dict(methods),r8=(j.get('sampling') or {}).get('r8'),
+                r16=(j.get('sampling') or {}).get('r16'),
                 reasons=dict(Counter(j['final'][i]['reason'] for i in j['pending'])))
 
 def save(j,p,folder):
@@ -338,6 +353,7 @@ def save(j,p,folder):
         report['rows'].append(dict(noteId=i,kind=r['kind'],position=r['label'],q=r['q'],times=evidence_times(r),
                                    rect=r['rect'],rotation=r['a'],detections=j['signals'][i],decision=j['final'][i],
                                    **({'ai_review':r['ai_review']} if 'ai_review' in r else {}),
+                                   **({'r16':r['r16_review']} if 'r16_review' in r else {}),
                                    **({'r8':r['r8_review']} if 'r8_review' in r else {}),
                                    **({'sequence':r['sequence_trace']} if 'sequence_trace' in r else {}),
                                    **({'slide':r['slide']} if 'slide' in r else {})))
@@ -357,7 +373,7 @@ def decision_source(v):
     if v.get('strip_method')=='center_strip':return '滑尾快慢字 · 双取景判定条'
     method=v.get('source') or ('delayed' if v.get('late_miss') else 'detector')
     return {
-        'ai_pending':'AI 关键帧复核', 'r8_g11':'R8 G11 多帧补判', 'detector':'判定字样', 'delayed':'延迟 MISS', 'sequence':'连续帧判定字样',
+        'r16_late':'R16 TOUCH 延迟 MISS', 'ai_pending':'AI 关键帧复核', 'r8_g11':'R8 G11 多帧补判', 'detector':'判定字样', 'delayed':'延迟 MISS', 'sequence':'连续帧判定字样',
         'word_track':'多帧文字框与字形', 'feedback':'判定线与按键灯', 'contact':'接触反馈', 'motion':'击打动作与反馈',
         'rim':'外圈反馈', 'arrival':'到达判定线', 'strip':'滑尾判定条',
         'early_strip':'提前滑尾判定条', 'native':'原片判定字样', 'branch_strip':'分支滑尾判定条',
@@ -379,4 +395,5 @@ def save_csv(report, path):
             table.writerow([row['noteId'],round(row['q'],4),row['kind'],row['position'],v['grade'],t,v.get('score',''),loss,
                             v.get('reason',''),v.get('onset',''),v.get('direction',''),decision_source(v),
                             '仍待核' if pending and row.get('ai_review') else '本机模型待核' if pending else 'AI 关键帧复核' if v.get('source')=='ai_pending' else '本机星星判定条复查' if v.get('strip_method')
+                            else '本机 R16 延迟 MISS' if v.get('source')=='r16_late'
                             else '本机 R8 多帧补判' if v.get('source')=='r8_g11' else '本机 ONNX 自动判定'])

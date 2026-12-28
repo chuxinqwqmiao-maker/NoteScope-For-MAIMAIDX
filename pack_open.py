@@ -1,4 +1,4 @@
-"""Build or verify the pinned complete NoteScope v1.0.2.2 distribution.
+"""Build or verify the pinned complete NoteScope v1.0.3 distribution.
 Only paths on this release's reviewed file list can be included.
 SPDX-License-Identifier: AGPL-3.0-only
 """
@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-FOLDER = 'NoteScope-v1.0.2.2-Open'
+FOLDER = 'NoteScope-v1.0.3-Open'
 LIST = 'MANIFEST.sha256'
 NAME = FOLDER+'-Windows.zip'
 
@@ -47,7 +47,14 @@ def verified_files():
           'Required item missing')
     check(sum(n.startswith('models/') and n.endswith('.onnx') for n in items) == 14,
           'Expected 14 base ONNX files')
-    check(sum(n.endswith('.onnx') for n in items) == 39, 'Expected 39 ONNX files in total')
+    check(sum(n.endswith('.onnx') for n in items) == 53, 'Expected 53 ONNX files in total')
+    r16 = 'supplements/r16/'
+    required = {r16+kind+'/'+stem+str(i)+'.onnx' for kind, stems in (
+            ('models', ('hue','veto','late','moving','rail')), ('research', ('top','tally')))
+            for stem in stems for i in (0,1)}
+    check({n for n in items if n.startswith(r16) and n.endswith('.onnx')}==required
+          and all(r16+n in items for n in ('networks.json','README.md','verify.py','MANIFEST.sha256')),
+          'Incomplete R16 optical set')
     r8 = 'supplements/r8/'
     for category, suffix in [('models','.onnx'),('parameters','.npz')]:
         expected = {r8+category+'/'+s+'-'+str(k)+suffix for s in
@@ -68,7 +75,7 @@ def verified_files():
           'R6.1 runtime mismatch')
     check(sum(n.startswith('training/parameters/') and n.endswith('.npz') for n in items) == 14,
           'Expected 14 parameter files')
-    for path in ('button_rim.py', 'rim_alignment.py', 'sight.py', 'closeup.py', 'song_match.py', 'test_prep.py', 'chart_source.py', 'dual_review.py', 'r61_review.py', 'r8_review.py', 'pending_review.py', 'tail_feedback.py', 'sequence_review.py', 'slide_review.py', 'neural.py'):
+    for path in ('button_rim.py', 'rim_alignment.py', 'sight.py', 'closeup.py', 'song_match.py', 'test_prep.py', 'chart_source.py', 'dual_review.py', 'r61_review.py', 'r8_review.py', 'r16_review.py', 'pending_review.py', 'tail_feedback.py', 'sequence_review.py', 'slide_review.py', 'neural.py'):
         check(items['app/Codex/plugins/notescope/'+path] == items['app/DSH/plugins/notescope/'+path],
               'Inconsistent dual review module '+path)
     check(all('tools/dual_check/'+n in items for n in (
@@ -81,7 +88,7 @@ def verified_files():
 
 def write(output):
     files = verified_files()
-    print(len(files), 'verified release files, 14 + 10 + 15 ONNX models and DX parameters.')
+    print(len(files), 'verified release files, 53 ONNX models (14 base + 10 R8 + 14 R16 + 15 R6.1) and DX parameters.')
     if output is None:
         return
     output = output.absolute()

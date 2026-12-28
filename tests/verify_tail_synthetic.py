@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Offline end-to-end star-tail regression against the published v1.0.2.2 weights.
+"""Offline end-to-end star-tail regression against the published v1.0.3 weights.
 
 Only generated, silent footage is accepted. This script never opens a player
 recording. The chart and the camera geometry are known by construction.
@@ -24,7 +24,7 @@ def isolate(tmp, models):
     config = json.loads((models/'judge.bundle.json').read_text('utf-8-sig'))
     payload = json.dumps(config,sort_keys=True,separators=(',',':')).encode()
     if hashlib.sha256(payload).hexdigest()!=BUNDLE:
-        raise ValueError('请使用 v1.0.2.2 完整公开包的 models 目录。')
+        raise ValueError('请使用 v1.0.3 完整公开包的 models 目录。')
     if hashlib.sha256((models/'judge.onnx').read_bytes()).hexdigest()!=config['judge']:
         raise ValueError('判定权重与清单不一致。')
     for key in ('NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY','NOTESCOPE_DX_MODEL','NOTESCOPE_HOME',
@@ -34,6 +34,7 @@ def isolate(tmp, models):
         if not key.startswith('NOTESCOPE_'):
             Path(os.environ[key]).mkdir(exist_ok=True)
     os.environ.update(NOTESCOPE_R8_MODELS=str(models.parent/'supplements/r8/models'),
+                      NOTESCOPE_R16_MODELS=str(models.parent/'supplements/r16/models'),
                       NOTESCOPE_JUDGE_MODEL=str(models/'judge.onnx'),NOTESCOPE_DEVICE='cpu',
                       NOTESCOPE_TEST='1',OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1',
                       MKL_NUM_THREADS='1',PYTHONDONTWRITEBYTECODE='1')
@@ -86,7 +87,7 @@ def run(tmp,client,models):
     video,chart = fixture(tmp)
     geom = dict(scene='handcam',ring=[0,0,1,1],capture=None,cabinet=[0,0,1,1],quad=None)
     info,_ = call('info')
-    assert info['version']=='1.0.2.2'
+    assert info['version']=='1.0.3'
     assert info['tail_feedback']['revision']==1 and info['tail_feedback']['opencv']
     with (patch.object(sight,'describe',return_value={'code':'OK','layout':'handcam'}),
           patch.object(sight,'layout',return_value=geom),
@@ -95,16 +96,16 @@ def run(tmp,client,models):
         sync,_ = call('chart',test_id=ready['test_id'],video=str(video),chart=str(chart),
                       scene='handcam',chart_type='dx',offset=1.,start=0.,seconds=7.,scope='full')
         result,_ = call('test',**sync['test_args'])
+        assert result['r16']['state']=='complete' and result['r16']['applied']==0
         assert result['grades']=={'UNCERTAIN':3,'MISS':1,'GREAT':2},result['grades']
         assert result['tail_recovered']=={'too_late':1,'center_strip':1,'printed_grade':1}
-        assert result['next_action']=='notescope_pending' and result['ai_review']['initial']==3
-        page,picture=call('pending',**result['pending_args'])
-        assert page['state']=='pending_review' and picture and len(page['notes'])==3
-        result,_=call('pending',review_id=result['review_id'],action='finish')
+        assert result['next_action']=='notescope_render' and result['ai_review']['initial']==3
+        assert result['ai_review']['reason']=='pending_rate_exceeded' and 'pending_args' not in result
+        assert '3/6' in result['notice'] and '8%' in result['notice']
         assert result['ai_review']['remaining']==3 and result['ai_review']['applied']==0
         args = dict(result['render_args'],output_dir=str(tmp),chart_type='dx',note_total=6,scope='full')
         preview,_ = call('render',**args,preview=True)
-        assert preview
+        assert preview and "3/6" in preview["notice"]
         task,_ = call('render',**args)
         reply,_ = call('status',job=task['job'],wait_seconds=110)
         assert reply['state']=='done',str(reply)[:420]
@@ -118,6 +119,9 @@ def run(tmp,client,models):
         ('5键','MISS','—'),('4键','GREAT','FAST'),('7键','GREAT','FAST')]
     assert [round(float(e['扣分下限']),4) for e in events]==[25,5,5]
     assert all(e['扣分下限']==e['扣分上限'] for e in events)
+    assert "3/6" in reply["notice"] and "8%" in reply["notice"]
+    assert reply["model_review"]["ai_review"]["pages"] == 0
+    assert "pending_rate_exceeded" in (folder/"review.html").read_text("utf8")
     viewer = reply['viewer']
     assert all(Path(viewer[k]).is_file() for k in ('html','zip','video'))
     with ZipFile(viewer['zip']) as archive:

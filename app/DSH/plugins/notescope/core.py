@@ -600,6 +600,7 @@ def save(p,d):
    state='网络识别' if p.get('model_review',{}).get('mode')=='test' else '已核'
    if e.get('strip_method'):state='星星判定条复查'
    if e.get('origin')=='r8_g11':state='R8 多帧补判'
+   if e.get('origin')=='r16_late':state='R16 延迟 MISS'
    if e.get('origin')=='ai_pending':state='AI 关键帧复核'
    row=[tm(e['t']),round(e['t'],4),e.get('noteId'),e['position'],e['nt'],e.get('grade'),e['direction'],*(e['range'] or ['','']),'待核' if e['pending'] else state,e.get('memo'),e.get('evidence_time','')]
    w.writerow(["'"+v if isinstance(v,str) and v.lstrip().startswith(('=','+','-','@')) else v for v in row])

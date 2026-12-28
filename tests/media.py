@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix='仅合成信号-') as tmp:
  wav(raw,np.r_[np.zeros(4000),tone[:-4000]]+.12*np.sin(2*np.pi*910*t))
  sp.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=size=400x400:duration=6:rate=30','-i',raw,'-c:a','aac','-c:v','libx264',vid],check=True)
  info=call('info')[0]
- assert info['version']=='1.0.2.2' and info['test_chart_checks'] and info['test_argument_retry']
+ assert info['version']=='1.0.3' and info['test_chart_checks'] and info['test_argument_retry']
  assert info['r61']==dict(version='R6.1',scope='word_suggestions',state='enabled',networks=2)
  assert info['local_export_wait'] and info['sync_binding']
  assert call('ready')[0]['ready']
@@ -65,7 +65,12 @@ with tempfile.TemporaryDirectory(prefix='仅合成信号-') as tmp:
  assert not out['clip'], 'expected full handcam review'
  extra=out.get('r61')
  assert extra and extra['state']=='complete' and extra['examined']>0 and extra['changes_applied']==0,extra
- assert extra==viewer['r61'] and extra['pending_original']==len(inf['uncertain'])==len(out['model_review']['uncertain'])
+ assert extra==viewer['r61'] and extra['pending_original']==len(inf['uncertain'])
+ assert out['model_review']['uncertain']==inf['uncertain'][:16]
+ if len(inf['uncertain'])>16:assert out['model_review']['uncertain_count']==len(inf['uncertain'])
+ if inf['ai_review']['initial']*100>inf['total']*8:
+  assert inf['ai_review']['reason']=='pending_rate_exceeded' and inf['ai_review']['pages']==0
+  assert '8%' in out['notice']
  assert 'r61' not in inf and 'r61_word' not in core.load_json(dest/'review.notescope.json')
  assert 'R6.1 待核建议' in Path(viewer['html']).read_text('utf8')
  if info['platform']=='DSH':

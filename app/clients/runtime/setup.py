@@ -20,6 +20,7 @@ CLIENTS = {"cursor": "Cursor", "claude": "ClaudeCode", "copilot": "Copilot",
 # A locally rebuilt adapter pins its matching full bundle in release.json.
 # Keep verified earlier public downloads usable as model sources too.
 PUBLIC_ARCHIVES = {
+    "e16576c93ecdf905f7bd047fa0a632eb8114807abe1ef0fe6ee6deb41825e237": "NoteScope-v1.0.2.2-Open/",
     "7cbd944ac6bb83cedb054ac7ad043b86438f5db94c8686eff8d358ca4f328bcf": "NoteScope-v1.0.2.1-Open/",
     "41b9060846835f05a48042ff6cf70a8d7c7810c9912ad7673804bf48264b9d2e": "NoteScope-v1.0.2-Open/",
     "ee7583aa660435dafecf71f0fca1ba7597f2a49586d1efbe272e7f8ff14f4e1d": "NoteScope-v1.0.1.5-Open/",
@@ -82,10 +83,12 @@ def load_models(source, use_r61):
     for entry in (ROOT / "public-models.sha256").read_text("ascii").splitlines():
         sha, name = entry.split("  ", 1)
         group = ("models" if name.startswith("models/") else
+                 "r16-optical" if name.startswith("supplements/r16/models/") else
                  "r8-g11" if name.startswith("supplements/r8/models/") else "r6.1")
         if group != "r6.1" or use_r61:
             expected.setdefault(group, {})[name] = sha
-    require(len(expected["models"]) == 16 and len(expected["r8-g11"]) == 10 and (not use_r61 or len(expected["r6.1"]) == 2),
+    require(len(expected["models"]) == 16 and len(expected["r8-g11"]) == 10 and
+            len(expected["r16-optical"]) == 10 and (not use_r61 or len(expected["r6.1"]) == 2),
             "公开权重清单不完整。")
     source = source.expanduser().resolve(strict=True)
     zipped = source.is_file()
@@ -102,10 +105,11 @@ def load_models(source, use_r61):
     else:
         require(source.is_dir(), "请指定公开版根目录或 Open Windows ZIP。")
     # Only legacy ZIPs whose complete bytes are pinned can omit the new models.
-    if zipped and prefix in PUBLIC_ARCHIVES.values() and prefix not in (
-            "NoteScope-v1.0.2-Open/", "NoteScope-v1.0.2.1-Open/"):
-        del expected["r8-g11"]
-        print("这是旧版模型包，仅导入原有网络。需要 R8 时请再导入 v1.0.2.2 完整包。")
+    if zipped and prefix in PUBLIC_ARCHIVES.values():
+        del expected["r16-optical"]
+        if prefix not in ("NoteScope-v1.0.2-Open/", "NoteScope-v1.0.2.1-Open/", "NoteScope-v1.0.2.2-Open/"):
+            del expected["r8-g11"]
+        print("旧版模型包不包含 R16。需要新网络时请再导入 v1.0.3 完整包。")
     safe_directory(HOME)
     HOME.mkdir(exist_ok=True)
     pending = []

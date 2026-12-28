@@ -11,6 +11,8 @@ import secrets
 from PIL import Image, ImageDraw, ImageFont
 
 COUNT = 4
+MAX_PENDING_PERCENT = 8
+RATE_REASON = "pending_rate_exceeded"
 GRADES = ("CRITICAL_PERFECT", "PERFECT", "GREAT", "GOOD", "MISS", "UNCERTAIN")
 OFFSETS = (-0.105, -0.035, 0.025, 0.085, 0.145, 0.215, 0.285, 0.365)
 # Keep eight tiles, including two before the early slide banner vanishes
@@ -36,7 +38,7 @@ def register(server):
         direction=f("string", "可见的快慢", enum=["FAST", "LATE"]),
         too_late=f("boolean", "仅星星尾清晰显示 TOO LATE 时填 true")))
     server.tools.append(server.tool(
-        "pending", "接续 notescope_test，仅复核本轮剩余待核。show 取局部关键帧，submit 提交整页并取下一页。"
+        "pending", "只在返回 pending_args 时调用。首轮待核率超过 8% 自动跳过并导出。show 取局部关键帧，submit 提交整页并取下一页。"
         "看不到图片、用户拒绝复核或要求跳过时用 finish，余下保留待核。不要重跑 test。",
         ["review_id", "action"], review_id=f("string", "本轮 review_id"),
         action=f("string", enum=["show", "submit", "finish"]),
@@ -44,10 +46,10 @@ def register(server):
         decisions=f("array", "本页逐颗结论", minItems=1, maxItems=COUNT, items=decision)))
     test = next(t for t in server.tools if t["name"] == "notescope_test")
     test["inputSchema"]["properties"]["ai_review"] = f(
-        "boolean", "默认开启。仅对待核音符返回局部关键帧给当前对话复核。用户要求纯本地判定时传 false。", default=True)
+        "boolean", "默认开启。首轮待核率不超过 8% 时，仅对待核音符返回局部关键帧给当前对话复核。用户要求纯本地判定时传 false。", default=True)
     test["description"] = (
         "/ns test。校时后传 test_args，按需合入 audio_args 和任务计量编号。仅 NS_TEST_ARGUMENTS 可在原轮更正。"
-        "本地 ONNX 与 R8 先判。若 next_action=notescope_pending，用 pending_args 看待核图并复核。"
+        "先在本机判定。待核率超过 8% 时跳过 AI，直接导出并告知用户原因。若 next_action=notescope_pending，用 pending_args 看待核图并复核。"
         "收到 render_args 后只用 notescope_render 预览和正式导出，完成后交付 viewer。失败报原错和任务号，不另做 HTML 或视频。禁止注入结算、手填事件或入库。")
 
 
@@ -59,18 +61,62 @@ def begin(job, enabled):
         raise ValueError("待核清单与谱面不一致。")
     job["pending_review"] = dict(enabled=enabled, ids=queue, cursor=0, applied=0, lost=0, pages=0,
                                  state=("awaiting" if queue else "complete") if enabled else "disabled")
+    enforce_limit(job)
+
+
+def enforce_limit(job):
+    """Use the original queue even after resuming a partially reviewed task."""
+    s = job.get("pending_review")
+    if not s or s["state"] not in ("awaiting", "disabled"):
+        return
+    total, count = len(job["rows"]), len(s["ids"])
+    if not total or count * 100 <= MAX_PENDING_PERCENT * total:
+        return
+    # No crop, review prompt, retry or new decision for an over-limit queue.
+    if s["state"] == "awaiting":
+        s.update(state="skipped", enabled=False, reason=RATE_REASON)
+    job.pop("_pending_page", None)
 
 
 def summary(job):
     s = job.get("pending_review")
     if not s:
         return None
-    return dict(state=s["state"], enabled=s["enabled"], initial=len(s["ids"]), reviewed=s["cursor"],
-                applied=s["applied"], losses=s["lost"], pages=s["pages"],
-                unreviewed=len(s["ids"])-s["cursor"], remaining=len(job["pending"]))
+    enforce_limit(job)
+    total, count = len(job["rows"]), len(s["ids"])
+    out = dict(state=s["state"], enabled=s["enabled"], initial=count, reviewed=s["cursor"],
+               applied=s["applied"], losses=s["lost"], pages=s["pages"],
+               unreviewed=count-s["cursor"], remaining=len(job["pending"]),
+               total=total, limit_percent=MAX_PENDING_PERCENT,
+               initial_percent=round(100 * count / total, 6) if total else None)
+    if s.get("reason") == RATE_REASON:
+        rate = f"{100 * count / total:.2f}%"
+        if rate == f"{MAX_PENDING_PERCENT}.00%":
+            rate = f"略高于 {MAX_PENDING_PERCENT}%"
+        step = "后续 AI 复核" if s["cursor"] else "AI 复核"
+        out.update(reason=RATE_REASON, notice=(
+            f"首轮 {count}/{total} 颗待核（{rate}），超过 {MAX_PENDING_PERCENT}% 上限。"
+            f"为节省 token，已跳过{step}。剩余待核保留，不计入已确认掉分。建议检查取景和校时。"))
+    return out
+
+
+def delivery_notice(out):
+    """Trim the MCP reply only. The saved project and viewer keep all note IDs."""
+    review = out.get("model_review") or {}
+    if review.get("mode") != "test":
+        return
+    ids = review.get("uncertain") or []
+    if len(ids) > 16:
+        out["model_review"] = dict(review, uncertain=ids[:16], uncertain_count=len(ids),
+                                   uncertain_truncated=True)
+    notice = (review.get("ai_review") or {}).get("notice")
+    if notice:
+        out["notice"] = notice
+        out["instruction"] += " 答复务必告知 notice 中的首轮待核数、比例和跳过 AI 复核的原因。不要另行补判。"
 
 
 def awaiting(job):
+    enforce_limit(job)
     return (job.get("pending_review") or {}).get("state") == "awaiting"
 
 
@@ -90,13 +136,17 @@ def result(job, data=None):
                     pending_args=dict(review_id=job["id"], action="show"),
                     instruction="首轮结束。用 pending_args 调 notescope_pending 获取剩余待核音符的局部关键帧。"
                     "若不支持图片，传 action=finish 保留待核。请勿重跑首轮或提前导出。")
-        data["notice"] = ("首轮超过一半待核，请检查取景和校时。可用 finish 跳过复核。" if data.get("low_coverage")
-                          else "首轮覆盖率仅表示已有判定的比例。结果以复核完成后为准。")
+        data["notice"] = "首轮覆盖率仅表示已有判定的比例。结果以复核完成后为准。"
     else:
         data.update(state="done", next_action="notescope_render",
                     render_args=dict(s["render"], review_id=job["id"]),
                     instruction="沿用 render_args，补充 output_dir 和 preview=true。预览确认后改 preview=false。"
                     "只用 notescope_render 和 notescope_status，交付正式导出的 viewer。失败报告任务号和原错，不另做 HTML 或视频。分别报告本地补判、AI 补判和剩余待核数，未核实的音符不计掉分。")
+        data.pop("pending_args", None)
+        if data["ai_review"].get("reason") == RATE_REASON:
+            data["notice"] = data["ai_review"]["notice"] + (
+                "至少一半音符待核，无法可靠估算达成率，未检出掉分不代表全准。" if data.get("low_coverage") else "")
+            data["instruction"] += " 向用户说明 notice 中的原因。禁止再取待核图或另行复核。"
     return data, None
 
 
@@ -134,6 +184,8 @@ def capture(job, rows):
 def show(job):
     import server
 
+    if not awaiting(job):
+        raise ValueError("本轮已结束或跳过待核复核。")
     state = job["pending_review"]
     start = state["cursor"]
     ids = state["ids"][start:start+COUNT]

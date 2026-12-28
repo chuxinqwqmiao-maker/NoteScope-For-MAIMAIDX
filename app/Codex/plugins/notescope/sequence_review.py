@@ -765,6 +765,8 @@ def _read_notes(j, batch, net, mr, spans, fps, predict, delayed):
             if edge:
                 _store(j,r,*edge)
                 continue
+            if '_r16' in j:
+                j['_r16'].inspect('pad',j,r,mr)
             pad=_pad_word(j,r,net,mr,spans[i],result[2],fps)
             if pad:
                 result[2]['_pad_word']=pad
@@ -1436,6 +1438,8 @@ def _read_tails(j, batch, net, mr, spans, fps):
         chips = [_tensor(tile, (108, 48)) for tile in tiles]
         probabilities, = net.temporal['strip'](_batch(chips))
         result = read_strip(r, stamps, probabilities, spans[i], fps)
+        if '_r16' in j and result[0]['grade']=='UNCERTAIN':
+            j['_r16'].inspect('tail',r,tiles)
         if result[0]['grade'] in ('UNCERTAIN','GREAT','GOOD'):
             candidate = tail_feedback.inspect(r, stamps, tiles, probabilities, spans[i], fps,
                                               lambda subset: _center_strips(net, subset), result[2], result[0])
@@ -2043,6 +2047,8 @@ def _observe_feedback(j, notes, net, reader, spans, fps):
             active = j['final'][i]
             stamps = r['times']
             trace = r['sequence_trace']
+            if '_r16' in j and active['grade']=='UNCERTAIN' and r['kind'] in ('TAP','BREAK'):
+                j['_r16'].inspect('panel',r,images)
             arrows = timing[idx]
             trace['timing'] = arrows.argmax(1).tolist()
             trace['timing_strength'] = [round(float(x),4)for x in arrows.max(1)]
