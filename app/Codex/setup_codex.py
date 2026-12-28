@@ -80,7 +80,12 @@ def install_r8():
         return
     spec=importlib.util.spec_from_file_location('r8_review',plugin)
     module=importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # The full kit loads the R8 module by filename, outside the plugin import path.
+    sys.path.insert(0, str(plugin.parent))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.pop(0)
     print('R8 G11',module.deploy(source),flush=True)
 
 
