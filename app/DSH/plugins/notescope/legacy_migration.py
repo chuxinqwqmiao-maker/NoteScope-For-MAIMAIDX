@@ -91,25 +91,6 @@ def _fingerprint(path):
 def _update_task(folder, old, new):
     path = folder / 'task.json'
     doc = _rewrite(json.loads(path.read_text('utf-8')), old, new)
-    for field, value in (('files', _fingerprint), ('media', _media)):
-        entries = doc.get(field)
-        if not isinstance(entries, dict):
-            continue
-        for key in list(entries):
-            if isinstance(key, str) and _under(key, new):
-                try:
-                    entries[key] = value(key)
-                except OSError:
-                    pass
-    snapshot = doc.get('snapshot')
-    if isinstance(snapshot, dict):
-        audio = snapshot.get('audio_file_id')
-        if (isinstance(audio, (list, tuple)) and len(audio) == 3
-                and isinstance(audio[0], str) and _under(audio[0], new)):
-            try:
-                snapshot['audio_file_id'] = _media(audio[0])
-            except OSError:
-                pass
     raw = json.dumps(doc, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
     fd, name = tempfile.mkstemp(dir=folder, prefix='.ns-', suffix='.tmp')
     try:
@@ -129,6 +110,37 @@ def _update_task(folder, old, new):
         Path(name).unlink(missing_ok=True)
 
 
+def _check_task(doc, folder):
+    files = doc.get('files')
+    if isinstance(files, dict):
+        for path, digest in files.items():
+            if isinstance(path, str) and _under(path, folder):
+                try:
+                    if not Path(path).is_file() or _fingerprint(path) != digest:
+                        raise ValueError
+                except (OSError, ValueError):
+                    raise ValueError('谱面或复核输入已变化，未套用旧标注。') from None
+    media = doc.get('media')
+    if isinstance(media, dict):
+        for path, identity in media.items():
+            if isinstance(path, str) and _under(path, folder):
+                try:
+                    if not Path(path).is_file() or _media(path) != list(identity):
+                        raise ValueError
+                except (OSError, ValueError, TypeError):
+                    raise ValueError('绑定音源或原成片已变化，请重新核验。') from None
+    snapshot = doc.get('snapshot')
+    if isinstance(snapshot, dict):
+        audio = snapshot.get('audio_file_id')
+        if (isinstance(audio, (list, tuple)) and len(audio) == 3
+                and isinstance(audio[0], str) and _under(audio[0], folder)):
+            try:
+                if not Path(audio[0]).is_file() or _media(audio[0]) != list(audio):
+                    raise ValueError
+            except (OSError, ValueError, TypeError):
+                raise ValueError('绑定音源或原成片已变化，请重新核验。') from None
+
+
 def migrate_task(host, task_id):
     source_root = legacy_tasks(host)
     if source_root is None or not task_id or Path(str(task_id)).name != str(task_id):
@@ -143,6 +155,7 @@ def migrate_task(host, task_id):
         return False
     if doc.get('state') == 'running' and not (source / 'pause.json').is_file():
         return False
+    _check_task(doc, source)
     target.parent.mkdir(parents=True, exist_ok=True)
     moved = False
     try:

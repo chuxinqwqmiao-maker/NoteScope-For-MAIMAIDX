@@ -99,10 +99,12 @@ class LegacyMigration(unittest.TestCase):
         chart = folder / 'chart.txt'
         chart.write_text('chart', 'utf8')
         doc = json.loads((folder / 'task.json').read_text('utf8'))
-        doc['media'] = {str(audio.resolve()): ['old', 1, 1]}
-        doc['files'] = {str(chart.resolve()): 'old'}
-        doc['snapshot']['audio_file_id'] = [str(audio.resolve()), 1, 1]
-        doc['snapshot']['soundtrack'] = {'reference': str(audio.resolve())}
+        old_audio = str(audio.resolve())
+        old_identity = [old_audio, audio.stat().st_size, audio.stat().st_mtime_ns]
+        doc['media'] = {old_audio: old_identity}
+        doc['files'] = {str(chart.resolve()): hashlib.sha256(b'chart').hexdigest()}
+        doc['snapshot']['audio_file_id'] = old_identity
+        doc['snapshot']['soundtrack'] = {'reference': old_audio}
         doc['snapshot']['reuse_mix'] = str(folder / 'NoteScope.mp4')
         (folder / 'task.json').write_text(json.dumps(doc), 'utf8')
         self.assertTrue(legacy.migrate_task('DSH', key))
@@ -117,6 +119,24 @@ class LegacyMigration(unittest.TestCase):
         self.assertEqual(moved['snapshot']['soundtrack']['reference'], new_audio)
         self.assertEqual(moved['snapshot']['reuse_mix'], str(target / 'NoteScope.mp4'))
         self.assertEqual(moved['snapshot']['audio_file_id'], identity)
+
+    def test_changed_audio_is_not_migrated_as_valid(self):
+        key = '77777777-7777-4777-8777-777777777777'
+        folder, _ = self.task(self.dsh / 'notescope' / 'tasks', key, 'DSH')
+        audio = folder / 'music.mp3'
+        audio.write_bytes(b'audio-data')
+        doc = json.loads((folder / 'task.json').read_text('utf8'))
+        old = str(audio.resolve())
+        identity = [old, audio.stat().st_size, audio.stat().st_mtime_ns]
+        doc['media'] = {old: identity}
+        doc['snapshot']['audio_file_id'] = identity
+        doc['snapshot']['soundtrack'] = {'reference': old}
+        (folder / 'task.json').write_text(json.dumps(doc), 'utf8')
+        audio.write_bytes(b'half')
+        with self.assertRaisesRegex(ValueError, '绑定音源或原成片已变化'):
+            session_store.directory('DSH', key)
+        self.assertTrue((folder / 'task.json').is_file())
+        self.assertFalse((self.data / '.notescope' / 'tasks' / 'dsh' / key).exists())
 
     def test_task_home_override_skips_task_migration(self):
         key = '66666666-6666-4666-8666-666666666666'
