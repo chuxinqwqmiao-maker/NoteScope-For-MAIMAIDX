@@ -29,14 +29,14 @@ def root(host):
     return legacy_migration.tasks_root(host)
 
 
-def directory(host,task_id):
+def directory(host,task_id,*,migrate=True):
     key=uid(task_id)
     base=root(host)
     path=base/key
     if path.resolve().parent!=base or path.is_symlink():raise ValueError('任务目录无效')
     if not (path/'task.json').is_file():
         # Temporary migration-period fallback; remove with legacy_migration.py later.
-        legacy_migration.migrate_task(host,key)
+        if migrate:legacy_migration.migrate_task(host,key)
         if not (path/'task.json').is_file():
             # A running legacy task stays in its old directory; resume or stop it
             # there, and migrate it once it has a pause marker.
@@ -247,9 +247,13 @@ def _commit(j,folder,doc):
 
 def checkpoint(job):
     if not job.get('task_id'):return
-    folder=directory(job['host'],job['task_id'])
+    # The live snapshot still references its working directory. In particular,
+    # a budget pause writes pause.json just before this final checkpoint.
+    folder=directory(job['host'],job['task_id'],migrate=False)
+    if job.get('task_dir') and Path(job['task_dir']).resolve()!=folder.resolve():
+        raise ValueError('旧任务已失效，请使用恢复后返回的编号。')
     with lock(folder):
-        doc=document(job['host'],job['task_id'])
+        doc=_document(folder,job['host'],job['task_id'])
         if doc['run_id']!=job['task_run_id'] or doc['mode']!=job['mode_name'] or doc['snapshot']['id']!=job['id']:
             raise ValueError('旧任务已失效，请使用恢复后返回的编号。')
         if doc['state']=='completed' or doc.get('delivery')=='failed':
