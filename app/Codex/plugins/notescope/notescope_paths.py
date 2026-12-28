@@ -18,20 +18,39 @@ def _absolute(value):
     return bool(value) and Path(value).is_absolute()
 
 
+def _has_data(path):
+    try:
+        return path.is_dir() and any(path.iterdir())
+    except OSError:
+        return False
+
+
 def home():
     """NOTESCOPE_HOME, else the platform application-data directory for NoteScope."""
     override = _value('NOTESCOPE_HOME')
     if override:
         return Path(override).expanduser().resolve()
     if sys.platform == 'win32':
-        base = _value('APPDATA')
-        base = Path(base) if _absolute(base) else Path.home() / 'AppData' / 'Roaming'
+        base = _value('LOCALAPPDATA')
+        base = Path(base) if _absolute(base) else Path.home() / 'AppData' / 'Local'
     elif sys.platform == 'darwin':
         base = Path.home() / 'Library' / 'Application Support'
     else:
         base = _value('XDG_DATA_HOME')
         base = Path(base) if _absolute(base) else Path.home() / '.local' / 'share'
-    return (base / APP).resolve()
+    default = (base / APP).resolve()
+    legacy = (Path.home() / '.notescope').resolve()
+    if legacy == default:
+        return default
+    new_has, old_has = _has_data(default), _has_data(legacy)
+    if new_has and old_has:
+        raise RuntimeError(
+            'NoteScope 同时检测到新旧两个数据目录中存在数据：\n'
+            f'  新目录：{default}\n  旧目录：{legacy}\n'
+            '请设置 NOTESCOPE_HOME 指定要使用的目录。')
+    if old_has and not new_has:
+        return legacy
+    return default
 
 
 def path(variable, default):

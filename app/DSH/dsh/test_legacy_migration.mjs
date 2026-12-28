@@ -3,6 +3,7 @@ import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync}
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {locateTask, tasksRoot, usageRoot} from './legacy_migration.mjs'
+import {home} from './paths.mjs'
 import {taskPath} from './workers.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'ns-legacy-'))
@@ -12,6 +13,10 @@ const prior = {
   DSH_HOME: process.env.DSH_HOME,
   CODEX_HOME: process.env.CODEX_HOME,
   NOTESCOPE_TASK_HOME: process.env.NOTESCOPE_TASK_HOME,
+  NOTESCOPE_HOME: process.env.NOTESCOPE_HOME,
+  XDG_DATA_HOME: process.env.XDG_DATA_HOME,
+  APPDATA: process.env.APPDATA,
+  LOCALAPPDATA: process.env.LOCALAPPDATA,
 }
 function put(path, text) {
   mkdirSync(join(path, '..'), {recursive: true})
@@ -26,13 +31,17 @@ try {
   process.env.DSH_HOME = dsh
   process.env.CODEX_HOME = codex
   delete process.env.NOTESCOPE_TASK_HOME
+  delete process.env.XDG_DATA_HOME
+  delete process.env.APPDATA
+  delete process.env.LOCALAPPDATA
+  process.env.NOTESCOPE_HOME = join(data, 'home')
   const dshId = '11111111-1111-4111-8111-111111111111'
   const codexId = '22222222-2222-4222-8222-222222222222'
   put(join(dsh, 'notescope', 'tasks', dshId, 'task.json'), '{}')
   put(join(codex, 'notescope', 'tasks', codexId, 'task.json'), '{}')
   put(join(dsh, 'notescope', 'usage', 'meter.json'), 'usage')
   put(join(dsh, 'notescope', 'usage', 'refs', 'ref.json'), 'ref')
-  const target = join(data, '.notescope')
+  const target = join(data, 'home')
   assert.equal(tasksRoot('DSH'), join(target, 'tasks', 'dsh'))
   assert.equal(locateTask('DSH', dshId), join(dsh, 'notescope', 'tasks', dshId))
   assert.equal(locateTask('Codex', codexId), join(codex, 'notescope', 'tasks', codexId))
@@ -46,6 +55,18 @@ try {
   process.env.NOTESCOPE_TASK_HOME = join(root, 'custom')
   assert.equal(tasksRoot('DSH'), join(root, 'custom', 'dsh'))
   assert.equal(locateTask('DSH', dshId), null)
+  delete process.env.NOTESCOPE_HOME
+  const platformHome = home()
+  assert.notEqual(platformHome, target)
+  const legacy = join(data, '.notescope')
+  mkdirSync(legacy, {recursive: true})
+  writeFileSync(join(legacy, 'marker'), 'old')
+  assert.equal(home(), legacy)
+  mkdirSync(platformHome, {recursive: true})
+  writeFileSync(join(platformHome, 'marker'), 'new')
+  assert.throws(() => home(), /NOTESCOPE_HOME/)
+  process.env.NOTESCOPE_HOME = join(data, 'chosen')
+  assert.equal(home(), join(data, 'chosen'))
 } finally {
   for (const [key, value] of Object.entries(prior)) {
     if (value === undefined) delete process.env[key]

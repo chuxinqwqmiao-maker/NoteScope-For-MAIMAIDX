@@ -5,12 +5,9 @@
 import {cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {basename, dirname, join, resolve, sep} from 'node:path'
+import {taskRoot, usageRoot as notescopeUsageRoot} from './paths.mjs'
 
 const LEGACY_HOSTS = ['Codex', 'DSH']
-
-function home() {
-  return resolve(homedir(), '.notescope')
-}
 
 function hostHome(name, fallback) {
   const value = String(process.env[name] || '').trim()
@@ -71,9 +68,7 @@ function legacyTasks(host) {
 }
 
 export function tasksRoot(host) {
-  const override = String(process.env.NOTESCOPE_TASK_HOME || '').trim()
-  if (override) return resolve(override, host.toLowerCase())
-  return join(home(), 'tasks', host.toLowerCase())
+  return taskRoot(host)
 }
 
 export function locateTask(host, id) {
@@ -89,10 +84,10 @@ export function locateTask(host, id) {
 }
 
 function migrateUsage() {
-  move(join(hostHome('DSH_HOME', '.dsh'), 'notescope', 'usage'), join(home(), 'usage'))
+  move(join(hostHome('DSH_HOME', '.dsh'), 'notescope', 'usage'), notescopeUsageRoot())
 }
 
 export function usageRoot() {
   migrateUsage()
-  return join(home(), 'usage')
+  return notescopeUsageRoot()
 }
