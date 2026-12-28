@@ -1,15 +1,15 @@
 /** One preparation pair and one independent judge per bounded verify page. */
 import {randomUUID} from 'node:crypto'
 import {readFileSync,existsSync,statSync,mkdirSync,writeFileSync,renameSync,unlinkSync} from 'node:fs'
-import {homedir} from 'node:os'
 import {join} from 'node:path'
+import {locateTask, tasksRoot} from './legacy_migration.mjs'
 
 export const validId=id=>typeof id==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
 export function taskPath(id) {
   if(!validId(id)) throw Error('任务编号无效')
-  const base=process.env.NOTESCOPE_TASK_HOME?join(process.env.NOTESCOPE_TASK_HOME,'dsh'):
-    join(process.env.DSH_HOME||join(homedir(),'.dsh'),'notescope','tasks')
-  return join(base,id.toLowerCase())
+  const key=id.toLowerCase()
+  // Temporary migration-period fallback; locateTask returns the old path without moving it.
+  return locateTask('DSH',key) || join(tasksRoot('DSH'),key)
 }
 
 export function taskStatus(id) {
