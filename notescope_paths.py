@@ -71,6 +71,10 @@ def r8_models():
     return optional_models('NOTESCOPE_R8_MODELS', 'r8-g11')
 
 
+def r16_models():
+    return optional_models('NOTESCOPE_R16_MODELS', 'r16-optical')
+
+
 def r61_models():
     return optional_models('NOTESCOPE_R61_MODELS', 'r6.1')
 

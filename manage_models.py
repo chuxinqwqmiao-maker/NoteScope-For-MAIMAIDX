@@ -92,9 +92,13 @@ R16 = ROOT/'supplements/r16'
 
 def r16_runtime():
     import importlib.util
-    spec = importlib.util.spec_from_file_location('r16_review',ROOT/'app/Codex/plugins/notescope/r16_review.py')
+    spec = importlib.util.spec_from_file_location('r16_review',ROOT/'engine/r16_review.py')
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.path.insert(0, str(ROOT/'engine'))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.pop(0)
     return module
 
 

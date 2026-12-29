@@ -7,6 +7,8 @@ import math
 import os
 import tempfile
 
+import notescope_paths
+
 GROUP = "R16-Optical"
 FOLDER = "r16-optical"
 SHAPES = {"late": (3, 40, 64, 2), "hue": (9, 23, 64, 4), "veto": (9, 23, 64, 4),
@@ -28,15 +30,12 @@ THRESHOLD = .95
 
 
 def default_path():
-    return Path.home() / ".notescope" / FOLDER
+    return notescope_paths.home() / FOLDER
 
 
 def location():
-    override = os.environ.get("NOTESCOPE_R16_MODELS", "").strip()
-    if override.casefold() in {"0", "off", "disabled"}:
-        return None
-    if override:
-        return Path(override).expanduser()
+    if os.environ.get("NOTESCOPE_R16_MODELS", "").strip():
+        return notescope_paths.r16_models()
     embedded = Path(__file__).resolve().parent / FOLDER
     return embedded if embedded.is_dir() else default_path()
 
@@ -67,7 +66,7 @@ def install(files):
             for name in WEIGHTS:
                 payload(dest, name)
         except (OSError, ValueError) as exc:
-            raise ValueError("已有其他 R16 权重，未覆盖。请检查 ~/.notescope/r16-optical。") from exc
+            raise ValueError("已有其他 R16 权重，未覆盖。请检查 NoteScope 数据目录的 r16-optical。") from exc
         return "present"
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".install-r16-") as tmp:

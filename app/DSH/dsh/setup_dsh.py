@@ -263,7 +263,7 @@ def install_r8():
 
 def install_r16():
     import importlib.util
-    plugin=ROOT/'plugins/notescope/r16_review.py'
+    plugin=ENGINE/'r16_review.py'
     base=ROOT.parent
     if base.name=='app' and (base.parent/'manage_models.py').is_file():
         base=base.parent

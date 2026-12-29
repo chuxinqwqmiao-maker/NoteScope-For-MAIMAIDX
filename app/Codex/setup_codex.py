@@ -144,7 +144,7 @@ def install_r8():
 
 def install_r16():
     import importlib.util
-    plugin=ROOT/'plugins/notescope/r16_review.py'
+    plugin=ENGINE/'r16_review.py'
     base=ROOT.parent
     if base.name=='app' and (base.parent/'manage_models.py').is_file():
         base=base.parent
@@ -154,7 +154,11 @@ def install_r16():
         return
     spec=importlib.util.spec_from_file_location('r16_review',plugin)
     module=importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.path.insert(0, str(ENGINE))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.pop(0)
     print('R16 光学网络',module.deploy(source),flush=True)
 
 
