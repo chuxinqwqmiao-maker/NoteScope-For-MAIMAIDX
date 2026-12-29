@@ -3,7 +3,7 @@ name: ns
 description: 分析手元、手元复盘、舞萌 DX 视频分析、看掉分或定位失误。收到“分析手元”“帮我复盘这段舞萌视频”“看看这把掉在哪”“用 NoteScope 分析”等请求，无需写插件名或指令，和 /ns、$ns 一样默认用 /ns test。也可查谱故障或恢复原任务。
 ---
 
-# NoteScope · 公开版 v1.0.3
+# NoteScope · 公开版 v1.0.3.1
 
 新视频分析只用 **/ns test**。用户说“分析手元”“复盘一下”“帮我找掉分”“这局哪里判错”“用 NoteScope 看看这段视频”等，或附视频发送 `/ns`、`$ns`、`/ns test`，均直接执行同一流程。没有必要追问模式，也不要让用户重新输入命令。先调用一次 notescope_ready 并传入 video，然后查谱、校时、调用 notescope_test。本地网络先判，当前对话按需复核待核帧，不采集，不写训练库。
 
@@ -13,6 +13,8 @@ description: 分析手元、手元复盘、舞萌 DX 视频分析、看掉分或
 - 只有用户要求排查查谱故障时才用 notescope_info 并传 check_chart=true，无需视频。不把 info、vision、inspect 或 scan 放在新分析前面。未安装权重时报告原因，提示检查完整包和启用模型。不能换模式继续。
 
 ## 独立判定流程
+
+- 按用户要求的镜像在正式查谱校时这一步设置方向。游戏左右反、上下反、全反和原谱分别传 `mirror=left-right`、`up-down`、`both`、`none`。未指定时省略，先看程序按八键节奏匹配的候选。原片的文字也被翻转或倒置时，另用同样四值指定 `video_mirror`，普通反谱不翻画面。手动选框始终用原片坐标。核对校正后的首中尾图和 `sync_checks`。有明确镜像证据才沿用原 `test_id` 更正查谱参数，确认后不在 `notescope_test` 或导出时追加方向，不凭待核率猜方向。
 
 - 未提供 token 用量时标为不可用，不估算，不沿用预算。若用户明确指定 budget:N 而客户端不能计量，请在启动前说明该限制。
 - 独立测试先用 notescope_ready 传 video。若返回 ring_review，直接看三张原图，确认手和实体外键后，仅用 ring_args 加 hand_ring=[左,上,宽,高] 调 notescope_chart。按单张图 0–1 框出外键内缘以内的可见圆屏，出画处框到图边。收到 ring_verified 才沿用 layout_args 继续查谱。看不清或核验失败就停止，勿猜、勿重开 ready。确认权重实推和内嵌样帧。核实曲名及标点、谱种 dx 或 standard、难度 BASIC 至 Re:MASTER 和取景。手元为 handcam，双画面为 dual。用 notescope_chart 传 video、test_id、scene、title、chart_type、difficulty。省略 chart 时插件自动查国服，缺谱再查日服，校验后缓存。用户指定本机谱面才传 chart 和 level。不要拼接 DX、数字或加号到 difficulty。不要另行网页搜索、截帧或原样重复尝试。

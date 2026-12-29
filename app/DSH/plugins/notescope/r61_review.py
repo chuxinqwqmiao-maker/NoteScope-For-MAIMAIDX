@@ -5,6 +5,8 @@ No HUD templates, score reconstruction, feedback loop, or edits to existing revi
 """
 
 from __future__ import annotations
+from contextlib import closing
+from heapq import merge
 import argparse
 from hashlib import sha256
 import json
@@ -311,41 +313,93 @@ def projection(project, raw):
     return maps
 
 
-def extract(video, project, raw, seq, indices, guard=lambda: None):
-    """One forward scan using native timestamps. Only retain 18 small BGR crops per target."""
+CROP_BATCH = 64  # two R6.1 batches or four R8 batches
+
+
+def _requests(seq, indices):
+    """Merge 18 time-ordered columns without a full list of all exposures."""
+    def column(k, dt):
+        for j, i in enumerate(indices):
+            yield seq[i]["q"] + dt, j, k
+
+    return merge(*(column(k, dt) for k, dt in enumerate(OFFSETS)))
+
+
+def _open_video(cv2, path):
+    """Limit the FFmpeg frame queue on many-core machines without global settings."""
+    if hasattr(cv2, "CAP_PROP_N_THREADS"):
+        try:
+            decoder = cv2.VideoCapture(path, cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, 2])
+        except (TypeError, cv2.error):
+            pass  # Older bindings or a backend without decoder options.
+        else:
+            if decoder.isOpened():
+                return decoder
+            decoder.release()
+    return cv2.VideoCapture(path, cv2.CAP_FFMPEG)
+
+
+def extract_batches(video, project, raw, seq, indices, guard=lambda: None):
+    """Yield native BGR crops in chart order using one decoder across overlapping batches."""
     import numpy as np
     import cv2
 
+    if not len(indices):
+        return
+    last_q = -math.inf
+    for i in indices:
+        q = seq[i]["q"]
+        if not math.isfinite(q) or q < last_q:
+            raise VideoError("Expected ordered chart times")
+        last_q = q
+    guard()
     maps = projection(project, raw)
-    frames = np.empty((len(indices), 18, 40, 64, 3), np.uint8)
-    times = np.empty((len(indices), 18), np.float64)
-    todo = sorted(
-        (seq[i]["q"] + dt, j, k) for j, i in enumerate(indices) for k, dt in enumerate(OFFSETS)
-    )
-    ptr = 0
+    targets = _requests(seq, indices)
+    target = next(targets)
+    low, high = project.get("window", [0., project["duration"]])
+    final_time = last_q + OFFSETS[-1]
+    end = min(high, final_time + .12)
+    # A later note can start before the previous batch's final exposure.
+    # Retain only the small tiles already due for those overlapping notes.
+    waiting = {}
+    offset = 0
 
     def consume(frame, t, until):
-        import cv2
+        nonlocal target, offset
+        cache = {}
+        while target is not None and target[0] <= until:
+            _, j, k = target
+            key = seq[indices[j]]["pos"]
+            if key not in cache:
+                patch = cv2.remap(frame, maps[key], None, cv2.INTER_LINEAR)
+                cache[key] = cv2.resize(patch, (64, 40), interpolation=cv2.INTER_AREA)
+            waiting.setdefault(j, []).append((t, cache[key]))
+            target = next(targets, None)
+            stop = min(offset + CROP_BATCH, len(indices))
+            if k != len(OFFSETS) - 1 or j + 1 != stop:
+                continue
+            guard()
+            frames = np.empty((stop - offset, len(OFFSETS), 40, 64, 3), np.uint8)
+            times = np.empty(frames.shape[:2], np.float64)
+            for idx in range(offset, stop):
+                row = waiting.pop(idx)
+                if len(row) != len(OFFSETS):
+                    raise VideoError("Incomplete native crops")
+                for n, (stamp, chip) in enumerate(row):
+                    times[idx - offset, n] = stamp
+                    frames[idx - offset, n] = chip
+            if not np.isfinite(times).all() or (np.diff(times, axis=1) < 0).any():
+                raise VideoError("Unusable frame timestamps")
+            yield indices[offset:stop], frames, times
+            offset = stop
+            del frames, times
 
-        nonlocal ptr
-        while ptr < len(todo) and todo[ptr][0] <= until:
-            _, j, k = todo[ptr]
-            note = seq[indices[j]]
-            patch = cv2.remap(frame, maps[note["pos"]], None, cv2.INTER_LINEAR)
-            cv2.resize(patch, (64, 40), dst=frames[j, k], interpolation=cv2.INTER_AREA)
-            times[j, k] = t
-            ptr += 1
-
-    cap = cv2.VideoCapture(str(video.resolve()), cv2.CAP_FFMPEG)
+    cap = _open_video(cv2, str(video.resolve()))
     try:
         if not cap.isOpened():
             raise VideoError("Cannot decode this local video")
-        fps = cap.get(cv2.CAP_PROP_FPS)
-        if not 12 <= fps <= 65:
+        if not 12 <= cap.get(cv2.CAP_PROP_FPS) <= 65:
             raise VideoError("Expected a source between 12 and 65 fps")
-        low,high = project.get("window",[0.,project["duration"]])
-        first = max(low, todo[0][0]-.25)
-        end = min(high, todo[-1][0]+.12)
         prev = None
         last = -1.0
         count = 0
@@ -353,30 +407,45 @@ def extract(video, project, raw, seq, indices, guard=lambda: None):
             count += 1
             if count % 8 == 0:
                 guard()
-            t = round(cap.get(cv2.CAP_PROP_POS_MSEC) * 0.001, 7)
+            t = round(cap.get(cv2.CAP_PROP_POS_MSEC) * .001, 7)
             if not math.isfinite(t):
                 raise VideoError("Invalid frame time")
-            if t < first or t <= last:
-                continue
             if t >= end:
                 break
-            if t < todo[ptr][0] - 0.25:
+            if t < low or t <= last or t < target[0] - .25:
                 continue
             ok, fr = cap.retrieve()
-            if not ok or fr.shape != (project["height"], project["width"], 3):
+            if not ok or fr is None or fr.shape != (project["height"], project["width"], 3):
                 raise VideoError("Video dimensions or decode mismatch")
             if prev is not None:
-                consume(prev, last, (last + t) * 0.5)
+                yield from consume(prev, last, (last + t) * .5)
             prev, last = fr, t
-            if ptr == len(todo):
+            if target is None:
                 break
-        if prev is None or last < todo[-1][0] - 0.18:
+        if prev is None or last < final_time - .18:
             raise VideoError("Insufficient native frame timestamps")
-        consume(prev, last, float("inf"))
+        yield from consume(prev, last, float("inf"))
+        if offset != len(indices) or waiting or target is not None:
+            raise VideoError("Incomplete native crops")
     finally:
         cap.release()
-    if not np.isfinite(times).all() or (np.diff(times, axis=1) < 0).any():
-        raise VideoError("Unusable frame timestamps")
+
+
+def extract(video, project, raw, seq, indices, guard=lambda: None):
+    """Compatibility API for callers that explicitly need the whole tensor."""
+    import numpy as np
+
+    frames = np.empty((len(indices), len(OFFSETS), 40, 64, 3), np.uint8)
+    times = np.empty(frames.shape[:2], np.float64)
+    order = sorted(range(len(indices)), key=lambda j: seq[indices[j]]["q"])
+    ordered = [indices[j] for j in order]
+    offset = 0
+    with closing(extract_batches(video, project, raw, seq, ordered, guard)) as stream:
+        for group, chips, stamps in stream:
+            stop = offset + len(group)
+            frames[order[offset:stop]] = chips
+            times[order[offset:stop]] = stamps
+            offset = stop
     return frames, times
 
 
@@ -497,16 +566,20 @@ def review(video, folder, directory=None, guard=lambda: None):
         else:
             indices.append(i)
     if indices:
-        frames, times = extract(video, p, r, seq, indices, guard)
-        ctx = context(seq, indices, times)
         nets = [Network(name, directory) for name in WEIGHTS]
-        for start in range(0, len(indices), 32):
-            guard()
-            section = slice(start, start + 32)
-            data = dict(frames=frames[section].astype(np.float32) / 255.0, context=ctx[section])
-            left, right = [decisions(m(**data), data["context"]) for m in nets]
-            for i, a, b, t in zip(indices[section], left, right, times[section], strict=True):
-                findings[i].update(candidate(seq, i, a, b, t))
+        with closing(extract_batches(video, p, r, seq, indices, guard)) as stream:
+            for group, frames, times in stream:
+                ctx = context(seq, group, times)
+                for start in range(0, len(group), 32):
+                    guard()
+                    section = slice(start, start + 32)
+                    data = dict(frames=frames[section].astype(np.float32), context=ctx[section])
+                    data["frames"] /= 255.0
+                    left, right = [decisions(m(**data), data["context"]) for m in nets]
+                    for i, a, b, t in zip(group[section], left, right, times[section], strict=True):
+                        findings[i].update(candidate(seq, i, a, b, t))
+                    del data
+                del frames, times, ctx
     return dict(
         schema="NoteScope/R6.1-WordSuggestions-1",
         mode="suggestions_only",

@@ -249,13 +249,17 @@ class Reader:
         i, q = row["i"], row["q"]
         if not compatible(row, job["signals"][i]):
             return
-        # Three views share the same timestamps. A vote must hold inside one view.
-        views = [row, sq._touch(row, False), sq._touch(row, True)]
-        accepted = []
-        for index, region in enumerate(views):
+        # Decide which views can supply independent evidence before running the nets.
+        views = []
+        for index, region in enumerate((row, sq._touch(row, False), sq._touch(row, True))):
             center = (region["u"], region["v"])
-            if not isolated(row, job["rows"], center):
-                continue
+            if (isolated(row, job["rows"], center)
+                    and all(math.dist(center, other) >= 1/640 for _, _, other in views)):
+                views.append((index, region, center))
+        accepted = []
+        for n, (index, region, center) in enumerate(views):
+            if len(accepted) + len(views) - n < 2:
+                break
             request = dict(region, times=sq._times(q, [k / 30 for k in range(-6, 13)], job["window"]))
             tiles = sampler.frames(job["m"], job["area"], [request], tile_fn=touch_chip)
             times = request["times"]
@@ -273,22 +277,31 @@ class Reader:
             core = chips[ids].copy()
             core[:,:,:,:14] = core[:,:,:,-14:] = 0
             inner = self.pair("late", core)[:,1]
-            support = {round(float(times[k]),6): float(min(p[k], value))
-                       for k,value in zip(ids, inner) if value >= THRESHOLD}
+            # Motion at the edge can make two otherwise frozen crops look different.
+            # Require a changing centre in both views on the very same adjacent PTS.
+            support = {}
+            for slot, (k, value) in enumerate(zip(ids, inner)):
+                if not math.isfinite(float(value)) or value < THRESHOLD:
+                    continue
+                t = round(float(times[k]), 6)
+                support[t] = (k, float(min(p[k], value)), sha256(core[slot].tobytes()).digest())
+            if len(support) < 2:
+                continue
             for previous, prior, where in accepted:
                 common = sorted(support.keys() & prior.keys())
-                for t0,t1 in zip(common, common[1:]):
-                    if not .013 <= t1-t0 <= .057:
+                for t0, t1 in zip(common, common[1:]):
+                    if not .013 <= t1 - t0 <= .057:
                         continue
-                    # No frame may be counted twice by the core or second crop.
-                    if any(t0 < round(float(t),6) < t1 for t in times):
+                    if any(s[t1][0] != s[t0][0] + 1 for s in (support, prior)):
                         continue
-                    score = min(s[t] for t in (t0,t1) for s in (support,prior))
+                    if len({s[t][2] for t in (t0, t1) for s in (support, prior)}) < 4:
+                        continue
+                    score = min(s[t][1] for t in (t0, t1) for s in (support, prior))
                     self.results[i] = dict(kind="late", views=[previous,index],
                                            centers=[where,list(map(float,center))],
                                            times=[t0,t1], confidence=round(score,6))
                     return
-            accepted.append((index,support,list(map(float, center))))
+            accepted.append((index, support, list(map(float, center))))
 
     def panel(self, row, tiles):
         import numpy as np

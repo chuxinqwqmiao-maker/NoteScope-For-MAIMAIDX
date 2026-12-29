@@ -2,6 +2,7 @@
 import numpy as np
 from contextlib import closing
 import cv2
+import core
 import timeline_frames as frames
 import math
 
@@ -60,6 +61,11 @@ def sample(meta,view,window=None):
     return np.asarray(times),np.asarray(values)
 
 _FPS=100
+# The same chart-to-camera lane indices serve both the spectral search
+# and the final per-key onset check. Never transform the input chart here.
+_LANES={mode:np.array([core.mirror_key(key,mode)-1 for key in range(1,9)])
+        for mode in core.MIRROR_MODES}
+
 def _signals(times,pixels):
     # Hue contrast changes sharply on the hit line. Remove sustained light
     # and changes common to every button before looking for the chart rhythm.
@@ -98,12 +104,12 @@ def _sync_candidates(sig,t,k):
         ok=((np.minimum(n-shifts,m)-np.maximum(-shifts,0))>=.77*min(n,m))&(overlap>=max(38,.22*count))
         shifts,overlap=shifts[ok],overlap[ok]
         if len(shifts)==0:continue
-        for mirrored in (False,True):
-            a=waves[::-1] if mirrored else waves
+        for mode,lanes in _LANES.items():
+            a=waves[lanes]
             score=np.fft.irfft((a*spectra).sum(0),size)[shifts]/np.sqrt(overlap)
             for _ in (0,1):
                 z=int(score.argmax())
-                candidates.append((float(score[z]),float(shifts[z]/_FPS),round(float(rate),6),mirrored))
+                candidates.append((float(score[z]),float(shifts[z]/_FPS),round(float(rate),6),mode))
                 score[abs(shifts-shifts[z])<.22*_FPS]=-np.inf
     return sorted(candidates,reverse=True)
 
@@ -143,19 +149,18 @@ def align(times,pixels,notes):
     ranked=_sync_candidates(sig,t,k)
     if not ranked:
         return
-    score,coarse,rate,mirrored=ranked[0]
+    score,coarse,rate,mode=ranked[0]
     if score<9. or not math.isfinite(score):
         return
-    runner=next((z[0]for z in ranked[1:] if z[3]!=mirrored or
+    runner=next((z[0]for z in ranked[1:] if z[3]!=mode or
                  abs(z[1]+z[2]*t.mean()-coarse-rate*t.mean())>.240),0.)
     if score<1.29*runner:
         return
     if rate!=1:
-        same=next((c for c in ranked if c[2]==1 and c[3]==mirrored),None)
+        same=next((c for c in ranked if c[2]==1 and c[3]==mode),None)
         if same and same[0]>.945*score and abs(same[1]-coarse+(1-rate)*t.mean())<.16:
-            score,coarse,rate,mirrored=same
-    if mirrored:
-        k=7-k
+            score,coarse,rate,mode=same
+    k=_LANES[mode][k]
     centers=np.rint((t*rate+coarse)*_FPS).astype(int)
     idx=np.flatnonzero((centers>32)&(centers<sig.shape[-1]-32))
     if len(idx)<75 or len(np.unique(k[idx]))<5:
@@ -172,7 +177,7 @@ def align(times,pixels,notes):
     if sum(agree)<3:
         return
     start=round(coarse+float(where)/_FPS,4)
-    return dict(motion_s=start,rate=rate,mirror='left-right' if mirrored else 'none',
+    return dict(motion_s=start,rate=rate,mirror=mode,
                 matches=int(len(idx)),power=round(float(strength),3),
                 peak=round(float(score),3),runner=round(float(runner),3),
                 motion_windows=5,agreeing_windows=int(sum(agree)),outer=bool(outside))

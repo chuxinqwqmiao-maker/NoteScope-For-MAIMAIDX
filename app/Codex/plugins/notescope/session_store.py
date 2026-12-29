@@ -323,19 +323,36 @@ def status(host,task_id):
 
 
 def list_recent(host,limit=8):
-    found={}
-    # Temporary migration-period read of both roots; listing must not move files.
+    # Stat first. Task snapshots include all note traces and can be several MiB each.
+    limit=max(1,min(20,int(limit)))
+    choices={}
+    order=0
     for base in legacy_migration.task_roots(host):
         if not base.is_dir():continue
         for f in base.glob('*/task.json'):
             try:
                 if f.parent.is_symlink() or f.is_symlink():continue
                 key=uid(f.parent.name)
-                if key in found:continue
-                found[key]=(f.stat().st_mtime,public(_document(f.parent,host,key),f.parent))
-            except (OSError,ValueError,KeyError):continue
-    ordered=sorted(found.values(),key=lambda row:row[0],reverse=True)
-    return [row for _,row in ordered[:max(1,min(20,int(limit)))]]
+                stamp=f.stat().st_mtime_ns
+                choices.setdefault(key,[]).append((stamp,-order,f.parent))
+                order+=1
+            except (OSError,ValueError):continue
+    # Rank by the newest possible time, but prefer a valid entry in the current
+    # root even when an older-format duplicate has a later modification time.
+    found=[]
+    for key,options in sorted(choices.items(),key=lambda pair:max(pair[1])[:2],reverse=True):
+        if len(found)==limit and max(options)[:2]<=found[-1][:2]:
+            break
+        for stamp,rank,folder in options:
+            try:
+                data=public(_document(folder,host,key),folder)
+            except (OSError,ValueError,KeyError,TypeError,AttributeError):
+                continue
+            found.append((stamp,rank,data))
+            found.sort(reverse=True)
+            del found[limit:]
+            break
+    return [entry[2] for entry in found]
 
 
 def freeze(job,folder):
@@ -417,6 +434,11 @@ def restore(host,task_id,meta=None,*,budget=None,invocation=None):
         if state['task_id']!=doc['task_id'] or state['task_run_id']!=doc['run_id'] or state['m']['video']!=meta['video']:
             raise ValueError('任务、原片或运行代次不一致。')
         j=thaw(state,folder,host)
+        if j['mode_name']=='test' and j.get('closed'):
+            # Reconcile old first-pass marks before committing the resumed
+            # run. Preserve the original AI queue, progress and 8% decision.
+            import neural
+            neural.guard_contact_overlap(j)
         j.update(task_run_id=doc['run_id']+1,invocation=invocation,token_usage=0,
                  budget=task_budget(host,budget))
         if j['mode_name']=='scan':

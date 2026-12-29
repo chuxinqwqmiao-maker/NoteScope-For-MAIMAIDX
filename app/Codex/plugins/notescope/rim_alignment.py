@@ -410,7 +410,7 @@ def moving_candidate(meta,regions):
             return dict(ring=ring_box,motion=motion,outer=outer,strength=plane['arc']),plane
 
 
-def refine_arc_plane(frames, quad):
+def refine_arc_plane(frames, quad, *, baseline=None):
     """R16. Refine the sampling plane only after the two physical rims are verified.
 
     No continuous judgement line is needed. A moving camera, repeated hotspots,
@@ -431,7 +431,11 @@ def refine_arc_plane(frames, quad):
     frames = np.asarray(frames,dtype=np.uint8)
     gray = np.median(frames,axis=0).astype(np.uint8)
     template = cv2.GaussianBlur(tf._TEMPLATE,(5,5),1.)
-    _,base,_ = tf._refine(gray,seed,template)
+    # Partial arcs already use the unpadded physical plane. With a full
+    # bezel the model may still be using a rectangle. Measure improvement
+    # against that actual sampling plane, never against the search seed.
+    prior = seed if baseline is None else tf._initial(baseline,w,h)
+    _,base,_ = tf._refine(gray,prior,template)
     if base>=6:
         return
     # Detect the broad, repeatedly light centre of each diamond. A thin

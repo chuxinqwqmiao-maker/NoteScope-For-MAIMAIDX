@@ -218,6 +218,7 @@ def _evaluate(j,x,net,mr,fps):
     for i in duplicates:j['final'][i]=pending(i,'同位置连打可能重复')
     if j.get('temporal_models'):
         sequence_review._apply_impact(j,fps)
+        sequence_review.guard_key_words(j,fps)
         for row in rows:
             # Make this a first-pass uncertainty before queueing R8 or AI.
             i=row['i']
@@ -280,6 +281,7 @@ def run(j,x,*,project=None,view=None):
             reader.finish(j)
     rows=j['rows']
     for r in rows:record(j,r)
+    guard_contact_overlap(j)
     j.update(at=len(rows),closed=True)
     return response(j)
 
@@ -320,6 +322,52 @@ def record(j,r):
         j['marks'][i]=dict(event=e,rect=r['rect'],rotation=r['a'])
 
 
+def guard_contact_overlap(j):
+    """A late contact supplement must not re-use a sequence flash.
+
+    Impact proposals can precede an already settled sequence, so looking
+    only at earlier neighbours misses this case. Compare final onsets, not
+    chart times or the independently selected clearest frames. Neither
+    contact nor sequence supplies the verified restart of a native pair.
+    """
+    if j.get('mode_name')!='test' or not j.get('marks'):
+        return
+    sequences = {}
+    contacts = []
+    for row in j['rows']:
+        i = row['i']
+        v = j['final'].get(i, {})
+        if (i not in j['marks'] or 'slide' in row or 'onset' not in v or
+                row.get('label') not in tuple('12345678') or
+                v.get('source') not in ('sequence','contact')):
+            continue
+        key = (row['label'], tuple(row['rect']), v['grade'])
+        if v['source']=='sequence':
+            sequences.setdefault(key, []).append((row,v))
+        else:
+            contacts.append((key,row,v))
+    for key,row,v in contacts:
+        for other,prior in sequences.get(key, ()):
+            if abs(v['onset']-prior['onset'])>=.088:
+                continue
+            if (v.get('direction') and prior.get('direction') and
+                    v['direction']!=prior['direction']):
+                continue
+            # Never discard a stale or inconsistent checkpoint mark to
+            # make an export succeed. Require both original records.
+            expected = dict(final=j['final'], pending=set(), marks={})
+            record(expected,row)
+            record(expected,other)
+            i, k = row['i'], other['i']
+            if any(expected['marks'].get(n)!=j['marks'][n] or n in j['pending']
+                   for n in (i,k)):
+                continue
+            j['final'][i] = pending(i,'同键补判与连续帧判定过近，缺少独立击打证据')
+            j['pending'].add(i)
+            del j['marks'][i]
+            break
+
+
 def response(j):
     response=summary(j)
     response['pending_count']=len(j['pending'])
@@ -348,11 +396,13 @@ def summary(j):
 def save(j,p,folder):
     report=dict(schema='NoteScope/Inference-1',**summary(j),source=p['source_stamp'],area=j['area'],
                 min_score=THRESHOLD,ocr=False,visual_review=bool(j.get("pending_review",{}).get("cursor")),rows=[])
+    omitted={i:reason for reason,ids in j.get('pending_review',{}).get('omitted',{}).items() for i in ids}
     for r in j['rows']:
         i=r['i']
         report['rows'].append(dict(noteId=i,kind=r['kind'],position=r['label'],q=r['q'],times=evidence_times(r),
                                    rect=r['rect'],rotation=r['a'],detections=j['signals'][i],decision=j['final'][i],
                                    **({'ai_review':r['ai_review']} if 'ai_review' in r else {}),
+                                   **({'ai_not_sent':omitted[i]} if i in omitted else {}),
                                    **({'r16':r['r16_review']} if 'r16_review' in r else {}),
                                    **({'r8':r['r8_review']} if 'r8_review' in r else {}),
                                    **({'sequence':r['sequence_trace']} if 'sequence_trace' in r else {}),

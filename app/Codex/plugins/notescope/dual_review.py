@@ -10,6 +10,7 @@ import subprocess
 import numpy as np
 
 import calibrate
+import core
 import sight
 import tail_feedback
 import timeline_frames as timeline
@@ -68,7 +69,8 @@ def agreement(stamps, capture, camera):
     scores = [_cosine(target, b[n+k:len(b)-n+k]) for k in range(-n,n+1)]
     peak = int(np.argmax(scores))
     best = b[peak:peak+len(target)]
-    mirror = _cosine(target,best[:, ::-1])
+    # Reject either single-axis reflection; the 180° case is in shifted.
+    mirror = max(_cosine(target,best[:, ::-1]), _cosine(target,np.roll(best[:, ::-1],4,axis=1)))
     shifted = max(_cosine(target,np.roll(best,k,axis=1)) for k in (1,-1,2,-2,4))
     delays = [float(np.median(np.subtract(stamps[k:k+len(target)], stamps[n:-n]))) for k in range(2*n+1)]
     remote = max((z for z,t in zip(scores,delays) if abs(t)>.088),default=-1.)
@@ -470,6 +472,8 @@ def alignment(job, view, mr, info):
     if not plane:
         info.update(state='uncertain_geometry')
         return
+    if view.get('video_mirror','none')!='none':
+        plane=dict(plane,quad=core.mirror_quad(plane['quad'],view['video_mirror']))
     checks = sync(job,view,plane,mr)
     info.update(checks=checks)
     if len(checks)!=3 or not all(z['matched'] for z in checks):

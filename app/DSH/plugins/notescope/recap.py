@@ -578,6 +578,14 @@ def write_test_viewer(folder, title):
     return result
 
 
+def mirror_badge(project):
+    """Only the saved chart mirror is a player setting. Camera corrections stay internal."""
+    names = {"left-right": "左右反", "up-down": "上下反", "both": "全反"}
+    mode = project.get("mirror")
+    if isinstance(mode, str) and mode in names:
+        return dict(label="谱面镜像 · " + names[mode], fill="#baf8f1", ink="#075864")
+
+
 def write_page(folder, project, start, duration, visible, fps=30):
     """Use the same range rules as the summary table. Embed all offline assets."""
     import arcade
@@ -619,6 +627,9 @@ def write_page(folder, project, start, duration, visible, fps=30):
         subtitle=f"{project['difficulty']}  ·  {visible} / {len(project['notes'])} NOTES",
         events=items,
     )
+    badge = mirror_badge(project)
+    if badge:
+        data["mirrorBadge"] = badge
     extra = project.get("r61_word")
     if extra and extra.get("state") != "no_pending":
         import r61_review

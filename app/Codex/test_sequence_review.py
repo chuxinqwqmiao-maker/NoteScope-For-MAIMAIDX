@@ -273,10 +273,54 @@ def test_timestamps():
             assert .066<j['sampling']['max_gap']<.067
             assert not j['sampling']['bezel']
         assert len(seq._best_run([0,1],row['times']))==1
+        # Sparse review uses the same native VFR frames, including clamped requests.
+        sparse = dict(row,times=[.258,.26,.354,.385,.611])
+        with patch.object(timeline,'cv2',None), timeline.Sampler(j,mr) as reader:
+            fast = reader.frames(j['m'],j['area'],[sparse],single_pass=True)
+            assert sparse['times']==row['times'] and not reader.history
+            assert all(fast[key].tobytes()==tile.tobytes() for key,tile in tiles.items())
     repeated = [1.]*13
     v,_,_=seq.read_sequence(dict(i=4,q=1.,kind='TAP'),(-1.,1.),repeated,letters(1,1)[0],
                             letters(13,1),np.ones(13),lambda k:[],30)
     assert v['grade']=='UNCERTAIN'
+
+
+def test_one_pass_tiles():
+    # Binary fractions make equal-distance cases exact on every platform.
+    stamps = [.125, .25, .3125, .375, .5, .5625, .8125]
+    asks = [[.99, .0625, .1875, .1875], [.5, .6875, .82, .5625]]
+    def decode(*args):
+        for n, t in enumerate(stamps):
+            yield t, np.full((5, 5, 3), n, dtype=np.uint8)
+    job = dict(m=dict(width=640,height=640),area=[0,0,1,1],window=[0.,1.],
+               rows=[dict(q=.4),dict(q=.6)],temporal_models={})
+    def read(single):
+        rows = [dict(i=i,times=ts.copy()) for i,ts in enumerate(asks)]
+        with patch.object(timeline,'_decode',decode), patch.object(timeline,'cv2',None), \
+             patch.object(mr,'tile',side_effect=lambda pic,r:pic.getpixel((0,0))[0]), \
+             patch.object(mr,'stopped',return_value=False), timeline.Sampler(job,mr) as reader:
+            assert reader.frames({},[],[],single_pass=single)=={}
+            with patch.object(reader,'_project_frame',wraps=reader._project_frame) as project:
+                actual = reader.frames({},[],rows,single_pass=single)
+                for i, values in enumerate(asks):
+                    for k, target in enumerate(values):
+                        n = int(np.argmin(np.abs(np.array(stamps)-target)))
+                        assert actual[i,k]==n and rows[i]['times'][k]==stamps[n]
+                assert reader.stats['frames']==len(stamps) and reader.stats['max_gap']==.25
+                if single:
+                    assert project.call_count==len(set(actual.values())) and not reader.history
+                    try: reader.frames({},[],rows,single_pass=True)
+                    except ValueError: pass
+                    else: raise AssertionError('reused a one-pass decoder')
+                return actual
+    assert read(False)==read(True)
+    for stopped, empty in [(True,False),(False,True)]:
+        if empty: stamps.clear()
+        with patch.object(timeline,'_decode',decode), patch.object(timeline,'cv2',None), \
+             patch.object(mr,'stopped',return_value=stopped), timeline.Sampler(job,mr) as reader:
+            try: reader.frames({},[],[dict(i=1,times=[.1])],single_pass=True)
+            except ValueError as exc: assert ('NS_TASK_STOPPED' in str(exc))==stopped
+            else: raise AssertionError('accepted cancelled or empty stream')
 
 
 def test_feedback_evidence():
@@ -422,6 +466,85 @@ def test_geometric_sync():
     raise AssertionError('conflicting mirror accepted')
 
 
+def test_four_way_lane_sync():
+    if timeline.cv2 is None:
+        return
+    import rhythm_alignment as rhythm
+    # Expected source sectors in chart order, independent of core.mirror_key.
+    lanes={'none':[0,1,2,3,4,5,6,7], 'left-right':[7,6,5,4,3,2,1,0],
+           'up-down':[3,2,1,0,7,6,5,4], 'both':[4,5,6,7,0,1,2,3]}
+    times=np.arange(0.,100.,1/30)
+    data=np.zeros((len(times),5,8,4),np.float32)
+    chart=[]
+    rng=np.random.default_rng(317)
+    for t,key in zip(np.arange(0.,91.,.245),rng.integers(1,9,372).tolist()):
+        chart.append(dict(t=float(t),k=key,type='tap',len=0.))
+        dt=times-(2.35+1.002*t)
+        data[(dt>=0.)&(dt<=.132),3:,key-1,1]=150.
+        data[(dt>=.080)&(dt<=.19),3:,key-1,3]=130.
+    for mode,order in lanes.items():
+        best=rhythm.align(times,data[:,:,order,:],chart)
+        assert best and best['mirror']==mode and abs(best['rate']-1.002)<.0006
+        assert abs(best['motion_s']-2.35)<.03
+    symmetric=data+data[:,:,lanes['up-down'],:]
+    assert rhythm.align(times,symmetric,chart) is None
+
+
+def test_audio_mirror_fallback():
+    import test_prep as prep
+    meta=dict(video='synthetic.mp4',width=168,height=168,duration=36.)
+    view=dict(ring=[0.,0.,1.,1.])
+    # Three short windows at a known audio offset. Each key flashes once
+    # in each window, two frames after the audio hit. No video is opened.
+    frames=range(12,90,10)
+    chart=[dict(t=at+i/30-2.,k=k,type='tap',part='',len=0.)
+           for at in (1.7,15.4,29.) for k,i in enumerate(frames,1)]
+    chart.append(dict(t=30.,k=1,type='hold',part='',len=0.))
+    yy,xx=np.mgrid[:168,:168]
+    sectors=((np.arctan2(xx-84,84-yy)*4/np.pi)%8).astype(int)
+    def flashes(order,paired=False):
+        raw=np.zeros((99,168,168,3),np.uint8)
+        for key,(frame,lane) in enumerate(zip(frames,order)):
+            mask=sectors==lane
+            if paired:mask|=sectors==key
+            raw[frame+2:frame+4,:,:,0][:,mask]=255
+        return raw.tobytes()
+    def timing(raw,windows=3,ambiguous=False,**options):
+        audio=dict(audio_s=2.,ambiguous=ambiguous)
+        with (patch.object(prep,'ticket'),patch.object(prep.sight,'layout',return_value=view),
+              patch.object(prep.core,'project',return_value=(dict(notes=chart),0)),
+              patch.object(prep,'audio_offset',return_value=audio),
+              patch.object(prep.core,'run',side_effect=[raw]*windows+[b'']*(3-windows)) as decode):
+            result,_,hint=prep.timing(meta,dict(chart='synthetic.txt',**options))
+            assert decode.call_count==(0 if hint['source']=='provided' else 3)
+            return result,hint
+    for mode,order in (('left-right',[7,6,5,4,3,2,1,0]),('up-down',[3,2,1,0,7,6,5,4]),
+                       ('both',[4,5,6,7,0,1,2,3]),('none',list(range(8)))):
+        raw=flashes(order)
+        params,hint=timing(raw)
+        assert hint['mirror']==params['mirror']==mode
+        assert hint['source']=='audio_motion' and hint['agreeing_windows']==3
+        assert params['offset']==2.05
+        params,hint=timing(raw,windows=2,mirror=mode)
+        assert params['mirror']==mode and hint['motion_s']==2.05
+    both=flashes([4,5,6,7,0,1,2,3])
+    params,hint=timing(both,windows=2)
+    assert params['mirror']=='none' and hint['source']=='audio_only'
+    symmetric=flashes([4,5,6,7,0,1,2,3],paired=True)
+    params,hint=timing(symmetric)
+    assert params['mirror']=='none' and hint['source']=='audio_only'
+    for raw,options in ((both,dict(mirror='up-down')),(symmetric,dict(ambiguous=True))):
+        try:
+            timing(raw,**options)
+        except prep.sight.Reject as exc:
+            assert exc.code=='NS_TIMING_UNCERTAIN'
+        else:
+            raise AssertionError('conflicting or ambiguous motion accepted')
+    for timing_args in (dict(offset=2.),dict(anchors=[[0.,2.],[30.,32.]])):
+        params,hint=timing(None,mirror='up-down',**timing_args)
+        assert params['mirror']==hint['mirror']=='up-down' and hint['source']=='provided'
+
+
 def test_sidecar_dependencies():
     # A partial copy must fail before loading any of the remaining models.
     net = SimpleNamespace(model_id='a'*64, provider='CPUExecutionProvider')
@@ -532,6 +655,211 @@ def test_impact_and_motion():
     empty = (np.eye(7)[0], np.eye(7)[[6]*13], np.eye(4)[[3]*13], np.eye(3)[0], starts)
     assert occluded_feedback(row, (-.1,.1), choice, pulse, empty)
     assert not occluded_feedback(row, (-.5,.5), choice, pulse, empty)
+
+
+def test_fading_word():
+    # End of a jack: the first five frames still show the preceding CP.
+    import r8_review
+    def check(boxes=(), *, revived=False, next_gap=.8, repeat=False, flat=False,
+              different=False, late_text=False, boxed=False, far=False):
+        q = 2.
+        t = [round(q+k/30,6) for k in range(-3,10)]
+        if repeat:
+            t[10:] = [t[9]]*3
+        prev = dict(i=1,q=q-(.45 if far else 4/30),kind='TAP',label='3',
+                    sample_times=[round(q+k/30,6) for k in range(-7,6)])
+        row = dict(i=2,q=q,kind='TAP',label='3',rect=[.1,.2,.2,.1],a=0,
+                   sample_times=t, nearby=[dict(q=prev['q'],noteId=1)])
+        word = [0]*5+[5]*8
+        support = [.01,.02,.36,.55,.51,.25]+[.01]*7
+        if revived:
+            word[6:9] = [0]*3
+            support[6:9] = [.97]*3
+        if late_text:
+            word[9:] = [4]*4
+        row['sequence_trace'] = dict(letter=word,confidence=[.98]*13,support=support,
+                                     flat_before_key=flat)
+        first = dict(grade='PERFECT' if different else 'CRITICAL_PERFECT',source='sequence',
+                     onset=prev['q'],track=[3,4,5,6,7,8],box_score=.87)
+        last = dict(grade='NORMAL',source='feedback',effect='yellow',frame=7,onset=t[3])
+        if boxed:
+            last.update(grade='CRITICAL_PERFECT',source='sequence',box=[40,40,135,83])
+        job = dict(rows=[prev,row],final={1:first,2:last},signals={1:[],2:[]},mode_name='test',
+                   marks={},pending=set())
+        if next_gap<.8:
+            job['rows'].append(dict(i=3,kind='TAP',q=q+next_gap,label='3'))
+            job['final'][3] = dict(grade='PERFECT')
+        span = seq.neighbors(job['rows'])[2]
+        images = {(2,k):Image.new('RGB',(180,140),(k,90,114)) for k in range(13)}
+        def predict(net,image):
+            r,g,b = image.getpixel((0,0))
+            return boxes.get(r,[]) if boxes and g!=b else []
+        seq._probe_key_miss(job,row,span,images,None,predict,30)
+        seq.guard_key_words(job,30)
+        assert job['final'][1]==first
+        neural.record(job,row)
+        if job['pending']:
+            assert r8_review.conflict(row,[],dict(grade='CRITICAL_PERFECT'))
+            assert not job['marks']
+        if job['marks']:
+            event=job['marks'][2]['event']
+            assert event['t']==t[9] and event['evidence_time']==t[11]
+        return job['final'][2]['grade']
+    miss = dict(grade='MISS',box=[63,45,119,78],score=.88)
+    pair = {9:[miss],10:[miss],11:[dict(miss,score=.92)]}
+    assert check()=='UNCERTAIN'
+    assert check(pair)=='MISS'
+    assert check(pair,revived=True)=='NORMAL'
+    assert check(pair,boxed=True)=='CRITICAL_PERFECT'
+    assert check(pair,different=True)=='NORMAL'
+    assert check(pair,far=True)=='NORMAL'
+    assert check(pair,far=True,late_text=True,boxed=True)=='UNCERTAIN'
+    for opts in [dict(repeat=True),dict(flat=True),dict(next_gap=.28)]:
+        assert check(pair,**opts)=='UNCERTAIN'
+    for hits in [{9:[miss]}, {9:[miss],11:[dict(miss,ambiguous=True)]},
+                 {9:[miss],11:[dict(miss,box=[0,45,119,78])]},
+                 {9:[miss],11:[dict(miss,box=[89,45,145,78])]},
+                 {9:[miss],11:[miss],10:[dict(miss,grade='GOOD')]}]:
+        assert check(hits)=='UNCERTAIN'
+
+
+def test_separate_loss_words():
+    # Native frames 60–62 and 64–66 show separate words. Both crops see
+    # blank frame 63 and assign the other word to the neighbouring note.
+    def pair(code=2,q=2.04,blank=True):
+        grade = seq.detector.CLASSES[code]
+        def read(i, q, span, first):
+            row = dict(i=i, q=q, label='3', kind='TAP', nearby=[dict(noteId=3-i)])
+            ids = np.arange(-3,10) + round(q*30)
+            times = (ids/30).tolist()
+            visible = ((ids >= 60) & (ids <= 66) & ((ids != 63) | (not blank)))
+            letters = np.eye(6)[np.where(visible,code,5)]
+            support = np.where((ids >= first) & (ids < first+3), .99, .01)
+            def find(k):
+                return [dict(grade=grade, score=.97, box=[40,46,140,84])] if visible[k] else []
+            vote, _, trace = seq.read_sequence(row,span,times,np.eye(6)[code],letters,support,find,30)
+            row.update(sample_times=times,sequence_trace=trace)
+            return row,vote
+        left,a = read(1,q,(-1.,.12),60)
+        right,b = read(2,q+.12,(-.12,1.),64)
+        job = dict(rows=[left,right],final={1:a,2:b})
+        seq._verify_links(job)
+        if blank:
+            assert b['grade']==grade
+        return right,b,left,job['final'][1]
+    for code in (2,3):
+        assert seq.distinct_repeats(*pair(code))
+    assert seq.distinct_repeats(*pair(3,q=2.))
+    assert pair(3,q=2.,blank=False)[3]['grade']=='UNCERTAIN'
+    right,b,left,a = pair()
+    for change in (dict(label='4'),dict(kind='BREAK'),dict(q=2.12),dict(rivals=[{}]),
+                   dict(nearby=[dict(noteId=3)]),dict(slide={})):
+        assert not seq.distinct_repeats(dict(right,**change),b,left,a)
+    for change in (dict(grade='GOOD'),dict(score=.80),dict(box_score=.72),
+                   dict(box=[0,46,140,84]),dict(track=b['track'][:2]),dict(onset=a['onset'])):
+        assert not seq.distinct_repeats(right,dict(b,**change),left,a)
+    times = right['sample_times'][:]
+    times[b['track'][1]-1] = b['onset']
+    assert not seq.distinct_repeats(dict(right,sample_times=times),b,left,a)
+    for field,weak in (('letter',2),('confidence',.60),('support',.70)):
+        right,b,left,a = pair()
+        left['sequence_trace'][field][left['sample_times'].index(63/30)] = weak
+        assert not seq.distinct_repeats(right,b,left,a)
+    right,b,left,a = pair()
+    left['sequence_trace']['support'][left['sample_times'].index(b['onset'])] = .98
+    assert not seq.distinct_repeats(right,b,left,a)
+
+
+def test_late_key_onset():
+    # Onset comes from the first usable box, not an earlier cropped one.
+    def check(gap):
+        r = dict(i=1,q=2.,kind='TAP',label='3',u=.6,v=.5,a=0,times=[1.965,2.06,2.155])
+        j = dict(rows=[r],window=(0.,4.),mode_name='test',m={},area=[],signals={},final={})
+        def infer(x,info):
+            scores = np.array([[.6,0.,0.,0.,.4,0.]])
+            return scores,letters(13,5)[None],np.zeros((1,13,2))
+        def late(*args):
+            return {1:[2.19,2.25,2.31,2.37]}, {(1,k):k for k in range(4)}
+        def frames(*args):
+            return {(1,k):Image.new('RGB',(180,140)) for k in range(13)}
+        def predict(net,k):
+            return [dict(grade='MISS',score=.99 if not k else .87,box=[0 if not k else 65,46,117,78])]
+        net = SimpleNamespace(temporal={'sequence':infer})
+        reader = SimpleNamespace(frames=frames,late_frames=late)
+        seq._read_notes(j,[r],net,reader,{1:(-1.,gap)},30,predict,neural.delayed_miss)
+        return j['final'][1]
+    assert check(.8)['onset']==2.25
+    assert check(.37)['grade']=='UNCERTAIN'
+
+
+def test_grey_key_views():
+    image = Image.new('RGB',(180,140),(10,85,130))
+    miss = dict(grade='MISS',box=[63,45,119,78],score=.88)
+    def check(original=(),neutral=miss,luma=miss):
+        def predict(net,frame):
+            r,g,b = frame.getpixel((0,0))
+            if r!=b:
+                return list(original)
+            v = neutral if r==10 else luma
+            return [v] if v else []
+        return seq._key_miss_boxes(None,image,predict)
+    assert check()==[dict(miss,grey_views=True)]
+    assert check(luma=dict(miss,score=.82))[0]['score']==.82
+    for bad in [None,dict(miss,score=.76),dict(miss,ambiguous=True),
+                dict(miss,box=[84,45,140,78]),dict(miss,grade='GOOD')]:
+        assert not check(neutral=bad) and not check(luma=bad)
+    for raw in [[dict(miss,grade='GOOD')],[dict(miss,ambiguous=True)],[miss,miss]]:
+        assert check(original=raw)==raw
+
+
+def test_same_flash_contact():
+    import pending_review
+    from copy import deepcopy
+    def make(dt=.067, direction='LATE', lane='7', grade='GREAT'):
+        # The selected frames are 200 ms apart, the two onsets only 67 ms.
+        a = dict(i=1,q=.92,kind='TAP',label='7',rect=[.2,.3,.2,.1],a=0,
+                 sample_times=[1.,1.033])
+        b = dict(a,i=3,q=1.052,label=lane,sample_times=[1.+dt,1.2])
+        first = dict(noteId=1,grade='GREAT',frame=1,onset=1.,source='contact',
+                     direction='LATE',track=[1,2],score=.99)
+        second = dict(noteId=3,grade=grade,frame=2,onset=1.+dt,source='sequence',
+                      direction=direction,track=[1,2],score=.99)
+        return dict(mode_name='test',rows=[a,b],final={1:first,3:second},
+                    pending=set(),marks={})
+    def prepare(j):
+        for r in j['rows']:
+            neural.record(j,r)
+        return j
+    j = prepare(make())
+    kept = deepcopy(j['marks'][3])
+    j['rows'].reverse()
+    neural.guard_contact_overlap(j)
+    assert j['pending']=={1} and j['marks']=={3:kept}
+    assert j['final'][1]['grade']=='UNCERTAIN' and j['final'][3]['onset']==1.067
+    pending_review.begin(j,True)
+    assert j['pending_review']['state']=='skipped'  # 1/2 exceeds 8%
+    before = deepcopy(j)
+    neural.guard_contact_overlap(j)
+    assert j==before
+    for j in [make(.09),make(direction='FAST'),make(grade='GOOD'),make(lane='6'),
+              dict(make(),mode_name='practice')]:
+        prepare(j)
+        before = deepcopy(j)
+        neural.guard_contact_overlap(j)
+        assert j==before
+    for change in ('rect','slide','bad_mark','restart'):
+        j = make()
+        if change=='rect':j['rows'][1]['rect']=[.1,.1,.1,.1]
+        if change=='restart':j['final'][1].update(source='native',restart_with=3)
+        prepare(j)
+        if change=='slide':j['rows'][1]['slide']={}
+        if change=='bad_mark':j['marks'][1]['event']['t']+=.005
+        before = deepcopy(j)
+        neural.guard_contact_overlap(j)
+        assert j==before
+    j = prepare(make(direction=None))
+    neural.guard_contact_overlap(j)
+    assert j['pending']=={1}
 
 
 def test_same_grade_contacts():
@@ -1246,13 +1574,21 @@ if __name__=='__main__':
     test_impact_and_motion()
     test_bloom()
     test_same_grade_contacts()
+    test_fading_word()
+    test_separate_loss_words()
+    test_late_key_onset()
+    test_grey_key_views()
+    test_same_flash_contact()
     test_sequence()
     test_slides()
     test_pipeline()
     test_timestamps()
+    test_one_pass_tiles()
     test_feedback_evidence()
     test_arrow_split()
     test_holds()
     test_reflection()
     test_geometric_sync()
+    test_four_way_lane_sync()
+    test_audio_mirror_fallback()
     print('OK optional sequence + slide ONNX and fail-closed bundle')

@@ -3,7 +3,7 @@ import base64,functools,io,math,os,zlib
 from pathlib import Path
 import appearance
 from PIL import Image,ImageDraw,ImageFont,ImageColor,ImageChops
-from core import KINDS,tm,statistics,loss_text,run,box,crop
+from core import KINDS,tm,statistics,loss_text,run,box,crop,mirror_mask
 import subprocess as sp
 
 HOME=Path(__file__).resolve().parent
@@ -139,7 +139,11 @@ def source_crop(meta,event,proj):
         if len(raw)!=(r-l)*(bt-top)*3:return None
         im=Image.frombytes('RGB',(r-l,bt-top),raw)
         ac=co*step;bs=si*step
-        transform=(ac,-bs,X-l-tw*ac/2+th*bs/2,bs,ac,Y-top-tw*bs/2-th*ac/2)
+        # Rotation is measured in the upright cabinet, center in the raw frame.
+        mask=mirror_mask(proj.get('video_mirror','none'))
+        sx,sy=(-1 if mask&1 else 1),(-1 if mask&2 else 1)
+        transform=(sx*ac,-sx*bs,X-l-sx*(tw*ac/2-th*bs/2),
+                   sy*bs,sy*ac,Y-top-sy*(tw*bs/2+th*ac/2))
         return im.transform((tw,th),Image.Transform.AFFINE,transform,Image.Resampling.BICUBIC)
     except (OSError,ValueError,TypeError,sp.SubprocessError):
         return None
@@ -231,6 +235,17 @@ def result_strip(im,proj):
         value='–'.join(f'{v:,}' for v in data['max_combo_range'])
     txt(d,311,143,value+' / '+(f'{total:,}' if total else '—'),26,white,'mm',183,0)
 
+def _mirror_row(d,proj,left,y):
+    from recap import mirror_badge
+    badge=mirror_badge(proj)
+    if not badge:return False
+    label=badge['label']
+    w=math.ceil(face(label,16).getlength(label))+14
+    d.rounded_rectangle((left,y-10,left+w,y+10),6,badge['fill'])
+    txt(d,left+w/2,y,label,16,badge['ink'],'mm')
+    return True
+
+
 def _resource_header(im,proj,meta):
     from core import result_hud
     hud=result_hud(proj)
@@ -261,9 +276,12 @@ def _resource_header(im,proj,meta):
     d.rounded_rectangle((left+3,49,497,102),9,white)
     title=' '.join(str(proj['title']).split())
     large=face(title,26).getlength(title)<=500-left-24
-    txt(d,(left+500)/2,68,title,26 if large else 23,navy,'mm',500-left-18)
-    appearance.paste(im,'sl_diff',(left+13,87,82,7))
     tag='ID '+str(meta['chart_id'] or '—')
+    if _mirror_row(d,proj,left+9,89):
+        txt(d,(left+500)/2,63,title,23,navy,'mm',500-left-18)
+    else:
+        txt(d,(left+500)/2,68,title,26 if large else 23,navy,'mm',500-left-18)
+        appearance.paste(im,'sl_diff',(left+13,87,82,7))
     txt(d,487,90,tag,15,'#605282','rm',95)
     d.rounded_rectangle((left,102,500,164),10,navy)
     d.rectangle((left,102,500,118),navy)
@@ -344,8 +362,11 @@ def frame(proj,visible,total):
         tag="ID "+str(meta['chart_id'] or '—')
         safe=486-math.ceil(face(tag,15).getlength(tag))-11
         title=proj['title']
-        x=min(255,round(safe-min(face(title,29).getlength(title),safe-23)/2))
-        txt(d,x,73,title,29,navy,'mm',min(safe-23,2*(x-23)))
+        if _mirror_row(d,proj,22,84):
+            txt(d,255,63,title,20,navy,'mm',464)
+        else:
+            x=min(255,round(safe-min(face(title,29).getlength(title),safe-23)/2))
+            txt(d,x,73,title,29,navy,'mm',min(safe-23,2*(x-23)))
         txt(d,486,82,tag,15,'#73658f','rm',95)
         result_strip(im,proj)
     d.rounded_rectangle((9,332,500,620),15,white,navy,2)

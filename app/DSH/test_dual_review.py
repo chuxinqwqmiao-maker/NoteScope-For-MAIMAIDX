@@ -281,8 +281,8 @@ class Dual(unittest.TestCase):
             with patch.object(aux,'status',return_value={'state':'enabled'}):
                 def fake(video,p,r,seq,ids,guard):
                     self.assertEqual(ids,[1])  # no context outside the selected interval
-                    return np.zeros((1,18,40,64,3),'uint8'),np.array([aux.OFFSETS])+2.5
-                with patch.object(aux,'extract',fake), patch.object(aux,'Network'), patch.object(aux,'decisions',return_value=[None]):
+                    yield ids,np.zeros((1,18,40,64,3),'uint8'),np.array([aux.OFFSETS])+2.5
+                with patch.object(aux,'extract_batches',fake), patch.object(aux,'Network'), patch.object(aux,'decisions',return_value=[None]):
                     result=aux.assist(video,root,p)
                 self.assertEqual((result['state'],result['examined'],result['changes_applied']),('complete',1,0))
                 self.assertEqual(result['rows'][0]['reason'],'window_edge')
@@ -380,6 +380,131 @@ class Dual(unittest.TestCase):
             self.assertEqual(raw['rows'][0]['decision']['view'],'handcam')
             self.assertEqual(raw['rows'][1]['decision']['grade'],'UNCERTAIN')
             self.assertIn('实体手元复查',(Path(tmp)/'inference.csv').read_text('utf-8-sig'))
+
+    @unittest.skipIf(timeline_frames.cv2 is None, 'OpenCV not available')
+    def test_overlapping_native_batches(self):
+        from contextlib import closing
+        import cv2
+        # More than three groups. Same-lane pairs straddle the group boundaries.
+        size = aux.CROP_BATCH
+        count = 3*size + 5
+        seq = [dict(q=.5 + ((i+1)//2)*.0625, pos=str(1+((i+1)//2)%2)) for i in range(count)]
+        indices = list(range(count))
+        path, meta = Path('mock.mp4'), dict(width=2, height=2, duration=8.)
+        pts = [i/64 for i in range(512) if i%7!=4]
+        maps = {str(x+1): np.array([[[x,0]]],np.float32) for x in (0,1)}
+        class Source:
+            def __init__(self, n):
+                self.idx=-1
+                self.limit=n
+                self.released=False
+            def isOpened(self):return True
+            def grab(self):
+                self.idx+=1
+                return self.idx<self.limit
+            def get(self,prop):
+                return 64 if prop==cv2.CAP_PROP_FPS else 1000*pts[self.idx]
+            def retrieve(self):
+                val=round(pts[self.idx]*64)
+                return True,np.array([[[val%256,val//256,lane] for lane in (1,2)]]*2,dtype=np.uint8)
+            def release(self):self.released=True
+        def check(part, frames, times):
+            q=np.array([seq[i]["q"] for i in part])[:,None]
+            target=q+np.array(aux.OFFSETS)
+            # Nearest native timestamp, with ties going to the earlier frame.
+            expected=np.array(pts)[np.abs(target[:,:,None]-pts).argmin(axis=2)]
+            np.testing.assert_array_equal(times,expected)
+            self.assertEqual(frames.shape,(len(part),18,40,64,3))
+            pixels=frames[:,:,10,18,:].astype(int)
+            np.testing.assert_array_equal(pixels[:,:,0]+256*pixels[:,:,1],expected*64)
+            np.testing.assert_array_equal(pixels[:,:,2],np.tile([[int(seq[i]['pos'])] for i in part],(1,18)))
+        source=Source(len(pts))
+        with patch.object(aux,'projection',return_value=maps),patch.object(cv2,'VideoCapture',return_value=source) as load:
+            sizes=[]
+            with closing(aux.extract_batches(path,meta,{},seq,indices)) as stream:
+                for part,frames,times in stream:
+                    check(part,frames,times)
+                    sizes.append(len(part))
+                    del frames, times
+            self.assertEqual(sizes,[size,size,size,5])
+            load.assert_called_once()
+            self.assertTrue(source.released)
+            self.assertEqual(list(aux.extract_batches(path,meta,{},seq,[])),[])
+            with self.assertRaises(aux.VideoError):
+                next(aux.extract_batches(path,meta,{},seq,[count-1,0]))
+            load.assert_called_once()
+            # Explicit tensor API preserves legacy caller order and duplicates.
+            subset=[count-1,0,63,64,0]
+            load.return_value=Source(len(pts))
+            check(subset,*aux.extract(path,meta,{},seq,subset))
+            self.assertTrue(load.return_value.released)
+            # Both early close and errors in later batches must release the decoder.
+            for mode in ('exit','cancel','truncated'):
+                cap=load.return_value=Source(220 if mode=='truncated' else len(pts))
+                def guard():
+                    if mode=='cancel' and cap.idx>=200:raise InterruptedError()
+                with closing(aux.extract_batches(path,meta,{},seq,indices,guard)) as stream:
+                    first=next(stream)[0]
+                    self.assertEqual(len(first),size)
+                    if mode!='exit':
+                        with self.assertRaises(InterruptedError if mode=='cancel' else aux.VideoError):
+                            for _ in stream:pass
+                self.assertTrue(cap.released)
+
+    def test_local_decoder_option_and_legacy_fallback(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        fallback = object()
+        api = SimpleNamespace(CAP_FFMPEG=7, error=RuntimeError, VideoCapture=Mock(return_value=fallback))
+        self.assertIs(aux._open_video(api, "src"), fallback)
+        api.VideoCapture.assert_called_once_with("src", 7)
+        api.CAP_PROP_N_THREADS = 15
+        for issue in (None, False, TypeError(), RuntimeError()):
+            decoder = Mock()
+            decoder.isOpened.return_value = issue is None
+            api.VideoCapture = Mock(side_effect=[issue if isinstance(issue,Exception) else decoder, fallback])
+            self.assertIs(aux._open_video(api, "src"), decoder if issue is None else fallback)
+            self.assertEqual(api.VideoCapture.call_args_list[0].args, ("src", 7, [15, 2]))
+            if issue is None:
+                self.assertEqual(api.VideoCapture.call_count, 1)
+            else:
+                api.VideoCapture.assert_called_with("src", 7)
+            self.assertEqual(decoder.release.call_count, int(issue is False))
+
+    def test_late_batch_failure_never_changes_first_pass(self):
+        import r8_review as r8
+        j,_=blank_pair(66)
+        j.update(mode_name='test',scene='handcam',window=(0.,28.),
+                 m=dict(video='mock.mp4',duration=28.))
+        initial=copy.deepcopy(j['final'])
+        project=dict(notes=[{} for _ in j['rows']])
+        profile=dict(r8=dict(state="ready"),matches_public=True)
+        for exc in (aux.VideoError("truncated"),InterruptedError()):
+            closed=[]
+            def batches(video,area,job,seq,indices,guard):
+                try:
+                    assert len(indices)==66
+                    rows=indices[:64]
+                    times=np.array([seq[i]['q'] for i in rows])[:,None]+np.asarray(aux.OFFSETS)
+                    yield rows, np.zeros((64,18,1,1,3),np.uint8),times
+                    raise exc
+                finally:closed.append(True)
+            def vote(seq,i,readings,times,images):
+                return dict(grade='GREAT',score=.99,times=times[5:7].tolist(),stages=['relay'])
+            with patch.object(aux,'extract_batches',batches),patch.object(r8,'network',return_value=None), \
+                 patch.object(r8,'predict',return_value=[{}]*16) as predict, patch.object(r8,'consensus',vote):
+                args=(j,project,geometry(),{},profile,lambda _:False)
+                if isinstance(exc,InterruptedError):
+                    with self.assertRaisesRegex(ValueError,"NS_TASK_STOPPED"):r8.review(*args)
+                else:
+                    r8.review(*args)
+                    self.assertEqual(j['sampling']['r8']['state'],'unavailable')
+                    self.assertEqual(j['sampling']['r8']['applied'],0)
+                self.assertEqual(predict.call_count,4)
+            self.assertEqual(closed,[True])
+            self.assertEqual(j["final"],initial)
+            self.assertFalse(any("r8_review" in r for r in j["rows"]))
 
     def test_quality_is_not_a_grade(self):
         j,_=blank_pair()

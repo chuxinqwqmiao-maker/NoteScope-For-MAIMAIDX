@@ -117,27 +117,53 @@ def source_stamp(meta):
    digest.update(stream.read(65536))
  return digest.hexdigest()
 
+# Mode index is a two-bit mask: horizontal (1), vertical (2).
+MIRROR_MODES=('none','left-right','up-down','both')
+
+def mirror_mask(mode):
+ if mode not in MIRROR_MODES:raise ValueError('镜像仅支持 none、left-right、up-down、both')
+ return MIRROR_MODES.index(mode)
+
+def mirror_key(k,mirror,zone=''):
+ """Outer keys and A/B lie between the D/E spokes. The center stays fixed."""
+ mask=mirror_mask(mirror)
+ if not k or not mask:return k
+ if mask==3:return (k+3)%8+1
+ # D1/E1 is at twelve o'clock, key 1 is 22.5 degrees clockwise.
+ origin=8 if mask==1 else 4
+ if (zone or '').startswith(('D','E')):origin+=1
+ return (origin-k)%8+1
+
+def mirror_quad(quad,mode):
+ """Reorder TL, TR, BL, BR in source coordinates. Never mutate a cached fit."""
+ mask=mirror_mask(mode)
+ return [quad[2*(i^mask)+axis] for i in range(4) for axis in (0,1)]
+
 def reflect_chart(p,mirror):
- """Reflect key positions and complete paths once on an ungraded chart."""
+ """Set the absolute playfield orientation, including a previously mirrored project."""
  if mirror is None:return
- if mirror not in ('none','left-right'):raise ValueError('镜像仅支持 none、left-right')
  current=p.get('mirror','none')
- if current==mirror:return
- if current not in ('none','left-right'):raise ValueError('原工程镜像类型未知，请核实原谱面')
+ if current not in MIRROR_MODES:raise ValueError('原工程镜像类型未知，请核实原谱面')
+ mask=mirror_mask(current)^mirror_mask(mirror)
+ if not mask:return
  if p.get('events') or p.get('model_review') or p.get('score_review'):
-  raise ValueError('请用未判定的原谱面调整左右镜像。')
+  raise ValueError('请用未判定的原谱面调整镜像。')
+ change=MIRROR_MODES[mask]
+ route={str(k):str(mirror_key(k,change)) for k in range(1,9)}
+ # Loops reverse handedness on one reflection. Simai < and > are relative
+ # to the start's upper/lower half, which itself swaps on vertical flips.
+ if mask in (1,2):route.update(p='q',q='p',s='z',z='s')
+ if mask&1:route.update({'<':'>','>':'<'})
+ table=str.maketrans(route)
  for n in p['notes']:
   zone=n.get('zone') or ''
   if n.get('k'):
-   if zone.startswith(('D','E')):
-    n['k']=(9-n['k'])%8+1
-   else:
-    n['k']=9-n['k']
+   n['k']=mirror_key(n['k'],change,zone)
    if zone.startswith(('A','B','D','E')):n['zone']=zone[0]+str(n['k'])
-  if n.get('slide'):
-   slide=n['slide']
-   slide['start']=9-slide['start']
-   slide['route']=slide['route'].translate(str.maketrans('12345678pq<>sz','87654321qp><zs'))
+  slide=n.get('slide')
+  if slide:
+   if slide.get('start'):slide['start']=mirror_key(slide['start'],change)
+   if slide.get('route'):slide['route']=slide['route'].translate(table)
  p['mirror']=mirror
 
 def project(meta,chart=None,level=5,offset=None,title=None,difficulty=None,bpm=None,anchors=None,mirror=None):

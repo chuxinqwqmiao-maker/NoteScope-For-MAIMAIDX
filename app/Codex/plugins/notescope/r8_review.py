@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """R8 G11. Re-read unresolved button glyphs before scoring a local test."""
 from collections import Counter, defaultdict
+from contextlib import closing
 from hashlib import sha256
 from itertools import combinations
 from pathlib import Path
@@ -135,7 +136,8 @@ def predict(nets, frames, context, guard=lambda: None):
     import numpy as np
     import r61_review as rr
 
-    feeds = dict(frames=frames.astype(np.float32) / 255.0, context=context)
+    feeds = dict(frames=frames.astype(np.float32), context=context)
+    feeds["frames"] /= 255.0
     results = [{} for _ in frames]
     for stage in STAGES:
         guard()
@@ -237,6 +239,8 @@ def conflict(row, hits, vote):
     # An existing confident incompatible reading must remain available for review.
     grade = vote["grade"]
     trace = row.get("sequence_trace", {})
+    if trace.get("key_word_conflict"):
+        return True
     if grade == "MISS" and trace.get("flat_before_key"):
         return True
     for label, score in zip(rr.GRADES, trace.get("votes", ())):
@@ -324,23 +328,22 @@ def recover(job, project, view, options, profile, guard):
         for name in WEIGHTS:
             guard()
             nets[name] = network(directory, name)
-        # Keep <= 192 short clips in memory, even on long or low-coverage inputs.
-        for offset in range(0, len(indices), 192):
-            group = indices[offset:offset+192]
-            frames, times = rr.extract(video, area, job, seq, group, guard)
-            ctx = rr.context(seq, group, times)
-            for start in range(0, len(group), 16):
-                section = slice(start, start+16)
-                votes = predict(nets, frames[section], ctx[section], guard)
-                for k, readings in enumerate(votes, start):
-                    i = group[k]
-                    expected = seq[i]["q"] + np.asarray(rr.OFFSETS)
-                    if np.max(np.abs(times[k] - expected)) > 0.075:
-                        proposals[i] = dict(reason="timestamp_gap")
-                    else:
-                        proposals[i] = consensus(seq, i, readings, times[k], frames[k])
-            del frames, times, ctx
-            info["examined"] += len(group)
+        # Keep the decoder open across batches. Commit only after the final validation.
+        with closing(rr.extract_batches(video, area, job, seq, indices, guard)) as stream:
+            for group, frames, times in stream:
+                ctx = rr.context(seq, group, times)
+                for start in range(0, len(group), 16):
+                    section = slice(start, start+16)
+                    votes = predict(nets, frames[section], ctx[section], guard)
+                    for k, readings in enumerate(votes, start):
+                        i = group[k]
+                        expected = seq[i]["q"] + np.asarray(rr.OFFSETS)
+                        if np.max(np.abs(times[k] - expected)) > 0.075:
+                            proposals[i] = dict(reason="timestamp_gap")
+                        else:
+                            proposals[i] = consensus(seq, i, readings, times[k], frames[k])
+                del frames, times, ctx
+                info["examined"] += len(group)
     changes = resolve(job, seq, proposals)
     guard()
     info.update(state="complete", applied=len(changes), pending_before=len(proposals),

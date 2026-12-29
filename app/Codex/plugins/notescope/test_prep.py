@@ -276,7 +276,7 @@ def audio_offset(meta,notes):
 def motion_peak(meta,view,notes,at):
     # At most 3.3 seconds per window. Compare timing of saturation changes
     # at known button positions, never the grade or direction of an event.
-    times=[(k-1,round((t-at)*30)) for k,t in notes if .27<t-at<3.]
+    times=[(k,round((t-at)*30)) for k,t in notes if .27<t-at<3.]
     if len(times)<3 or len({t for k,t in times})<3:return
     w=168
     h=round(w*meta['height']/meta['width']/2)*2
@@ -305,13 +305,19 @@ def motion_peak(meta,view,notes,at):
     if values.shape[1]<16:return
     sd=values.std(1,keepdims=True)
     values=(values-values.mean(1,keepdims=True))/(sd+.01)
-    part=[values[k,t-8:t+8] for k,t in times if 8<=t<=values.shape[1]-8 and sd[k,0]>.05]
-    if len(part)<3:return
-    z=np.mean(part,axis=0)
-    if z.max()<.22:return
-    return z
+    # Compare all chart orientations on exactly the same decoded frames.
+    # Quiet lanes contribute zero instead of inflating a sparse candidate.
+    times=[(k,t) for k,t in times if 8<=t<=values.shape[1]-8]
+    if len({t for k,t in times})<3:return
+    curves=np.zeros((len(core.MIRROR_MODES),16))
+    for i,mode in enumerate(core.MIRROR_MODES):
+        lanes=[(core.mirror_key(k,mode)-1,t) for k,t in times]
+        active=[(k,t) for k,t in lanes if sd[k,0]>.05]
+        if len({t for k,t in active})>=3:
+            curves[i]=np.sum([values[k,t-8:t+8] for k,t in active],axis=0)/len(times)
+    return curves
 
-def refine(meta,view,notes,hint):
+def refine(meta,view,notes,hint,mirror=None):
     offset=hint['audio_s']
     taps=[(n['k'],n['t']+offset) for n in notes if n['type'] in ('tap','break') and
           not n.get('zone') and n['part']!='滑尾' and 1<=n['k']<=8]
@@ -319,16 +325,40 @@ def refine(meta,view,notes,hint):
     end=min(meta['duration'],offset+max(n['t'] for n in notes))
     if end-first<10:return
     curves=[]
+    keys=set()
     for at in (first-.30,(first+end)/2-1.6,end-3.0):
         at=max(0.,min(meta['duration']-3.3,at))
         z=motion_peak(meta,view,taps,at)
-        if z is not None:curves.append(z)
+        if z is not None:
+            curves.append(np.atleast_2d(z))
+            keys.update(k for k,t in taps if .27<t-at<3.)
     if len(curves)<2:return
-    avg=np.mean(curves,axis=0)
-    i=int(avg.argmax())
-    votes=sum(abs(int(z.argmax())-i)<=1 for z in curves)
-    hint.update(motion_windows=len(curves),agreeing_windows=votes)
-    if votes>=2 and 0<i<15 and avg[i]>=.20:
+    matches={}
+    for mode,windows in zip(core.MIRROR_MODES,np.stack(curves,axis=1)):
+        windows=windows[windows.max(axis=1)>=.22]
+        if len(windows)<2:continue
+        avg=windows.mean(axis=0)
+        i=int(avg.argmax())
+        votes=sum(abs(int(z.argmax())-i)<=1 for z in windows)
+        matches[mode]=(float(avg[i]),i,votes,len(windows))
+    if not matches:return
+    best=max(matches,key=lambda m:matches[m][0])
+    peak,index,agreement,_=matches[best]
+    runner=max((v[0] for mode,v in matches.items() if mode!=best),default=0.)
+    # Short windows may refine an already specified orientation. To select
+    # one on their own require all three, broad lane support and a clear lead.
+    strong=(len(keys)>=5 and agreement==3 and 0<index<15 and
+            peak>=.45 and peak>=1.29*runner)
+    if strong and mirror is not None and mirror!=best:
+        raise sight.Reject('NS_TIMING_UNCERTAIN','首中尾按键动作与指定镜像不一致，请核实取景、谱面和镜像。')
+    chosen=best if strong else mirror or 'none'
+    if strong:hint['mirror']=chosen
+    if chosen not in matches:return
+    strength,i,votes,count=matches[chosen]
+    hint.update(motion_windows=count,agreeing_windows=votes)
+    if mirror is None and not strong and (chosen!=best or peak<1.29*runner):
+        return
+    if votes>=2 and 0<i<15 and strength>=.20:
         hint.update(motion_s=round(offset+(i-7-.5)/30,4))
 
 
@@ -361,7 +391,7 @@ def lane_timing(x,view,notes,match,audio):
         anchors=[[0.,options['offset']],[end,round(options['offset']+match['rate']*end,8)]]
         options['anchors']=hint['anchors']=anchors
     if x.get('mirror') is not None and x['mirror']!=match['mirror']:
-        raise sight.Reject('NS_TIMING_UNCERTAIN','八键节奏与指定镜像不一致，请核实取景、谱面及左右镜像。')
+        raise sight.Reject('NS_TIMING_UNCERTAIN','八键节奏与指定镜像不一致，请核实取景、谱面和镜像。')
     options['mirror']=match['mirror']
     return options,view,hint
 
@@ -395,7 +425,7 @@ def bind_sync(x):
     if 'sync_id' not in x:return x
     import copy
     saved=sync_record(x)['calibrated']
-    keys=set(saved)|{'anchors','offset','mirror','start','seconds','capture','hand_ring','ring','quad'}
+    keys=set(saved)|{'anchors','offset','mirror','video_mirror','start','seconds','capture','hand_ring','ring','quad'}
     conflicts=[k for k in sorted(keys) if k in x and k!='video' and (k not in saved or x[k]!=saved[k])]
     if conflicts:
         raise sight.Reject('NS_TEST_ARGUMENTS','未启动判定。不要改写校时结果 '+','.join(conflicts)+
@@ -408,7 +438,7 @@ def replay(meta,x,server=None):
     item=ticket(meta,x)
     if (x.get('identify') or any(k in x for k in
             ('chart','title','region','times','offset','anchors','reference_id','sync_id','vision_id',
-             'chart_id','chart_region','difficulty','chart_type','note_total'))):
+             'chart_id','chart_region','difficulty','chart_type','note_total','mirror','video_mirror'))):
         raise sight.Reject('NS_TEST_IMAGE','补图只需原 video、test_id 和 replay。查曲、选谱及校时请分开提交。')
     kind=x.get('replay')
     if item.get('ring_request'):
@@ -434,7 +464,7 @@ def timing(meta,x):
         raise ValueError('独立校时只用 test_id，不混用视觉复核或自选截图参数。')
     view=sight.layout(meta,x)
     if x.get('offset') is not None or x.get('anchors') or str(x['chart']).lower().endswith('.json'):
-        return x,view,dict(source='provided',requires_confirmation=True)
+        return x,view,dict(source='provided',mirror=x.get('mirror','none'),requires_confirmation=True)
     project,warnings=core.project(meta,x['chart'],level=x.get('level',5),offset=0)
     if warnings or not project['notes']:
         raise sight.Reject('NS_CHART_MISMATCH','谱面为空或存在解析警告，停止独立测试。')
@@ -446,12 +476,13 @@ def timing(meta,x):
         return lane_timing(x,view,project['notes'],match,hint)
     if not hint:
         raise sight.Reject('NS_TIMING_UNCERTAIN','音轨或节奏证据不足。请提供已核实的首音秒数或两个锚点，勿猜测或反复截帧。')
-    try:refine(meta,view,project['notes'],hint)
+    hint['mirror']=x.get('mirror','none')
+    try:refine(meta,view,project['notes'],hint,x.get('mirror'))
     except (OSError,subprocess.SubprocessError):pass
     if hint['ambiguous'] and 'motion_s' not in hint:
         raise sight.Reject('NS_TIMING_UNCERTAIN','存在多个相近的首音候选，画面未能确认。请提供首音秒数或锚点。')
     hint.update(source='audio_motion' if 'motion_s' in hint else 'audio_only',requires_confirmation=True)
-    return dict(x,offset=hint.get('motion_s',hint['audio_s'])),view,hint
+    return dict(x,offset=hint.get('motion_s',hint['audio_s']),mirror=hint['mirror']),view,hint
 
 def check(server,meta,a,view,hint,test_id):
     if not a['sync_checks'] or a['warnings']:
@@ -461,13 +492,17 @@ def check(server,meta,a,view,hint,test_id):
     left,top=max(0,x-.18*w),max(0,y-.16*h)
     region=[left,top,min(1,x+1.18*w)-left,min(1,y+1.16*h)-top]
     times=[i['video_s']+dt for i in a['sync_checks'] for dt in (-.08,0,.08)]
-    a.update(timing_hint=hint,
-             sync_instructions='直接看本结果内嵌的校时图，不调用 read_image。若图未显示可用同一 video 和 test_id 调 notescope_chart，传 replay=sync。首、中、尾各一行，左中右为判定前 80 ms、候选时刻、后 80 ms。仅核实时间与键位，禁止补判。确认一致后把 test_args（video 和 sync_id）与 audio_args、本轮计量和任务编号合并传给 notescope_test。谱面、镜像和时间轴已经保存，勿另加 anchors、offset、mirror 或 test_id。看不清、错位或证据冲突请停止。')
-    image=server.picture(server.sheet(meta,times,region,296,3))
+    video_mirror=a.get('video_mirror','none')
+    a.setdefault('mirror','none')
+    a.update(timing_hint=dict(hint,mirror=a['mirror'],video_mirror=video_mirror),
+             sync_instructions='直接看本结果内嵌的校时图，不调用 read_image。若图未显示可用同一 video 和 test_id 调 notescope_chart，传 replay=sync。首、中、尾各一行，左中右为判定前 80 ms、候选时刻、后 80 ms。仅核实时间与键位，禁止补判。确认一致后把 test_args（video 和 sync_id）与 audio_args、本轮计量和任务编号合并传给 notescope_test。画面已按 video_mirror 校正，sync_checks 是游戏镜像后的键位。核对两者是否一致。谱面、两个方向和时间轴已经保存，勿另加 anchors、offset、mirror、video_mirror 或 test_id。看不清、错位或证据冲突请停止。')
+    oriented=dict(video_mirror=video_mirror) if video_mirror!='none' else {}
+    image=server.picture(server.sheet(meta,times,region,296,3,**oriented))
     key=uuid.uuid4().hex
     calibrated=a.pop('test_args')
     a['test_args']=dict(video=calibrated['video'],sync_id=key)
-    keep=('chart','level','offset','timing_hint','sync_checks','sync_instructions','test_args')
+    keep=('chart','level','offset','mirror','video_mirror','timing_hint','sync_checks','sync_instructions','test_args')
+    a['video_mirror']=video_mirror
     tickets[test_id].update(sync=image,sync_id=key,started=False,calibrated=calibrated,
                             chart_sig=music_source.sig({'video':calibrated['chart']}),
                             sync_data={k:a[k] for k in keep if k in a})

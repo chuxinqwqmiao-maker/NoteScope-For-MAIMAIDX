@@ -329,7 +329,85 @@ def check_arc_recovery():
     print('PASS partial arcs, camera projection, occlusion, no timing line, negative scenes and ambiguity')
 
 
+def check_full_bezel_sampling():
+    """A clean, unflipped screen and a raised bezel occupy different planes."""
+    from unittest.mock import patch
+    try:import cv2,button_rim as br,timeline_frames as tf
+    except ImportError:return
+    ring=[.08,.08,.84,.84]
+    target=[.06,.09,.88,.06,.145,.94,.96,.86]
+    rect=[.08,.08,.92,.08,.08,.92,.92,.92]
+    screen=tf._initial(target,520,520)
+    expected=tf._project(screen,tf._MARKS)
+    frames=np.full((7,520,520),35,np.uint8)
+    for x,y in np.rint(expected).astype(int):
+        for gray in frames:cv2.circle(gray,(int(x),int(y)),7,220,-1)
+    meta=dict(video='synthetic',duration=35.,width=520,height=520)
+    info=dict(code='OK',hand_ring=ring,candidates=[dict(ring=ring,motion=.64,strength=.8)])
+    for case,seed in [('offset',rect),('aligned',target),('flash',rect),('blank',rect)]:
+        # Mock only the measured annulus. Fit the actual screen markers from pixels.
+        matrix=cv2.getPerspectiveTransform(br.CORNERS,np.float32(seed).reshape(4,2))
+        padded=br.project(matrix,br.CORNERS*br.MARGIN).reshape(-1).tolist()
+        bezel=dict(method='button_rings',quad=padded,ratio=1.36,inner=.9,outer=.6,votes=7,residual=.004)
+        images=frames.copy()
+        if case=='flash':images[1:]=35
+        if case=='blank':images[:]=35
+        with patch.object(sight,'sig',return_value='full-rings-'+case), \
+             patch.object(sight,'describe',return_value=info), \
+             patch.object(sight,'frames',return_value=images) as read, \
+             patch.object(sight,'marker_fit',return_value=None), \
+             patch.object(br,'detect',return_value=bezel):
+            view=sight.layout(meta,dict(scene='handcam'))
+            assert view['left_view']==bezel
+            if case in ('blank','flash'):
+                assert view['quad'] is None and view['marker_fit'] is None
+                continue
+            assert view['quad'] and view['quad']!=padded,case
+            assert view['marker_fit']['markers']>=6 and view['marker_fit']['votes']>=4
+            measured=tf._initial(view['quad'],520,520)
+            # Check the inner sample centers separately from the marker circle.
+            points=tf._MARKS*(.348/tf._RADIUS)
+            old=tf._project(tf._initial(rect,520,520),points)
+            actual=tf._project(screen,points)
+            errors=np.linalg.norm(tf._project(measured,points)-actual,axis=1)
+            assert errors.max()<3 and np.max(np.linalg.norm(old[4:7]-actual[4:7],axis=1))>12,errors
+            print('marker alignment',case,'before',np.linalg.norm(old-actual,axis=1).round(2),'after',errors.round(2))
+            assert sight.layout(meta,dict(scene='handcam',mirror='left-right'))==view
+            assert sight.layout(meta,dict(scene='handcam',quad=rect))['quad']==rect
+            assert sight.layout(meta,dict(scene='handcam',centers=[.5,.5,0]*8))['quad'] is None
+            assert sight.layout(meta,dict(scene='handcam',hand_ring=ring))['quad'] is None
+            assert read.call_count==1
+
+    # End-to-end optical fit in a portrait crop. Only the initial coarse
+    # region and source frames are supplied; both ring edges are detected.
+    for tilt in (.105,-.105):
+        images=[]
+        for n in range(7):
+            img,H=physical_keys(n=n,tilt=tilt)
+            camera=np.float64([[1.8,0,0],[0,1.8,280],[0,0,1]])@H
+            surface=camera@np.float64([[.9,0,.032],[0,.9,-.018],[0,0,1]])
+            img=cv2.copyMakeBorder(cv2.resize(img,(720,720)),280,280,0,0,cv2.BORDER_CONSTANT,value=22)
+            for x,y in np.rint(br.project(surface,tf._MARKS)).astype(int):
+                cv2.circle(img,(int(x),int(y)),6,240,-1)
+            images.append(img)
+        ring=[.215,.37,.57,.26]
+        info=dict(code='OK',hand_ring=ring,candidates=[dict(ring=ring,motion=.64,strength=.8)])
+        with patch.object(sight,'sig',return_value='portrait-rings-'+str(tilt)), \
+             patch.object(sight,'describe',return_value=info), \
+             patch.object(sight,'frames',return_value=np.stack(images)), \
+             patch.object(sight,'marker_fit',return_value=None):
+            view=sight.layout(dict(meta,width=720,height=1280),dict(scene='handcam'))
+        assert view['left_view']['method']=='button_rings'
+        assert view['quad'] and view['marker_fit']['markers']>=6
+        points=tf._MARKS*(.348/tf._RADIUS)
+        actual=br.project(surface,points)
+        measured=tf._project(tf._initial(view['quad'],720,1280),points)
+        errors=np.linalg.norm(measured-actual,axis=1)
+        assert errors.max()<3,errors
+        print('marker alignment portrait',tilt,'after',errors.round(2))
+
 if __name__=='__main__':
     run()
     check_button_rings()
     check_arc_recovery()
+    check_full_bezel_sampling()

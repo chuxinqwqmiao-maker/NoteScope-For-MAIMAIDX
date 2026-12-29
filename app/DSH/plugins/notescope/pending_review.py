@@ -13,6 +13,9 @@ from PIL import Image, ImageDraw, ImageFont
 COUNT = 4
 MAX_PENDING_PERCENT = 8
 RATE_REASON = "pending_rate_exceeded"
+OMIT_REASONS = {"outside_frame": "判定中心出画", "same_key_overlap": "同位置判定过密",
+                "insufficient_frames": "缺少两帧不同的有效画面"}
+SAME_KEY_GAP = .115
 GRADES = ("CRITICAL_PERFECT", "PERFECT", "GREAT", "GOOD", "MISS", "UNCERTAIN")
 OFFSETS = (-0.105, -0.035, 0.025, 0.085, 0.145, 0.215, 0.285, 0.365)
 # Keep eight tiles, including two before the early slide banner vanishes
@@ -25,7 +28,7 @@ INSTRUCTION = (
     "星尾先查 F1–F3 的提前判定条和等级小字，与同键星头分开。TOUCH 查 F5–F8 手移开时的原字，排除邻键。"
     "星星尾灰条 TOO LATE 填 MISS 和 too_late=true。FAST/LATE 单独出现不能定等级。"
     "遮挡、残影、只有特效、相邻音符难区分或看不清均填 UNCERTAIN，省略 frames。"
-    "outside_frame 表示判定中心已出画，保留 UNCERTAIN。禁止按分数反推。按 next_action 继续到结束。图没显示可重新 show，无法看图用 finish 保留待核。"
+    "禁止按分数反推。按 next_action 继续到结束。图没显示可重新 show，无法看图用 finish 保留待核。"
 )
 
 
@@ -64,6 +67,41 @@ def begin(job, enabled):
     enforce_limit(job)
 
 
+def _remaining(state):
+    """Keep the first-pass denominator and the number of real submissions immutable here."""
+    omitted = {i for group in state.get("omitted", {}).values() for i in group}
+    return [i for i in state["ids"] if i not in omitted][state["cursor"]:]
+
+
+def _close_if_empty(state):
+    if not _remaining(state):
+        state["state"] = "complete" if state["cursor"] else "skipped"
+
+
+def _screen(job, state):
+    """Remove only notes that read_vote unconditionally refuses, including on old snapshots."""
+    if "omitted" in state:
+        return
+    queued = set(state["ids"][state["cursor"]:])
+    outside, overlap, last = set(), set(), {}
+    for row in job["rows"]:  # make_rows orders by judgement time, not by note ID.
+        if row.get("outside_frame"):
+            outside.add(row["i"])
+        if "label" not in row or "q" not in row:
+            continue
+        lane = (row["label"], "slide" in row)
+        other = last.get(lane)
+        if other is not None and abs(row["q"] - other["q"]) < SAME_KEY_GAP:
+            overlap.update((row["i"], other["i"]))
+        last[lane] = row
+    omitted = {}
+    for reason, ids in (("outside_frame", outside), ("same_key_overlap", overlap - outside)):
+        if queued & ids:
+            omitted[reason] = sorted(queued & ids)
+    state["omitted"] = omitted
+    _close_if_empty(state)
+
+
 def enforce_limit(job):
     """Use the original queue even after resuming a partially reviewed task."""
     s = job.get("pending_review")
@@ -71,6 +109,8 @@ def enforce_limit(job):
         return
     total, count = len(job["rows"]), len(s["ids"])
     if not total or count * 100 <= MAX_PENDING_PERCENT * total:
+        if s["state"] == "awaiting":
+            _screen(job, s)
         return
     # No crop, review prompt, retry or new decision for an over-limit queue.
     if s["state"] == "awaiting":
@@ -97,6 +137,12 @@ def summary(job):
         out.update(reason=RATE_REASON, notice=(
             f"首轮 {count}/{total} 颗待核（{rate}），超过 {MAX_PENDING_PERCENT}% 上限。"
             f"为节省 token，已跳过{step}。剩余待核保留，不计入已确认掉分。建议检查取景和校时。"))
+    elif s.get("omitted"):
+        counts = {reason: len(ids) for reason, ids in s["omitted"].items()}
+        out.update(not_sent=sum(counts.values()), not_sent_reasons=counts)
+        if s["state"] != "awaiting":
+            parts = "、".join(f"{OMIT_REASONS[k]} {n} 颗" for k, n in counts.items())
+            out["notice"] = f"有 {out['not_sent']} 颗无法可靠复核，未发送给 AI，仍保留待核（{parts}）。"
     return out
 
 
@@ -112,7 +158,10 @@ def delivery_notice(out):
     notice = (review.get("ai_review") or {}).get("notice")
     if notice:
         out["notice"] = notice
-        out["instruction"] += " 答复务必告知 notice 中的首轮待核数、比例和跳过 AI 复核的原因。不要另行补判。"
+        if review["ai_review"].get("reason") == RATE_REASON:
+            out["instruction"] += " 答复务必告知 notice 中的首轮待核数、比例和跳过 AI 复核的原因。不要另行补判。"
+        else:
+            out["instruction"] += " 说明 notice 中未发送复核的数量和原因。不要另行补判。"
 
 
 def awaiting(job):
@@ -147,6 +196,8 @@ def result(job, data=None):
             data["notice"] = data["ai_review"]["notice"] + (
                 "至少一半音符待核，无法可靠估算达成率，未检出掉分不代表全准。" if data.get("low_coverage") else "")
             data["instruction"] += " 向用户说明 notice 中的原因。禁止再取待核图或另行复核。"
+        elif data["ai_review"].get("notice"):
+            data["notice"] = (data.get("notice") or "") + data["ai_review"]["notice"]
     return data, None
 
 
@@ -175,10 +226,51 @@ def capture(job, rows):
             raise ValueError("NS_TASK_STOPPED")
         local = dict(job, rows=batch, temporal_models={}, _motion_cache=job.setdefault("_motion_cache", {}))
         with timeline_frames.Sampler(local, mr) as reader:
-            tiles.update(reader.frames(job["m"], job["area"], batch))
+            tiles.update(reader.frames(job["m"], job["area"], batch, single_pass=True))
         for r in batch:
             samples[r["i"]] = r["times"]
     return samples, tiles
+
+
+def _valid_pair(window, tail, evidence, a, b):
+    times, hashes = evidence
+    t, u = times[a], times[b]
+    return (window[0] <= t < u < window[1] and hashes[a] != hashes[b]
+            and .005 < u - t <= (.205 if tail else .155))
+
+
+def _page(job, state):
+    """Fill gaps locally. A retained row must never count as an AI submission."""
+    import model_review as mr
+
+    queue = _remaining(state)
+    indices = {r["i"]: r for r in job["rows"]}
+    chosen, tiles, evidence = [], {}, {}
+    offset = 0
+    while len(chosen) < COUNT and offset < len(queue):
+        if mr.stopped(job):
+            raise ValueError("NS_TASK_STOPPED")
+        ids = queue[offset:offset + COUNT - len(chosen)]
+        offset += len(ids)
+        if any(i not in indices or i not in job["pending"] for i in ids):
+            raise ValueError("待核页已变化，请核对当前任务。")
+        rows = [indices[i] for i in ids]
+        samples, batch = capture(job, rows)
+        for r in rows:
+            i = r["i"]
+            hashes = [sha256(batch[i, k].tobytes()).hexdigest() for k in range(8)]
+            proof = samples[i], hashes
+            if not any(_valid_pair(job["window"], "slide" in r, proof, a, b)
+                       for b in range(1, 8) for a in range(b)):
+                state["omitted"].setdefault("insufficient_frames", []).append(i)
+                continue
+            chosen.append(r)
+            evidence[i] = proof
+            for k in range(8):
+                tiles[i, k] = batch[i, k]
+    if mr.stopped(job):
+        raise ValueError("NS_TASK_STOPPED")
+    return chosen, tiles, evidence
 
 
 def show(job):
@@ -188,11 +280,11 @@ def show(job):
         raise ValueError("本轮已结束或跳过待核复核。")
     state = job["pending_review"]
     start = state["cursor"]
-    ids = state["ids"][start:start+COUNT]
-    rows = [r for r in job["rows"] if r["i"] in ids]
-    if [r["i"] for r in rows] != ids or not set(ids).issubset(job["pending"]):
-        raise ValueError("待核页已变化，请核对当前任务。")
-    samples, tiles = capture(job, rows)
+    job.pop("_pending_page", None)
+    rows, tiles, evidence = _page(job, state)
+    if not rows:
+        _close_if_empty(state)
+        return result(job)
     pin = str(100000 + secrets.randbelow(900000))
     canvas = Image.new("RGB", (1480, 58+203*len(rows)), "#111827")
     draw = ImageDraw.Draw(canvas)
@@ -200,7 +292,6 @@ def show(job):
     draw.text((14, 8), "READ   "+pin, font=font(size=32), fill="#f5e568")
     draw.text((395, 16), "NoteScope    /    Pending notes       F1 - F8    /    relative time in ms",
               font=font(size=20), fill="white")
-    evidence = {}
     notes = []
     for n, r in enumerate(rows):
         i, q = r["i"], r["q"]
@@ -209,24 +300,24 @@ def show(job):
         title = f"#{i}      {q:.3f}s      {r['kind']}     {r['label']}     " + ("SLIDE END" if tail else "")
         draw.text((13, y), title, font=font(size=19), fill="#76f6ef")
         notes.append(dict(noteId=i, kind=r["kind"], lane=r["label"], slide_end=tail, q=round(q, 4)))
-        if r.get("outside_frame"):
-            notes[-1]["outside_frame"]=True
         if tail:
             notes[-1]["route"]=str(r["slide"].get("start",""))+r["slide"].get("route","")
-        hashes = []
-        for k, t in enumerate(samples[i]):
+        for k, t in enumerate(evidence[i][0]):
             tile = tiles[i, k]
-            hashes.append(sha256(tile.tobytes()).hexdigest())
             x = 8 + k*183
             canvas.paste(tile, (x, y+26))
             draw.text((x+4, y+169), f"F{k+1}    {(t-q)*1000:+.0f} ms", font=font(size=16),
                       fill="#ffd095" if t < q else "#d1dcea")
-        evidence[i] = (samples[i], hashes)
     picture = server.picture(canvas)
     # Excluded from session_store snapshots. Resuming requires a newly drawn page.
     job["_pending_page"] = dict(code=pin, evidence=evidence, cursor=start)
     return dict(state="pending_review", review_id=job["id"], next_action="notescope_pending",
                 action="submit", notes=notes, ai_review=summary(job), instruction=INSTRUCTION), picture
+
+
+def _shared_frames(t, u, other):
+    """Use the same time margin within a page and across submitted pages."""
+    return t <= other["evidence_time"] + .045 and other["onset"] <= u + .045
 
 
 def read_vote(job, row, item, evidence):
@@ -255,13 +346,10 @@ def read_vote(job, row, item, evidence):
     if "direction" in item and (item["direction"] not in ("FAST", "LATE") or
                                 g not in ("PERFECT", "GREAT", "GOOD")):
         raise ValueError("该判定的快慢标记无效。")
-    times, hashes = evidence
     a, b = (k-1 for k in pair)
-    t, u = times[a], times[b]
-    low, high = job["window"]
-    if (not low <= t < u < high or hashes[a] == hashes[b] or
-            not 0.005 < u-t <= (0.205 if tail else 0.155)):
+    if not _valid_pair(job["window"], tail, evidence, a, b):
         return None, "insufficient_frames"
+    t, u = evidence[0][a], evidence[0][b]
     touch = row["kind"] == "TOUCH"
     early = (tail and t < q-.19 and q-.37 <= t and u < q+.02 and
              item.get("direction") == "FAST" and g in ("GREAT","GOOD") and
@@ -286,9 +374,12 @@ def read_vote(job, row, item, evidence):
         onset = other_v.get("onset")
         if onset is not None and other_v["grade"] == g and t-0.096 <= onset <= u+0.060:
             return None, "already_assigned"
+        if (other_v.get("source") == "ai_pending" and onset is not None and
+                other_v.get("evidence_time") is not None and _shared_frames(t, u, other_v)):
+            return None, "shared_evidence"
         if ("slide" in other) == tail:
             delta = other["q"]-q
-            if (abs(delta) < 0.115 or 0 < delta <= t-q+0.040 or
+            if (abs(delta) < SAME_KEY_GAP or 0 < delta <= t-q+0.040 or
                     (delta < 0 and t-other["q"] < 0.135)):
                 return None, "same_key_overlap"
     stamps = neural.evidence_times(row)
@@ -331,8 +422,7 @@ def submit(job, args):
         for j, other in votes.items():
             if i >= j or rows[i]["label"] != rows[j]["label"]:
                 continue
-            if (v["onset"] <= other["evidence_time"]+0.045 and
-                    other["onset"] <= v["evidence_time"]+0.045):
+            if _shared_frames(v["onset"], v["evidence_time"], other):
                 rejected[i] = rejected[j] = "shared_evidence"
     # Build the complete next state before changing any live result.
     next_job = dict(job, pending=job["pending"].copy(), marks=job["marks"].copy(),
@@ -356,8 +446,7 @@ def submit(job, args):
     state["applied"] += len(allowed)-len(rejected)
     state["lost"] += losses
     job.pop("_pending_page")
-    if state["cursor"] == len(state["ids"]):
-        state["state"] = "complete"
+    _close_if_empty(state)
     return dict(applied=sorted(allowed-set(rejected)), retained=dict(Counter(rejected.values())))
 
 

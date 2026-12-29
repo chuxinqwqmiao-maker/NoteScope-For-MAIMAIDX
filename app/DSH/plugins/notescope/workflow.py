@@ -70,7 +70,7 @@ def preedit(m,p,x,mix):
     # No grade claims are carried forward from an input project.
     for name in ('achievement','model_review','score_review','score_trace','combo','max_combo','rank','mix'):plan.pop(name,None)
     plan.update(events=[],window=[start,stop],clip=True,judge_style='lettering',effects=False,theme='circle')
-    if x.get('quad'):plan['quad']=x['quad']
+    if x.get('quad') and not view.get('quad'):plan['quad']=x['quad']
     core.enrich(plan)
     at=next((r['q'] for r in mr.make_rows(m,p,view,x) if r['q']>=start),start)
     with tempfile.TemporaryDirectory(prefix='NS-Preedit-') as temp:
@@ -287,6 +287,7 @@ def resume(x,host):
         if inference:raise ValueError('独立测试请先指定 note_ids 开启视觉复核')
         edits=studio.revise(copy.deepcopy(source),studio.read(x['decisions_file']))
     view={k:p.get(k) for k in ('ring','capture','scene','quad','cabinet')}
+    if 'video_mirror' in p:view['video_mirror']=p['video_mirror']
     a,b=p['window'];args=dict(start=a,seconds=b-a,**view)
     if 'centers' in p['model_review']:args['centers']=p['model_review']['centers']
     rows=mr.make_rows(m,p,view,args)
@@ -345,6 +346,12 @@ def resume(x,host):
     mode=focused.scope(x)
     if mode=='full' and not ids:ids={r['i'] for r in rows}
     args.update(hand_ring=view['ring'],chart=str(folder/'review.notescope.json'),scope='full' if not p.get('clip') else 'clip')
+    # The saved quad already points into the raw source. Layout applies
+    # video_mirror again when the reopened project is exported.
+    for field in ('mirror','video_mirror'):
+        if field in p:args[field]=p[field]
+    if args.get('quad') and p.get('video_mirror','none')!='none':
+        args['quad']=core.mirror_quad(args['quad'],p['video_mirror'])
     server.bind_audio(j,args,None)
     if p.get('mix'):
         j.update(reuse_mix=str(folder/'NoteScope.mp4'),mix_meta=p['mix'])

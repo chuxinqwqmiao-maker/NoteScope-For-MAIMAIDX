@@ -170,6 +170,46 @@ def check_header():
             assert html.count('id="'+field+'"')==1
 
 
+def check_mirror_badges():
+    from copy import deepcopy
+    import arcade
+    from PIL import ImageChops
+
+    base = dict(make(), title="Mirror sample", difficulty="DX MASTER 14+", chart_id=11818)
+    game = {"none": "", "left-right": "左右反", "up-down": "上下反", "both": "全反"}
+    with tempfile.TemporaryDirectory() as tmp:
+        def view(p):
+            before = deepcopy(p)
+            recap.write_page(Path(tmp), p, 0, 14, 6)
+            html = (Path(tmp)/"review.html").read_text("utf8")
+            data = json.JSONDecoder().raw_decode(html.split("const data=", 1)[1])[0]
+            panel = arcade.frame(p, 6, 6)
+            assert before == p
+            return data, panel
+
+        old, normal = view(base)
+        assert "mirrorBadge" not in old
+        # Unchecked candidates, retired values and older projects have no active badge.
+        for mode in ("", None, False, "auto", "unknown", ["both"]):
+            assert not recap.mirror_badge(dict(mirror=mode, video_mirror="both",
+                                                timing_hint={"mirror": "both"}))
+        for m, chart in game.items():
+            reference = None
+            for v in ("none", "left-right", "up-down", "both"):
+                data, panel = view(dict(base, mirror=m, video_mirror=v))
+                assert ("mirrorBadge" in data) == bool(chart)
+                if chart:
+                    assert data.pop("mirrorBadge")["label"] == "谱面镜像 · " + chart
+                assert data == old
+                if reference is None:
+                    reference = panel
+                assert ImageChops.difference(reference, panel).getbbox() is None
+                bounds = ImageChops.difference(normal, panel).getbbox()
+                assert bool(bounds) == bool(chart)
+                if bounds:
+                    assert bounds[1] >= 46 and bounds[3] <= 102, bounds
+
+
 def check_local_assets():
     # Exercise the real resource loader with a tiny, disposable archive.
     import io, os, zipfile
@@ -369,6 +409,7 @@ if __name__ == "__main__":
     check_page()
     check_share()
     check_header()
+    check_mirror_badges()
     check_local_assets()
     check_technique()
     check_simai()

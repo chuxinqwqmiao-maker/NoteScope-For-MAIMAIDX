@@ -185,7 +185,7 @@ def eligible(row):
     return (row.get('kind') in ('SLIDE','BREAK') and not meta.get('stack_ids')
             and meta.get('shape') in ('normal','wifi') and meta.get('start') in range(1,9)
             and key in tuple('12345678') and isinstance(route,str) and route.endswith(key)
-            and (meta['shape']=='wifi')==route.endswith('w'+key))
+            and (meta['shape']=='wifi')==route.endswith(('w'+key,'W'+key)))
 
 
 def inspect(row, times, tiles, probs, span, fps, masked, trace, original=None):

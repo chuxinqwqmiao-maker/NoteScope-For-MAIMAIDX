@@ -3,7 +3,7 @@ import io,time,uuid,math
 import slide_review
 import numpy as np
 from PIL import Image
-from core import box,frame
+from core import box,frame,mirror_quad,mirror_mask
 from music_source import sig
 samples={};tickets={}
 class Reject(ValueError):
@@ -435,16 +435,20 @@ def confirm_ring(meta,hint):
 
 
 def button_fit(meta,ring):
-    """Cache the physical button fit independently from the note sampling plane."""
+    return _button_geometry(meta,ring)[0]
+
+
+def _button_geometry(meta,ring):
+    """Cache both fits, never the source frames. The bezel alone is display-only."""
     if not meta.get('video'):
-        return
+        return None,None
     key=sig(meta),tuple(ring)
     if key in _button_fits:
         return _button_fits[key]
     try:
         import button_rim
     except ImportError:
-        return
+        return None,None
     import subprocess
     # Portrait overviews can shrink the bezel to a few pixels. Recheck the
     # same physical area at source detail, never by upscaling the thumbnail.
@@ -456,15 +460,32 @@ def button_fit(meta,ring):
                   round(344/max(.1,ring[2])))
         if ring[2]*samples.shape[2]<190 and width>1.25*samples.shape[2]:
             try:
-                result=button_rim.detect(_detail_frames(meta,width),ring)
+                detail=_detail_frames(meta,width)
+                result=button_rim.detect(detail,ring)
+                if result:samples=detail
             except errors:
                 pass
         if not result:result=button_rim.detect(samples,ring)
     except errors:
         result=None
+    plane=None
+    if result and result['votes']>=4:
+        try:
+            import rim_alignment
+            # Undo the close-up's plastic margin in cabinet coordinates.
+            # The resulting corners only guide the search for screen dots.
+            corners=button_rim.CORNERS
+            matrix=button_rim.cv2.getPerspectiveTransform(corners*button_rim.MARGIN,
+                                                        np.float32(result['quad']).reshape(4,2))
+            seed=button_rim.project(matrix,corners).ravel().tolist()
+            x,y,w,h=ring
+            rect=[x,y,x+w,y,x,y+h,x+w,y+h]
+            plane=rim_alignment.refine_arc_plane(samples,seed,baseline=rect)
+        except (ImportError,RuntimeError,*errors):
+            pass
     if len(_button_fits)>=24:_button_fits.pop(next(iter(_button_fits)))
-    _button_fits[key]=result
-    return result
+    _button_fits[key]=(result,plane)
+    return result,plane
 
 
 def _physical_handcam(meta,info):
@@ -715,7 +736,22 @@ def layout(meta,args):
         if max(abs(corners[0]-corners[4]),abs(corners[1]-corners[3]))>.002:quad=corners
     display=(physical if physical and not args.get('quad') and not cap else
              display_view(meta,scene,ring,args.get('quad'),bool(fitted)))
+    if (not (quad or cap or physical or args.get('centers') or args.get('hand_ring') or args.get('ring'))
+            and display and display.get('method')=='button_rings'):
+        _,plane=_button_geometry(meta,focus)
+        if plane:quad=plane['quad'][:]
+    # The raw image can itself be reversed, independently of the game's
+    # chart setting. Correct both planes in the original sampling pass.
+    video_mirror=args.get('video_mirror','none')
+    if mirror_mask(video_mirror):
+        if not quad:
+            x,y,w,h=focus
+            quad=[x,y,x+w,y,x,y+h,x+w,y+h]
+        quad=mirror_quad(quad,video_mirror)
+        if display:
+            display=dict(display,quad=mirror_quad(display['quad'],video_mirror))
     return dict(scene=scene,ring=ring,capture=cap,cabinet=side,quad=quad,left_view=display,
+                video_mirror=video_mirror,
                 focus_source='capture' if cap else 'handcam',focus_roundness=fitted.get('roundness'),
                 marker_fit={k:v for k,v in plane.items() if k!='quad'} if plane else None)
 

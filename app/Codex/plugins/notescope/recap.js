@@ -415,7 +415,13 @@ function createRecap(data, video, renderRows, playMark, clearMark) {
     dot(79,55,24,'#28d6df'); dot(79,55,17,ink); dot(79,55,10,'#ff59a6');
     text('NoteScope   /   手元复盘',123,66,31,white);
     c.restore();
-    text(modeName(),jacket?686:561,65,26,'#96f2f0',true,'left',jacket?435:585);
+    const mirror = data.mirrorBadge;
+    const modeX = jacket ? 686 : 561;
+    text(modeName(),modeX,mirror?40:65,26,'#96f2f0',true,'left',jacket?435:585);
+    if (mirror) {
+      box(modeX,51,206,36,11,mirror.fill);
+      text(mirror.label,modeX+103,77,22,mirror.ink,true,'center',190);
+    }
     text(data.title,jacket?197:56,137,49,white,true,'left',jacket?625:770);
     text(status,1620,65,27,'#ffdf76',true,'right',475);
     const headings = [['谱面类型',chartKind,910,110], [chart.level_value?'难度 · 定数':'难度 · 等级',chartRank+' '+chartValue,1115,268],
@@ -532,7 +538,8 @@ function createRecap(data, video, renderRows, playMark, clearMark) {
         '候选重叠或读数不全时，请在复核页回看对应区间。';
       text(line,92,1429,26,purple,true,'left',1470);
     }
-    cv.setAttribute('aria-label',data.title+'，'+status+(sparse?'，达成率未知，检出掉分 ':'，掉分 ')+total.drops+' 颗，待核 '+total.pending+' 颗');
+    const description = mirror ? '，'+mirror.label : '';
+    cv.setAttribute('aria-label',data.title+description+'，'+status+(sparse?'，达成率未知，检出掉分 ':'，掉分 ')+total.drops+' 颗，待核 '+total.pending+' 颗');
   }
   const ready=Promise.all([
     ...Object.values(assets).map(img=>img.decode().catch(()=>{})),

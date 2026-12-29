@@ -12,7 +12,7 @@ const focused = ' 启动传 review_scope=focused 和 chain=true，已知百分�
 const full = ' 用户明确要求全量，启动传 review_scope=full。仅看到 READ 页时用 notescope_model_read 提交，看到 VERIFY 页用 notescope_verify。done 后核分。'
 const check = ' state=score_review 时按 next_action 用 notescope_reconcile。action=check 看首尾达成率，action=next 传实读 actual、score_source、whole_chart，片段另传同段 baseline。0% 起加用 score_mode=accumulate，途中实读填 checkpoints，圆屏上沿 CP、P、GREAT、GOOD、MISS 累计数填 counter_points，只报能看清的列。整曲结算完整的五行明细才传 result_table。计数差额与候选键位只用来定位复核窗口。看不清传 score_source=unreadable。二分最早差异，need_checkpoint 时用 next 和 checkpoint={t,score} 只补一个清晰中点，勿重发历史。仅对 state=verify 当前编号提交 notescope_verify，verify 返回下一张图时直接核对这组，避免重复调用 next。按重算结果依次查下一处。next_action=finish 或证据不足时 action=finish。达到用户给出的 token 预算或手动暂停时停止扩查，禁止自行恢复、换工具拆图或追加预算。未核平仍交付并报告实读、区间、首处疑点与人工复核提示。'
 const evidence = ' 核实本键新星簇，粉 GREAT、绿 GOOD，报 effect=pink 或 green。TAP 快慢只表方向，绝赞本颗新快慢至少已落，配黄星报 PERFECT 和 effect=yellow。遮挡查灯、残星与顶屏，排除同键残留和 TAP 与绝赞串判。星簇快慢不标框。滑尾实读 slide_text，灰色 TOO LATE 记 MISS，不带方向也不标框。弧条 slide_shape=wifi，直条 normal，快慢不定级，另读 GREAT/GOOD 小字。stack_ids 各自核实，多条确实一起掉分分别传 stacked=true，一根 WiFi 只计一次。非滑尾延迟 MISS 查 F4–8 原字，同键同类共用一处时只报一次 shared_miss=true，归属不清留 UNCERTAIN。不得仅凭分数或连击推断。'
-const test = '公开版 /ns test 独立测试。第一步只调用一次 notescope_ready，传 video。若返回 ring_review，直接看三张原图，确认手和实体外键后，仅用 ring_args 加 hand_ring=[左,上,宽,高] 调 notescope_chart。按单张图 0–1 框出外键内缘以内的可见圆屏，出画处框到图边。收到 ring_verified 才沿用 layout_args 继续查谱。看不清或核验失败就停止，勿猜、勿重开 ready。直接查看随结果内嵌的图，不用 read_image。核实手元、完整曲名（保留标点）、谱种与难度。直接用插件查谱，勿手工搜索或原样反复重试。difficulty 只填难度名。传 video、test_id、scene、title、chart_type(dx/standard)、difficulty 给 notescope_chart，省略 chart 就会复用已验缓存或自动查国服，缺少该曲、谱种或难度才查日服，核验后缓存。用户指定文件时传 chart、level。图未显示仅用同一 video、test_id 调 notescope_chart，传 replay=overview 或 sync。曲名不清时先沿用 video、test_id 调 notescope_chart 传 replay=title 补看曲名卡和结算。仍不清楚再单独用 identify=true 查曲库，可传部分 title，省略时仅在本机读曲名卡。候选不作定论，必要时请玩家补充。同名时按曲师、BPM、物量确认后传 chart_id。只有确认地区才指定 chart_region=cn 或 jp。确认后去掉 identify 和 replay，沿用原编号查谱，不重开 ready。直接看首中尾校时图，沿用返回的 chart、level。不得用脚本下载、遍历目录、另行拆图或用 OCR 补判。无可靠匹配时核实本地候选，缺谱或校时证据不足则说明并停止。把 ready 的 meter_ref 传给 music_search 和 test 统计耗时。确认校时后把 test_args 里的 video、sync_id 和 audio_args 里的 reference_id、require_music 合并，附上任务与计量编号调用 notescope_test。校时值已由本机保管，不传 test_id，勿追加谱面字段、offset、anchors 或 mirror。只有 NS_TEST_ARGUMENTS 表示尚未启动，可保留原编号更正参数，成功后不得重复推理。先在本机运行 ONNX、R8 和可用的 R16。首轮待核率超过 8% 时，按 render_args 直接预览和导出，向用户说明 notice 中的待核比例与原因，禁止另取图补判。有 next_action=notescope_pending 时，用 pending_args 调 notescope_pending，直接读内嵌 READ 图。逐页 submit 本页每颗编号和判定，看清同一等级且能唯一归属才附上两个帧号，否则填 UNCERTAIN。仅 FAST 或 LATE 不定等级。无图可 show，无法看图用 finish 保留待核。用户明确要求纯本地判定时，给 notescope_test 传 ai_review=false。收到 render_args 后再预览和导出。禁止另行截帧、读文件、OCR 补判、按分数反推或入库。推理失败或已暂停立即停止。成功后用 render_args，按实际整曲或片段补 scope 和本机新目录 output_dir，先 preview=true 再 preview=false。两次参数一致，勿自行补判或补填结算。预览已返回图片时直接检查图，不另读文件。正式导出 running 时仅用 notescope_status 传 job 至终态，由本地脚本等待，勿另用 wait_agent、cua_run_code、文件工具、task 或 info 等待。只交付插件正式输出，失败时保留断点，报告任务号和原错误，禁止自行制作 HTML 或剪片替代。正式导出 done 后，按返回的 present_args 只调用一次 present 展示本轮观看文件。随后直接答复，缺项说明，不再调用任何工具，不查询资源、目录、插件或用量，不列出工程和原片。报告覆盖率、待核数，覆盖率不能当作准确率。'
+const test = '公开版 /ns test 独立测试。第一步只调用一次 notescope_ready，传 video。若返回 ring_review，直接看三张原图，确认手和实体外键后，仅用 ring_args 加 hand_ring=[左,上,宽,高] 调 notescope_chart。按单张图 0–1 框出外键内缘以内的可见圆屏，出画处框到图边。收到 ring_verified 才沿用 layout_args 继续查谱。看不清或核验失败就停止，勿猜、勿重开 ready。直接查看随结果内嵌的图，不用 read_image。核实手元、完整曲名（保留标点）、谱种与难度。直接用插件查谱，勿手工搜索或原样反复重试。difficulty 只填难度名。仅在正式查谱校时的 notescope_chart 传镜像选项。谱面镜像用 mirror，原片连文字都翻转时用 video_mirror。两者独立，不反、左右反、上下反、全反分别为 none、left-right、up-down、both。未指定时省略，让本机核实谱面方向，视频默认不翻。传 video、test_id、scene、title、chart_type(dx/standard)、difficulty 给 notescope_chart，省略 chart 就会复用已验缓存或自动查国服，缺少该曲、谱种或难度才查日服，核验后缓存。用户指定文件时传 chart、level。图未显示仅用同一 video、test_id 调 notescope_chart，传 replay=overview 或 sync。曲名不清时先沿用 video、test_id 调 notescope_chart 传 replay=title 补看曲名卡和结算。仍不清楚再单独用 identify=true 查曲库，可传部分 title，省略时仅在本机读曲名卡。候选不作定论，必要时请玩家补充。同名时按曲师、BPM、物量确认后传 chart_id。只有确认地区才指定 chart_region=cn 或 jp。确认后去掉 identify 和 replay，沿用原编号查谱，不重开 ready。直接看首中尾校时图，沿用返回的 chart、level。不得用脚本下载、遍历目录、另行拆图或用 OCR 补判。无可靠匹配时核实本地候选，缺谱或校时证据不足则说明并停止。把 ready 的 meter_ref 传给 music_search 和 test 统计耗时。确认校时后把 test_args 里的 video、sync_id 和 audio_args 里的 reference_id、require_music 合并，附上任务与计量编号调用 notescope_test。校时值已由本机保管，不传 test_id，勿追加谱面字段、offset、anchors 或 mirror。只有 NS_TEST_ARGUMENTS 表示尚未启动，可保留原编号更正参数，成功后不得重复推理。先在本机运行 ONNX、R8 和可用的 R16。首轮待核率超过 8% 时，按 render_args 直接预览和导出，向用户说明 notice 中的待核比例与原因，禁止另取图补判。有 next_action=notescope_pending 时，用 pending_args 调 notescope_pending，直接读内嵌 READ 图。逐页 submit 本页每颗编号和判定，看清同一等级且能唯一归属才附上两个帧号，否则填 UNCERTAIN。仅 FAST 或 LATE 不定等级。无图可 show，无法看图用 finish 保留待核。用户明确要求纯本地判定时，给 notescope_test 传 ai_review=false。收到 render_args 后再预览和导出。禁止另行截帧、读文件、OCR 补判、按分数反推或入库。推理失败或已暂停立即停止。成功后用 render_args，按实际整曲或片段补 scope 和本机新目录 output_dir，先 preview=true 再 preview=false。两次参数一致，勿自行补判或补填结算。预览已返回图片时直接检查图，不另读文件。正式导出 running 时仅用 notescope_status 传 job 至终态，由本地脚本等待，勿另用 wait_agent、cua_run_code、文件工具、task 或 info 等待。只交付插件正式输出，失败时保留断点，报告任务号和原错误，禁止自行制作 HTML 或剪片替代。正式导出 done 后，按返回的 present_args 只调用一次 present 展示本轮观看文件。随后直接答复，缺项说明，不再调用任何工具，不查询资源、目录、插件或用量，不列出工程和原片。报告覆盖率、待核数，覆盖率不能当作准确率。'
 
 // DSH commits usage on assistant/message. command/done only acknowledges queueing.
 // usageRoot() migrates legacy DSH usage during the migration period.
@@ -195,6 +195,27 @@ const originalAudio = ' 用户明确只保留原声，不检索或混入参考�
 const explicitMusic = ' 用户指定必须混入并对齐谱面确认音源。'+autoMusic+' 无法核实就停止，禁止仅原声交付。'
 const feedback = ' 导出保留 effects=true。预览确认实时达成率从 101% 扣除已识别失分，绝赞 PERFECT 闪橙、GREAT 闪粉、GOOD 闪绿、MISS 闪灰，星头和滑尾分别反馈。'
 
+const pathPattern=/(?:^|\s)@?(?:"(?:[A-Za-z]:[\\/]|\/)[^"\r\n]+?\.(?:mp4|mov|m4v|mkv|avi|webm)"|'(?:[A-Za-z]:[\\/]|\/)[^'\r\n]+?\.(?:mp4|mov|m4v|mkv|avi|webm)'|(?:[A-Za-z]:[\\/]|\/(?!ns(?:\s|$)))[^<>"'|?*\r\n]*?\.(?:mp4|mov|m4v|mkv|avi|webm))(?=\s|$)/ig
+const mirrorNames=new Map([['不反','none'],['左右反','left-right'],['上下反','up-down'],['全反','both']])
+function mirrorOptions(input){
+  // A direction inside a local path is never an instruction.
+  const paths=[...input.matchAll(pathPattern)]
+  const options={}
+  let error
+  const args=input.replace(/"[^"]*"|'[^']*'|(?:^|[\s，,。])(?:(--(?:video-)?mirror)(?:=([^\s，,。]*))?|(?:(原片|视频|画面|游戏|谱面)\s*)?(左右反|上下反|全反|不反))(?=[\s，,。]|$)(?:。(?=\s|$))?/gi,
+    (token,flag,value,subject,label,index)=>{
+      if((!flag&&!label)||paths.some(p=>index>=p.index&&index<p.index+p[0].length))return token
+      const key=/^(?:--video-mirror|原片|视频|画面)$/i.test(flag||subject)?'video_mirror':'mirror'
+      const mode=mirrorNames.get(label||value)??value?.toLowerCase()
+      if(!['none','left-right','up-down','both'].includes(mode))error='镜像方向请选择 none、left-right、up-down 或 both。'
+      else if(options[key]&&options[key]!==mode)error='同一项镜像方向冲突，请分别指定谱面和原片方向。'
+      else options[key]=mode
+      return ' '
+    }).trim()
+  const fields=Object.entries(options).map(([k,v])=>k+'='+v).join('、')
+  return {args,error,prompt:fields?' 本轮正式查谱校时调用 notescope_chart 时指定 '+fields+'。':''}
+}
+
 // A desktop may submit an attachment before the command as ordinary text.
 // Treat only the user's own request as intent, never an attachment name or file body.
 const unavailable='公开版已移除此指令。请附上视频，发送 /ns test 或直接说“分析手元”。'
@@ -231,7 +252,6 @@ function plainTest(message){
   if(!body||body.length>4096)return
   // Remove the local path before looking for intent or options. Never interpret a
   // filename as a command or budget. Prefix/suffix paths with spaces are common.
-  const pathPattern=/(?:^|\s)@?(?:"(?:[A-Za-z]:[\\/]|\/)[^"\r\n]+?\.(?:mp4|mov|m4v|mkv|avi|webm)"|'(?:[A-Za-z]:[\\/]|\/)[^'\r\n]+?\.(?:mp4|mov|m4v|mkv|avi|webm)'|(?:[A-Za-z]:[\\/]|\/(?!ns(?:\s|$)))[^<>"'|?*\r\n]*?\.(?:mp4|mov|m4v|mkv|avi|webm))(?=\s|$)/ig
   const paths=body.match(pathPattern)||[]
   if(paths.length>1)return
   const input=body.replace(pathPattern,' ').trim()
@@ -242,7 +262,8 @@ function plainTest(message){
   const parsed=commandBudget(cmd)
   const request=(parsed.error?cmd.replace(/\s+(?:budget[:：]|--budget\b).*$/i,''):parsed.args)
   let music=false,original=false,localOnly=false
-  const clean=request.replace(/(?:^|\s)(--music|--original|--原声|仅原声|只保留原声|--solo)(?=\s|$)/gi,(_,word)=>{
+  const mirrors=mirrorOptions(request)
+  const clean=mirrors.args.replace(/(?:^|\s)(--music|--original|--原声|仅原声|只保留原声|--solo)(?=\s|$)/gi,(_,word)=>{
     if(/^--music$/i.test(word))music=true
     else if(!/^--solo$/i.test(word))original=true
     return ' '
@@ -257,9 +278,10 @@ function plainTest(message){
   }).replace(/^[，,。\s]+|[，,。\s]+$/g,'')
   if((intent||!command)&&!actionRequest(intent))return
   if(parsed.error)return parsed
+  if(mirrors.error)return mirrors
   if(!hasVideo)return {error:needVideo}
   if(original&&music)return {error:'同时指定了 --music 和仅原声，请保留一种音频要求。'}
-  return {budget:parsed.budget,music,original,localOnly}
+  return {budget:parsed.budget,music,original,localOnly,mirrorPrompt:mirrors.prompt}
 }
 
 function bindTest(ctx,sessions,children,mobile) {
@@ -288,7 +310,7 @@ function bindTest(ctx,sessions,children,mobile) {
     if(mobile&&!mobile.ready())return {kind:'reject',text:(await mobile.doctor()).text}
     if(mobile&&args.music)return {kind:'reject',text:'手机版默认保留手元原声。'}
     const id=validId(msg.id)?msg.id:randomUUID()
-    const instruction=test+(args.localOnly?' 用户要求仅本地判定，notescope_test 必传 ai_review=false，不发待核图。':'')+' 本轮 notescope_ready 和 notescope_test 均传 usage_id='+id+
+    const instruction=test+args.mirrorPrompt+(args.localOnly?' 用户要求仅本地判定，notescope_test 必传 ai_review=false，不发待核图。':'')+' 本轮 notescope_ready 和 notescope_test 均传 usage_id='+id+
       '。启动测试传 task_id='+id +budgetPrompt(args.budget)+'。仅启动一次推理。'+
       (mobile?mobile.audio:args.original?originalAudio:args.music?explicitMusic:autoMusic)+feedback+
       ' 按交付要求用同一 review_id 和 mode=test 预览及导出。报告覆盖率、待核数和 usage.stages 各环节耗时、输入、缓存、输出、合计 token。列平均输入、输出、合计 token/s（含等待）、导出 fps 和倍速。空值写未知并附 meter_note。'
@@ -509,7 +531,7 @@ export function apply(ctx,{mobile}={}) {
     definitionId: 'dsh-notescope/ns',
     name: 'ns',
     description: '分析手元、复盘舞萌视频、查掉分，默认 /ns test，本地模型判定并导出。',
-    input: {hint: mobile?'[doctor|test|resume|usage|status|stop|help] <附件或 Ubuntu 文件路径> [budget:N]':'[test|resume|usage [UUID]|status|stop|help] [--music|--original] <视频附件或本地路径> [budget:N]', attachments: true},
+    input: {hint: mobile?'[doctor|test|resume|usage|status|stop|help] <附件或 Ubuntu 文件路径> [budget:N]':'[test|resume|usage [UUID]|status|stop|help] [--music|--original] [--mirror=方向] [--video-mirror=方向] <视频附件或本地路径> [budget:N]', attachments: true},
     handler({agent,rawInput,attachments=[],signal}) {
       if (signal?.aborted) return {kind:'error',text:'已取消'}
       const input=(rawInput??'').trim()
@@ -523,7 +545,7 @@ export function apply(ctx,{mobile}={}) {
       const state=tracker(agent.session)
       const control=/^(help|usage|status|stop)(?:\s+(.*))?$/i.exec(input)
       if (control && attachments.length) return {kind:'error',text:'/ns 状态、停止、帮助与统计命令不接收视频附件。'}
-      if (/^help(?:\s|$)/i.test(input)) return {kind:'success',text:'NoteScope · 发送视频和 /ns test，或直接说“分析手元”。单独 /ns 同样进入独立测试。\n/ns test [--music|--original] 视频 [budget:N]\n自动查谱校时，判定只用本地 ONNX，不自动补判或入库。--original 保留原声。默认只统计用量，限制时才在末尾写 budget:数字。\n/ns resume UUID 继续导出，/ns resume 加原工程和指定音符可复核。/ns status 查进度，/ns stop 暂停，/ns usage [UUID] 看用量。'}
+      if (/^help(?:\s|$)/i.test(input)) return {kind:'success',text:'NoteScope · 发送视频和 /ns test，或直接说“分析手元”。单独 /ns 同样进入独立测试。\n/ns test [--music|--original] [--mirror=方向] [--video-mirror=方向] 视频 [budget:N]\n可选 none（不反）、left-right（左右反）、up-down（上下反）、both（全反）。--mirror 设置谱面，原片文字也翻转时才用 --video-mirror。\n自动查谱校时，本地模型先判。只复核待核的音符，首轮待核超过 8% 直接按本地结果导出，不入训练库。--original 保留原声。默认只统计用量，限制时才在末尾写 budget:数字。\n/ns resume UUID 继续导出，/ns resume 加原工程和指定音符可复核。/ns status 查进度，/ns stop 暂停，/ns usage [UUID] 看用量。'}
       if (/^usage(?:\s|$)/i.test(input)) {
         const id=input.slice(5).trim()
         if (id && !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) return {kind:'error',text:'用法 /ns usage [UUID]'}
@@ -568,7 +590,9 @@ export function apply(ctx,{mobile}={}) {
       if(parsed.error)return {kind:'error',text:parsed.error}
       const budget=parsed.budget
       let solo=false
-      args=parsed.args.replace(/"[^"]*"|'[^']*'|\S+/g,word=>{
+      const mirrors=mode==='test'?mirrorOptions(parsed.args):{args:parsed.args,prompt:''}
+      if(mirrors.error)return {kind:'error',text:mirrors.error}
+      args=mirrors.args.replace(/"[^"]*"|'[^']*'|\S+/g,word=>{
         if(/^--solo$/i.test(word)){solo=true;return ''}
         return word
       }).trim()
@@ -615,7 +639,7 @@ export function apply(ctx,{mobile}={}) {
       const text='请使用 NoteScope。'+meter+(restore?
         (savedMode==='test'?'用 notescope_task action=resume 恢复本轮判定，按 next_action 继续 notescope_pending 或导出。':
         '先视觉自检。仅用 notescope_task action=resume 和新 vision_id、chain=true 恢复此任务。沿用原模式、窗口、判定与音轨，扫描恢复后仅补齐缺少的准备工作。禁止重新启动同一复核。聚焦阶段直接提交图片内的 VERIFY 数字和本页决定。每页只调用一次 notescope_verify。禁止读文件、执行脚本、read_image 和拆图。证据不足留 UNCERTAIN。'+check+evidence):
-        (mode==='test'?test:resume)+review+
+        (mode==='test'?test:resume)+mirrors.prompt+review+
         (mobile?mobile.audio:music?explicitMusic:original?originalAudio:mode==='test'?autoMusic:'')+feedback+
         (mode==='test'?'':' 导出全曲时仅填实读 achievement、max_combo 及 combo 徽章，未读到时省略。')+
         ' 完成后用同一 review_id、相同参数和 mode='+mode+

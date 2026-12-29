@@ -47,8 +47,14 @@ class Pad:
             if self.mode=="gap" and k==18:
                 r["times"][k-1] -= .10
             chip = np.full((40,64,3), value, np.uint8)
+            if value and self.mode!="same_crop":
+                chip[8,18] = self.reads
             if self.mode=="edge":
                 chip[:,14:-14] = 0
+            if self.mode=="frozen_core" and value:
+                chip[:,14:-14] = 22 + self.reads
+            if self.mode=="one_frozen_core" and value and self.reads!=1:
+                chip[:,14:-14] = 22 + self.reads
             tiles[r["i"],k] = chip
         return tiles
 
@@ -61,6 +67,7 @@ def fake_pair(kind, x):
 
 def gates():
     for mode in ("clean","one_view","duplicate","same_pts","gap","edge","stale","outside",
+                 "same_crop","frozen_core","one_frozen_core",
                  "known","conflict","same_pad","rival","failed"):
         job,row=touch()
         reader=opt.Reader("ready")
@@ -93,6 +100,19 @@ def gates():
             assert not job["pending"] and "R16" in neural.decision_source(hit)
         else:
             assert job["final"][5]["grade"]==("GREAT" if mode=="known" else "UNCERTAIN")
+    # Two copies of a single region cannot verify a MISS. No queries are needed.
+    job,row=touch()
+    sampler=Pad("clean")
+    with patch.object(sequence,"_touch",return_value=row):
+        reader=opt.Reader("ready")
+        reader.pair=fake_pair
+        reader.inspect("pad",job,row,sampler)
+        assert reader.info["state"]=="ready" and not reader.results and sampler.reads==0
+    # With no evidence in the first two views, the third view alone cannot win.
+    job["rows"]=[row]
+    sampler=Pad("stale")
+    reader.inspect("pad",job,row,sampler)
+    assert not reader.results and sampler.reads==2
     job,row=touch()
     optical=opt.Reader("ready")
     optical.results[6]=dict(kind="arrow",hint="星轨可见")

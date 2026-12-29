@@ -264,8 +264,146 @@ def gate_boundary():
     assert out["model_review"]["uncertain_count"] == 100 and "notice" in out
 
 
+def eligible_pages(tmp):
+    from PIL import Image
+
+    def fixture(count=8):
+        order = [7, 2, 3, 8, 1, 4, 5, 6] + list(range(9, 101))
+        rows = [dict(i=i, kind="TAP", q=float(n+1), label=str(i%8+1),
+                     times=[n+1.0, n+1.04], rect=[.1,.1,.2,.2], a=0.) for n,i in enumerate(order)]
+        targets = set(order[:count])
+        final = {i:neural.pending(i,"test") if i in targets else dict(noteId=i,grade="PERFECT") for i in order}
+        return dict(rows=rows, final=final, id="demo", model_id="fixture", pending=targets, marks={},
+                    task_id="fixture", host="test", mode_name="test", window=(0.,110.), area=[0,0,1,1],
+                    signals={i:[] for i in order})
+
+    def start(j, enabled=True):
+        pending.begin(j,enabled)
+        return pending.result(j,dict(render_args=dict(scene="handcam")))[0]
+
+    def reply(j, action, **fields):
+        with patch.object(mr,"get",return_value=j), patch.object(mr,"stopped",return_value=False):
+            return pending.handle(dict(review_id=j["id"],action=action,**fields))
+
+    def snapshot(j):
+        raw = json.loads(json.dumps(session_store.freeze(j,tmp)))
+        assert "_pending_page" not in raw
+        return session_store.thaw(raw,tmp,j["host"])
+
+    def submit(j, ids, good=None):
+        choices = [dict(noteId=i,grade="PERFECT",frames=[2,3]) if i==good else
+                   dict(noteId=i,grade="UNCERTAIN") for i in ids]
+        return reply(j,"submit",code=j["_pending_page"]["code"],decisions=choices)
+
+    def capture(j, rows):
+        times = {r["i"]:[r["q"]+.03*(k if r["i"]!=8 else 0) for k in range(8)] for r in rows}
+        images = {(i,k):Image.new("RGB",(180,140),(0 if i==3 else k,50,10))
+                  for i in times for k in range(8)}
+        return times,images
+
+    # Screening must never turn 9/100 into a billable 1/100.
+    with patch.object(pending,"capture",side_effect=AssertionError) as never:
+        too_many=fixture(9)
+        for r in too_many["rows"][:8]:r["outside_frame"]=True
+        info=start(too_many)
+        assert info["ai_review"]["reason"]==pending.RATE_REASON and "pending_args" not in info
+        assert "omitted" not in too_many["pending_review"]
+        clipped=fixture(1)
+        clipped["rows"][0]["outside_frame"]=True
+        info=start(clipped)
+        assert info["next_action"]=="notescope_render" and "pending_args" not in info
+        assert info["ai_review"]["not_sent_reasons"]=={"outside_frame":1}
+        assert info["ai_review"]["reviewed"]==0 and clipped["pending"]=={7}
+        assert "超过" not in info["notice"] and "未发送" in info["notice"]
+        assert start(fixture(),False)["ai_review"]["state"]=="disabled"
+        never.assert_not_called()
+
+    # Only 5 of 8 have a usable pair. IDs are not in timestamp order.
+    j=fixture()
+    j["rows"][1]["outside_frame"]=True
+    with patch.object(pending,"capture",side_effect=capture) as grabs:
+        assert start(j)["ai_review"]["initial_percent"]==8
+        data,image=reply(j,"show")
+        assert image and [n["noteId"] for n in data["notes"]]==[7,1,4,5]
+        assert [r["i"] for c in grabs.call_args_list for r in c.args[1]]==[7,3,8,1,4,5]
+        assert data["ai_review"]["not_sent_reasons"]=={"outside_frame":1,"insufficient_frames":2}
+        assert data["ai_review"]["reviewed"]==0 and len(j["pending"])==8
+        j=snapshot(j)
+        page,_=reply(j,"show")
+        assert page["notes"]==data["notes"]
+        page,image=submit(j,[7,1,4,5],good=1)
+        assert image and [n["noteId"] for n in page["notes"]]==[6]
+        assert page["ai_review"]["reviewed"]==4 and page["ai_review"]["applied"]==1
+        j=snapshot(j)
+        reply(j,"show")
+        info,pic=submit(j,[6])
+        assert not pic and info["next_action"]=="notescope_render"
+        ai=info["ai_review"]
+        assert (ai["initial"],ai["reviewed"],ai["not_sent"],ai["remaining"],ai["pages"])==(8,5,3,7,2)
+        assert ai["unreviewed"]==3 and ai["state"]=="complete" and not j["marks"]
+        assert j["pending"]=={2,3,4,5,6,7,8}
+        dest=tmp/"screened"
+        dest.mkdir()
+        neural.save(j,dict(source_stamp="fixture"),dest)
+        raw=json.loads((dest/"inference.json").read_text("utf8"))
+        assert raw["ai_review"]==ai and sum("ai_review" in r for r in raw["rows"])==5
+        assert {r["noteId"] for r in raw["rows"] if r.get("ai_not_sent")}=={2,3,8}
+        out=dict(model_review=raw,instruction="ok")
+        pending.delivery_notice(out)
+        assert info["notice"].endswith(out["notice"]) and "8%" not in out["notice"]
+
+        # With only frozen frames no PIN, AI page or implied submission may remain.
+        frozen=fixture(1)
+        frozen["rows"][0]["i"], frozen["rows"][2]["i"]=3,7
+        frozen["pending"]={3}
+        frozen["final"][7],frozen["final"][3]=dict(noteId=7,grade="PERFECT"),neural.pending(3,"test")
+        start(frozen)
+        out,img=reply(frozen,"show")
+        assert not img and "_pending_page" not in frozen and "pending_args" not in out
+        assert out["next_action"]=="notescope_render" and out["ai_review"]["reviewed"]==0
+        assert out["ai_review"]["not_sent_reasons"]=={"insufficient_frames":1}
+
+        # Resume a pre-screening checkpoint. Never erase an earlier submitted row.
+        old=fixture(6)
+        start(old)
+        old["pending_review"].pop("omitted")
+        old["pending_review"].update(cursor=4,pages=1)
+        old["rows"][0]["outside_frame"]=old["rows"][4]["outside_frame"]=True
+        page,_=reply(snapshot(old),"show")
+        assert [n["noteId"] for n in page["notes"]]==[4]
+        assert page["ai_review"]["reviewed"]==4 and page["ai_review"]["not_sent"]==1
+
+    # A resolved neighbor still competes for the same label. A head and tail do not.
+    for tail in (False,True):
+        j=fixture(1)
+        a,b=j["rows"][:2]
+        b.update(label=a["label"], q=a["q"]+.10)
+        if tail:b.update(slide=dict(shape="normal"),kind="SLIDE")
+        data=start(j)
+        assert ("pending_args" in data)==tail
+        if not tail:assert data["ai_review"]["not_sent_reasons"]=={"same_key_overlap":1}
+        else:
+            j["final"][b["i"]]=dict(grade="GREAT",source="ai_pending",onset=1.02,evidence_time=1.09)
+            _,why=pending.read_vote(j,a,dict(noteId=a["i"],grade="GOOD",frames=[1,2]),
+                                    ([1.03,1.08],["a","b"]))
+            assert why=="shared_evidence"
+
+
+def compact_reply():
+    import server
+    payload = dict(note="测试, 片段 1:05", levels=[1,2,3], verdict=dict(state="待核",frames=None))
+    image = dict(type="image",data="fixture")
+    with patch.object(server,"handle",return_value=(payload,image)):
+        reply=server.rpc(dict(method="tools/call",params=dict(name="notescope_pending")))
+    text,picture=reply["content"]
+    assert json.loads(text["text"])==payload and picture==image
+    assert len(text["text"])<len(json.dumps(payload,ensure_ascii=False))
+
+
 def exercise(tmp):
     gate_boundary()
+    compact_reply()
+    eligible_pages(tmp)
     gates(tmp)
     video,chart,model=tmp/"input.mp4",tmp/"notes.csv",tmp/"test.onnx"
     sp.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=400x400:duration=6:rate=30",

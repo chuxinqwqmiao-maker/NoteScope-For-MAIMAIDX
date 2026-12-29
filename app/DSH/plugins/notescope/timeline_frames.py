@@ -2,6 +2,7 @@
 No FPS conversion. All images stay in the requested interval and are fed to the
 same local models. When available, OpenCV can follow the eight rim fiducials.
 """
+from bisect import bisect_left
 from collections import deque
 from contextlib import closing
 from queue import Queue, Empty
@@ -396,43 +397,81 @@ class Sampler:
         while len(self.history)>1 and self.history[1][0]<self.keep:
             self.history.popleft()
 
-    def _advance(self, t):
+    def _next(self):
+        if self.done:
+            return None
         count = self.stats['frames']
-        while not self.done and (not self.history or self.history[-1][0]<t):
-            if count%60==0 and self.review.stopped(self.job):
-                raise ValueError('NS_TASK_STOPPED · 连续帧推理已取消。')
-            frame = next(self.stream,None)
+        if count % 60 == 0 and self.review.stopped(self.job):
+            raise ValueError('NS_TASK_STOPPED · 连续帧推理已取消。')
+        frame = next(self.stream, None)
+        if frame is None:
+            self.done = True
+            return None
+        s, _ = frame
+        if self.last_t is not None:
+            self.stats['max_gap'] = round(max(s - self.last_t, self.stats['max_gap']), 6)
+        self.last_t = s
+        self.stats['frames'] = count + 1
+        return frame
+
+    def _project_frame(self, stamp, data):
+        if cv2 is None:
+            return Image.fromarray(data), None
+        return _desk(self, data, stamp)
+
+    def _advance(self, t):
+        while not self.history or self.history[-1][0] < t:
+            frame = self._next()
             if frame is None:
-                self.done = True
                 break
-            count += 1
             s, data = frame
-            if self.last_t is not None:
-                self.stats['max_gap'] = round(max(s-self.last_t,self.stats['max_gap']),6)
-            self.last_t = s
             if s < self.keep-.1:
                 continue
-            if cv2 is None:
-                photo, lights = Image.fromarray(data), None
-            else:
-                photo, lights = _desk(self,data,s)
+            photo, lights = self._project_frame(s, data)
             self.history.append((s,photo,lights))
             if len(self.history)>420:
                 raise ValueError('连续帧过多，无法安全处理本批。')
-        self.stats['frames'] = count
         if not self.history:
             raise ValueError('指定视频区间没有有效源帧。')
 
-    def frames(self, meta, area, rows, tile_fn=None):
+    def _sparse_tiles(self, tasks, rows):
+        """One review page, one forward read. Warp only the selected native frames."""
+        if self.last_t is not None or self.done:
+            raise ValueError('单次取图需要新的采样器。')
+        left, right = None, self._next()
+        if right is None:
+            raise ValueError('指定视频区间没有有效源帧。')
+        last, picture, tiles = None, None, {}
+        for t, idx, k in tasks:
+            while right is not None and right[0] < t:
+                left, right = right, self._next()
+            # Equal distances select the earlier frame, just like the full reader.
+            stamp, data = (left if right is None or
+                           (left is not None and t - left[0] <= right[0] - t) else right)
+            if stamp != last:
+                picture, _ = self._project_frame(stamp, data)
+                last = stamp
+            row = rows[idx]
+            row['times'][k] = stamp
+            tiles[row['i'], k] = self.review.tile(picture, row)
+        return tiles
+
+    def frames(self, meta, area, rows, tile_fn=None, *, single_pass=False):
         tasks = sorted((t,idx,k) for idx,row in enumerate(rows) for k,t in enumerate(row['times']))
         if not tasks:
             return {}
+        if single_pass:
+            if tile_fn is not None:
+                raise ValueError('单次取图只用于待核页。')
+            return self._sparse_tiles(tasks, rows)
         self._advance(tasks[-1][0])
-        times = np.asarray([e[0] for e in self.history])
+        times = [e[0] for e in self.history]
         tiles = {}
         for t,idx,k in tasks:
             row = rows[idx]
-            pos = int(np.argmin(abs(times-t)))
+            pos = bisect_left(times, t)
+            if pos and (pos == len(times) or t - times[pos-1] <= times[pos] - t):
+                pos -= 1
             stamp, pic, bezel = self.history[pos]
             # Clamped times and duplicated samples share the same source timestamp.
             row['times'][k] = stamp

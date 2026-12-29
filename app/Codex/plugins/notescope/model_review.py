@@ -60,13 +60,22 @@ def slot(n,centers):
     r={'B':.184,'E':.259,'D':.36}.get(zone[:1],.348)
     return .5+r*math.sin(math.radians(a)),.5-r*math.cos(math.radians(a)),a
 
+def source_rect(area,u,v,radius,video_mirror):
+    # Tiles are rectified, but evidence rectangles address the original frame.
+    l,t,w,h=area
+    mask=core.mirror_mask(video_mirror)
+    if mask&1:u=1-u
+    if mask&2:v=1-v
+    ww=2*radius*w;hh=2*radius*h
+    return [min(1-ww,max(0,l+(u-radius)*w)),min(1-hh,max(0,t+(v-radius)*h)),ww,hh]
+
 def make_rows(m,p,view,x):
     start,stop=bounds(m,x)
     pts=x.get('centers')
     if pts is not None and (len(pts)!=24 or not all(type(v) in (float,int) and (0<=v<=1 if i%3<2 else -180<=v<=180) for i,v in enumerate(pts))):
         raise ValueError('centers 需要 8 组相对取景框的 x,y,转正角度')
     area=view['capture'] or view['ring']
-    l,t,w,h=area
+    video_mirror=view.get('video_mirror','none')
     placed=[]
     for idx,n in enumerate(p['notes'],1):
         q=core.judgement_time(p,n)
@@ -81,8 +90,7 @@ def make_rows(m,p,view,x):
         # All chart positions are shown, including normal notes and hidden labels.
         times=[round(max(start,min(max(start,stop-.035),q+dt)),4) for dt in (-.035,.06,.155)]
         radius=.27 if slide_review.tail(n) else .23 if n.get('zone') or n['type']=='touch' else .205
-        ww=2*radius*w;hh=2*radius*h
-        rect=[min(1-ww,max(0,l+(u-radius)*w)),min(1-hh,max(0,t+(v-radius)*h)),ww,hh]
+        rect=source_rect(area,u,v,radius,video_mirror)
         label=n.get('zone') or ('?' if n['type']=='touch' else str(n['k']))
         rows.append(dict(i=idx,q=q,u=u,v=v,a=a,times=times,rect=rect,scale=radius,quad=view.get('quad'),kind=n['type'].upper(),label=label))
     slide_review.attach(rows,p['notes'])
@@ -214,14 +222,10 @@ def locate_letters(job, options, net):
                               lanes=len(set(agree)),median_y=round(middle,2))
     if radius==.348:
         return
-    left,top,width,height=job['area']
     for r in rows:
         changed=move(r,radius)
         u,v=changed['u'],changed['v']
-        scale=r['scale']
-        w,h=2*scale*width,2*scale*height
-        r.update(u=u,v=v,rect=[min(1-w,max(0,left+(u-scale)*width)),
-                                min(1-h,max(0,top+(v-scale)*height)),w,h])
+        r.update(u=u,v=v,rect=source_rect(job['area'],u,v,r['scale'],options.get('video_mirror','none')))
 
 
 def delayed_times(rows,window):

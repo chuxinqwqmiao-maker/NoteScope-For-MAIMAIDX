@@ -227,7 +227,9 @@ def read_sequence(r, span, times, votes, letters, support, find, fps):
     start = float(times[run[0]])
     # A fast following hit can already be present at this note's nominal
     # time. Do not attribute its clearer word to the earlier, shorter hit.
-    if c==3 and b < .22 and -.035 <= dt[run[0]] < min(.098, b-.027):
+    early_green = c==3 and b<.22 and -.035<=dt[run[0]]<min(.098,b-.027)
+    if early_green and (r['kind']!='TAP' or not .088<=b<.130 or len(run)<3 or
+                        score<.975 or r.get('rivals')):
         return reject('早绿可能属于紧随的下一颗')
     after_word = None
     prior = letters[:run[0], :5]
@@ -305,12 +307,15 @@ def read_sequence(r, span, times, votes, letters, support, find, fps):
         vote['needs_transition'] = True
     if target:
         vote.update(box=target['box'], box_score=target['score'])
+    if early_green:
+        trace['_good_pair'] = vote
+        return reject('早绿可能属于紧随的下一颗')
     return vote, detections, trace
 
 
 def direction(meta):
     """Return the direction of the final segment relative to the cabinet edge."""
-    route = meta.get('route', '')
+    route = meta.get('route', '').replace('W','w')
     parts = re.findall(r'(pp|qq|[-pvqsz<>^wV])([1-8]{1,2})', route)
     if not parts or not meta.get('start'):
         return None
@@ -696,6 +701,99 @@ def _observe_native(j, batch, images, net, reader, spans, fps, predict):
         row['_native'] = ([t[k] for k in ids], ids, chars, timing, boxes)
 
 
+def _key_miss_boxes(net, image, predict):
+    """Recover neutral lettering against a saturated lane. One frame, one box."""
+    raw = predict(net,image)
+    if raw and (len(raw)!=1 or raw[0]['grade']!='MISS' or not _complete(raw[0])
+                or raw[0]['score']>=.80):
+        return raw
+    # Luminance and the neutral component both preserve grey strokes, but
+    # suppress different coloured effects. They are not independent times.
+    neutral = Image.fromarray(np.asarray(image).min(axis=2))
+    boxes = []
+    for plane in (image.convert('L'),neutral):
+        hits = predict(net,plane.convert('RGB'))
+        if (len(hits)!=1 or hits[0]['grade']!='MISS' or not _complete(hits[0])
+                or hits[0]['score']<.80):
+            return raw
+        boxes.append(hits[0])
+    a,b = boxes
+    if (max(a['score'],b['score'])<.85 or detector.overlap(a['box'],b['box'])<.75
+            or (raw and detector.overlap(raw[0]['box'],a['box'])<.50)):
+        return raw
+    return [dict(a,score=min(a['score'],b['score']),grey_views=True)]
+
+
+def _probe_key_miss(j, row, span, images, net, predict, fps):
+    """Check the *end* of the original clip before a lamp can settle a jack."""
+    i = row['i']
+    if (j.get('mode_name')!='test' or fps<15 or row['kind']!='TAP' or
+            row['label'] not in tuple('12345678') or row.get('rivals') or
+            j['final'][i]['grade'] not in ('UNCERTAIN','NORMAL','PERFECT','CRITICAL_PERFECT')):
+        return
+    s, t = row['sequence_trace'], row['sample_times']
+    word, conf = s['letter'], s['confidence']
+    late = [k for k,x in enumerate(t) if .145 <= x-row['q'] <= min(.325,span[1]-.086)]
+    grey = _best_run([k for k in late if word[k]==4 and conf[k]>=.90],t)
+    # A single word already visible on entry, fading out with no second
+    # membership peak. Ownership is checked across batch boundaries below.
+    end = next((k for k,c in enumerate(word) if c!=word[0]),len(word))
+    fading = (-.215 <= span[0] <= -.069 and word[0] in (0,1) and
+              end>=3 and min(conf[:3])>=.90 and t[end-1]-row['q']<=.095 and
+              max(s['support'])<.80 and all(c in (4,5) for c in word[end:]))
+    if not fading and len(grey)<2:
+        return
+    hits = [dict(h,frame=k+1) for k in late for h in _key_miss_boxes(net,images[i,k],predict)]
+    row['_late_key'] = fading, len(grey)>=2, hits
+
+
+def guard_key_words(j, fps):
+    """Resolve conflicts after all base refinements, before R8 and the AI queue."""
+    last = {}
+    for row in j['rows']:
+        if 'slide' in row:
+            continue
+        prev = last.get(row['label'])
+        last[row['label']] = row
+        probe = row.pop('_late_key',None)
+        if not probe:
+            continue
+        i, s, t = row['i'], row['sequence_trace'], row['sample_times']
+        v = j['final'][i]
+        if v['grade'] not in ('UNCERTAIN','NORMAL','CRITICAL_PERFECT','PERFECT'):
+            continue
+        fading, grey, hits = probe
+        inherited = False
+        if fading and prev and prev['kind']=='TAP' and .069<=row['q']-prev['q']<=.215:
+            prior = j['final'][prev['i']]
+            if (prior['grade']==detector.CLASSES[s['letter'][0]] and
+                    prior.get('source')=='sequence' and prior.get('box_score',0)>=.80):
+                occupied = {prev['sample_times'][k-1] for k in prior['track']}
+                inherited = len(occupied.intersection(_runs(row,s['letter'][0])))>=2
+        anchors = [h for h in hits if h['grade']=='MISS' and _complete(h) and h['score']>=.80]
+        stamps = [t[h['frame']-1] for h in anchors]
+        consistent = (len(anchors)>=2 and len(anchors)==len(hits) and
+                      stamps[-1]-stamps[0]>=max(.05,1/fps)-1e-6 and
+                      all(.0001<b-a<=.071 for a,b in zip(stamps,stamps[1:])) and
+                      all(detector.overlap(anchors[0]['box'],h['box'])>=.50 for h in anchors))
+        stale = (inherited and v['grade'] in ('NORMAL','UNCERTAIN') and
+                 v.get('source') in (None,'feedback') and not s.get('contact_frame'))
+        if not stale and not (grey and consistent):
+            continue
+        s['late_key_boxes'] = hits
+        if (stale and consistent and not s.get('flat_before_key') and
+                stamps[0]-prev['q']>=.258 and not j['signals'][i]):
+            best = max(anchors,key=lambda h:h['score'])
+            j['signals'][i] = hits
+            j['final'][i] = dict(noteId=i,grade='MISS',source='delayed',late_miss=True,
+                                 frame=best['frame'],box=best['box'],score=best['score'],
+                                 onset=stamps[0],track=[h['frame'] for h in anchors])
+        else:
+            s['key_word_conflict'] = True
+            j['final'][i] = _uncertain(row,'同键黄光缺少独立判定，需核对延迟字样' if stale else
+                                       '连续帧判定与后续 MISS 文字框冲突')
+
+
 def _read_notes(j, batch, net, mr, spans, fps, predict, delayed):
     # Prepare the two possible positions for touch lettering. Different grades
     # from the two crops are a conflict, never two observations of one hit.
@@ -780,6 +878,7 @@ def _read_notes(j, batch, net, mr, spans, fps, predict, delayed):
                 not r.get('rivals') and r['kind'] != 'TOUCH' and j['window'][1]-r['q'] >= .24 and
                 result[2]['votes'][4] > .10):
             unresolved.append(r)
+        _probe_key_miss(j,r,spans[r['i']],images,net,predict,fps)
     _observe_native(j, batch, images, net, mr, spans, fps, predict)
     if j.get('scene')=='dual' or j.get('dual_second_pass'):
         import dual_review
@@ -792,10 +891,11 @@ def _read_notes(j, batch, net, mr, spans, fps, predict, delayed):
         if j['final'][i].get('source')=='word_track':
             continue
         stamps = times.get(i, [])
-        hits = [dict(hit, frame=k+4) for k in range(len(stamps)) for hit in predict(net, late[i, k])]
+        hits = [dict(hit, frame=k+4) for k,x in enumerate(stamps)
+                if x-r['q']<=spans[i][1]-.086 for hit in predict(net, late[i, k])]
         v = delayed(dict(r, late_times=stamps), hits, fps)
         if v and all(h['grade'] == 'MISS' for h in j['signals'][i]):
-            v['onset'] = min(stamps[h['frame']-4] for h in hits if h['score'] >= .80)
+            # delayed_miss already excluded clipped boxes from the onset.
             v['source'] = 'delayed'
             j['final'][i] = v
             j['signals'][i] = hits
@@ -1696,6 +1796,70 @@ def _verify_links(j):
         _validate_rapid(j,row,recent.get(key))
         _verify_link(j,row,recent.get(key))
         recent[key] = row
+    # An on-time GOOD may be the next note's early word. Admit it only
+    # when both windows independently show a blank and a fresh GOOD.
+    following = {}
+    for row in reversed(j['rows']):
+        if 'slide' in row:
+            continue
+        nxt = following.get(row['label'])
+        following[row['label']] = row
+        candidate = row.get('sequence_trace',{}).pop('_good_pair',None)
+        if (candidate and nxt and j['final'][row['i']]['grade']=='UNCERTAIN' and
+                _separate_loss_words(nxt,j['final'][nxt['i']],row,candidate)):
+            j['final'][row['i']] = candidate
+
+
+def _separate_loss_words(row, value, previous, earlier):
+    """Two same-key losses need a visible break between the two word tracks."""
+    grade = value.get('grade')
+    if (grade not in ('GREAT', 'GOOD') or earlier.get('grade') != grade or
+            row.get('label') not in tuple('12345678') or row['label'] != previous.get('label') or
+            row['i'] == previous['i'] or not .088 <= row['q']-previous['q'] < .130):
+        return False
+    c = detector.CLASSES.index(grade)
+    for r, v, other in ((previous, earlier, row), (row, value, previous)):
+        track = v.get('track', [])
+        times = r.get('sample_times', [])
+        s = r.get('sequence_trace', {})
+        if (r['kind'] != 'TAP' or 'slide' in r or r.get('rivals') or s.get('flat_before_key') or
+                any(n['noteId'] != other['i'] and previous['q']-.088 < n.get('q',r['q']) < row['q']+.088
+                    for n in r.get('nearby', ())) or
+                v.get('noteId') != r['i'] or v.get('source') != 'sequence' or
+                v.get('score', 0) < .975 or v.get('box_score', 0) < .85 or
+                not v.get('box') or not _complete(v) or v.get('frame') not in track or
+                len(track) < 3 or not 1 <= track[0] <= track[-1] <= 13 or
+                track != list(range(track[0], track[-1]+1)) or len(times) != 13 or
+                any(len(s.get(k, ())) != 13 for k in ('letter', 'confidence', 'support'))):
+            return False
+        if (v.get('onset') != times[track[0]-1] or abs(v['onset']-r['q']) > .065 or
+                any(not .012 <= b-a <= .052 for a,b in zip(times,times[1:])) or
+                any(s['letter'][k-1] != c or s['confidence'][k-1] < .94 or
+                    s['support'][k-1] < .75 for k in track)):
+            return False
+    if (value['onset']-earlier['onset'] < .088 or
+            detector.overlap(value['box'], earlier['box']) < .50):
+        return False
+    # Both windows must see the same blank PTS, not just a dip in ownership.
+    end = previous['sample_times'][earlier['track'][-1]-1]
+    start = value['onset']
+    if not .035 <= start-end <= .105:
+        return False
+    gap = None
+    for r in (previous, row):
+        times, s = r['sample_times'], r['sequence_trace']
+        if end not in times or start not in times:
+            return False
+        a, b = times.index(end), times.index(start)
+        if (b <= a+1 or s['support'][b if r is previous else a] > .20 or
+                any(s['letter'][k] != c or s['confidence'][k] < .90 for k in (a,b)) or
+                any(s['letter'][k] != 5 or s['confidence'][k] < .95 or s['support'][k] > .15
+                    for k in range(a+1,b))):
+            return False
+        if gap is not None and times[a+1:b] != gap:
+            return False
+        gap = times[a+1:b]
+    return True
 
 
 def distinct_repeats(row, value, previous, earlier):
@@ -1703,6 +1867,8 @@ def distinct_repeats(row, value, previous, earlier):
         return True
     if value.get('source') != 'sequence' or earlier.get('source') != 'sequence':
         return False
+    if value['grade'] in ('GREAT','GOOD'):
+        return _separate_loss_words(row,value,previous,earlier)
     if (value['grade']==earlier['grade']=='PERFECT' and row['kind']!='BREAK' and
             previous['kind']!='BREAK' and value.get('direction') and earlier.get('direction')
             and not row.get('rivals') and not previous.get('rivals') and

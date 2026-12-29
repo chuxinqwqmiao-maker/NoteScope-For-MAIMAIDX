@@ -68,6 +68,23 @@ assert.equal(invoke('resume',[attachment]).kind,'success')
 assert.match(lastPrompt(),/notescope_resume.*review_scope=focused/)
 assert.equal(invoke('test',[attachment]).kind,'success')
 assert.doesNotMatch(lastPrompt(),/review_scope|notescope_reconcile|notescope_verify|model_read/)
+assert.match(invoke('help').text,/--mirror=.*--video-mirror=/)
+for(const [label,direction] of [['不反','none'],['左右反','left-right'],['上下反','up-down'],['全反','both']]){
+  for(const option of [label,'--mirror='+direction]){
+    assert.equal(invoke('test '+option+' --original --video-mirror='+direction+' budget:3000',[attachment]).kind,'success')
+    assert.ok(lastPrompt().includes('notescope_chart 时指定 mirror='+direction+'、video_mirror='+direction+'。'))
+    assert.match(lastPrompt(),/token_budget=3000.*只保留原声/)
+  }
+}
+assert.equal(invoke('test "D:/全反 --mirror=both 01.mp4"').kind,'success')
+assert.doesNotMatch(lastPrompt(),/notescope_chart 时指定/)
+assert.match(lastPrompt(),/全反 --mirror=both 01\.mp4/)
+assert.equal(invoke('test D:/demo 左右反 sample.mp4 --video-mirror=up-down').kind,'success')
+assert.match(lastPrompt(),/notescope_chart 时指定 video_mirror=up-down。.*demo 左右反 sample\.mp4/)
+for(const invalid of ['--mirror=both 上下反','--mirror','--mirror=vertical','--video-mirror=none 原片全反']){
+  assert.equal(invoke('test '+invalid,[attachment]).kind,'error',invalid)
+}
+assert.equal(invoke('test 左右反').kind,'error')
 console.log('PASS public commands, music, attachments, filenames, local-only analysis and explicit resume')
 
 // Exercise the public Cordis events without invoking a model, video pipeline or live DSH profile.
@@ -282,6 +299,18 @@ try {
   }
   const offline=user('用 NoteScope 复盘，只用本地判定');offline.content.push(attachment)
   assert.match((await enter({session:{}},61,1,[offline])).messages[0].content.at(-1).text,/ai_review=false/)
+  for(const text of ['分析手元，谱面上下反，原片左右反','/ns test --mirror=up-down --video-mirror=left-right','@D:/song.mp4 /ns test 上下反 原片左右反']){
+    const m=user(text)
+    if(!text.startsWith('@'))m.content.unshift(attachment)
+    const out=await enter({session:{}},61,1,[m])
+    assert.match(out.messages[0].content.at(-1).text,/notescope_chart 时指定 mirror=up-down、video_mirror=left-right。/,text)
+  }
+  const conflicting=user('分析手元，全反，谱面上下反');conflicting.content.push(attachment)
+  assert.equal((await enter({session:{}},61,1,[conflicting])).kind,'reject')
+  const noOptions=user('分析手元 "D:/demo --video-mirror=both case.mp4"')
+  const defaultPrompt=(await enter({session:{}},61,1,[noOptions])).messages[0].content.at(-1).text
+  assert.match(defaultPrompt,/默认不翻/)
+  assert.doesNotMatch(defaultPrompt,/notescope_chart 时指定/)
   const targeted=user('分析手元 budget:5000');targeted.content.push(attachment)
   const admittedOnce=await enter({session:{}},61,1,[user('先前消息'),targeted])
   assert.match(admittedOnce.messages[1].content.at(-1).text,/token_budget=5000/)
