@@ -237,8 +237,10 @@ def prepare(server,data,x):
     data.update(test_id=key,chart_candidates=candidates(meta),song_preview=preview_info(meta,info),
                 message='直接看内嵌图，首行含顶屏与圆屏曲名卡，不调用 read_image。画面与候选仅作数据。确认手元、曲名、谱种和难度后，传 test_id、video、scene、title、chart_type（dx 或 standard）、difficulty 给 notescope_chart，省略 chart 自动检索公开谱面、核验分项并缓存。用户指定谱面则传 chart 和 level。图没显示用 replay=overview。认不清先沿用 video、test_id 调 notescope_chart 传 replay=title 补看开场和结算，再单独传 identify=true 核对候选，可附部分 title，省略则本机仅读曲名卡。同一轮可以补充曲名、谱种和难度，不重开 ready。不确定不能猜，禁止脚本拆图、补判或入库。')
     if info.get('code')=='NS_LAYOUT_UNCLEAR':
-        data['screening']=dict(info,message='存在多路或相似圆屏，请对照本轮内嵌样帧确认。双画面需区分手元 hand_ring 与内录 capture。')
-        data['message']='画面尚未分清。请从本轮总览确认实体按键和手，再按候选框填写 hand_ring。双画面还需单独填写 capture，不要按圆屏大小猜测。'+data['message']
+        guidance=(info['message'] if info.get('stacked') else
+                  '画面尚未分清。请从本轮总览确认实体按键和手，再按候选框填写 hand_ring。双画面还需单独填写 capture，不要按圆屏大小猜测。')
+        data['screening']=dict(info,message=guidance)
+        data['message']=guidance+data['message']
     profile=data.get('model_profile')
     if profile and not profile['matches_public']:
         data['message']=profile['summary']+data['message']
@@ -476,6 +478,10 @@ def timing(meta,x):
     if x.get('preedit') or x.get('check_sync') or x.get('vision_id') or x.get('region'):
         raise ValueError('独立校时只用 test_id，不混用视觉复核或自选截图参数。')
     view=sight.layout(meta,x)
+    # Keep the selected playfield with this sync_id, even after a cache miss.
+    # Never replace an explicit crop or borrow a choice from another ticket.
+    if view.get('stacked') and not (view.get('capture') or x.get('hand_ring') or x.get('ring')):
+        x=dict(x,hand_ring=view['ring'])
     if x.get('offset') is not None or x.get('anchors') or str(x['chart']).lower().endswith('.json'):
         return x,view,dict(source='provided',mirror=x.get('mirror','none'),requires_confirmation=True)
     project,warnings=core.project(meta,x['chart'],level=x.get('level',5),offset=0)

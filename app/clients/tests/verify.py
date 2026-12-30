@@ -103,7 +103,7 @@ def smoke(env, client, command, weights, network):
     packets = [json.loads(line) for line in raw.splitlines()]
     rows = [p["result"] for p in packets if "id" in p]
     assert len(rows) == len(calls)
-    assert rows[0]["serverInfo"]["version"] == "1.0.3.4"
+    assert rows[0]["serverInfo"]["version"] == "1.0.3.5"
     tools = {t["name"]:t["inputSchema"] for t in rows[1]["tools"]}
     assert len(tools) == 20 and "check_chart" in tools["notescope_info"]["properties"]
     data = decode(rows[2])
@@ -153,7 +153,7 @@ def verify(root, opts):
     env = isolated(root/"isolated")
     build = root/"build"
     pin = (["--open-zip",opts.models] if opts.models and opts.models.is_file()
-           and opts.models.name == "NoteScope-v1.0.3.4-Open-Windows.zip" else [])
+           and opts.models.name == "NoteScope-v1.0.3.5-Open-Windows.zip" else [])
     invoke(env,*PYTHON,TESTS.parent/"build.py","--out",build,*pin)
     mobile, _ = unpack(build,root,"DSHA")
     desktop, archive = unpack(build,root,"Antigravity")
@@ -191,7 +191,8 @@ def verify(root, opts):
             with_r16 = opts.previous_open.name in ("NoteScope-v1.0.3-Open-Windows.zip",
                                                    "NoteScope-v1.0.3.1-Open-Windows.zip",
                                                    "NoteScope-v1.0.3.2-Open-Windows.zip",
-                                                   "NoteScope-v1.0.3.3-Open-Windows.zip")
+                                                   "NoteScope-v1.0.3.3-Open-Windows.zip",
+                                                   "NoteScope-v1.0.3.4-Open-Windows.zip")
             if with_r16:
                 assert len(list(prior16.glob("*.onnx"))) == 10
                 old_times = {p.name:p.stat().st_mtime_ns for p in prior16.glob("*.onnx")}

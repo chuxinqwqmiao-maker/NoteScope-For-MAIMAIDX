@@ -275,6 +275,96 @@ try {
   const tool=(name,a=desktop,args={})=>onTool({agent:a,name,arguments:args},async()=>({kind:'allow'}))
   const assistant=(turn,step,n,body=[])=>local('assistant/message',{turn,step,usage:{inputTokens:1,cacheReadTokens:n-2,outputTokens:1},message:{content:body}},8150+step)
   const ready={type:'tool-call',name:'mcp__notescope__notescope_ready',arguments:JSON.stringify({video:'D:/records/song.mp4'}),id:'ready'}
+  // Both desktop entry points, including runtime reminders.
+  {
+    const files=Object.freeze(['demo.mp4','maidata.txt','track.mp3'].map(name=>
+      Object.freeze({type:'file',attachment:Object.freeze({name,path:'D:/demo/'+name})})))
+    const context=Object.freeze({role:'user',source:{kind:'runtime-context'},content:[{type:'text',text:'/ns test --original'}]})
+    const claim=hooks.get('agent/inbox/claimed')
+    const discard=hooks.get('agent/inbox/discarded')
+    const scoped=()=>{
+      const calls={install:0,lift:0}
+      const a={session:{},ctx:{tools:{restrict({deny}){
+        calls.install++
+        assert(deny.includes('read')&&deny.includes('pwsh'))
+        return ()=>calls.lift++
+      }}}}
+      return {a,calls}
+    }
+    const request=()=>({...user('/ns test'),content:[...files,...user('/ns test').content]})
+    for(const route of ['plain','command','no-registry']){
+      const {a,calls}=scoped()
+      if(route==='no-registry')delete a.ctx
+      let msg=request()
+      if(route==='command'){
+        a.followup=value=>{msg=value}
+        assert.equal(cmd.handler({agent:a,rawInput:'test',attachments:files}).kind,'success')
+      }
+      const event=(key,data)=>emit(key,data,8080,a.session)
+      event('turn/start',{turn:1})
+      claim({agent:a,message:msg,turn:1})
+      const installs=route==='no-registry'?0:1
+      assert.equal(calls.install,installs)
+      const decision=await enter(a,1,1,[msg,context])
+      assert.equal(decision.messages[1],context)
+      const admitted=decision.messages[0]
+      for(const [i,file] of files.entries())assert.equal(admitted.content[i],file)
+      assert.equal(admitted.content.length,route==='command'?4:5)
+      if(route!=='command')assert.deepEqual(msg,request())
+      const text=admitted.content.at(-1).text
+      assert.match(text,/notescope_ready.*read .*pwsh.*maidata\.txt.*notescope_chart.*chart=.*level=.*inote_5/)
+      assert.match(text,/track\.mp3.*notescope_chart.*reference.*notescope_test.*reference、require_music=true.*勿同时传 reference_id/)
+      event('user/message',admitted)
+      event('user/message',context)
+      event('assistant/message',{turn:1,step:1,usage,message:{content:[ready]}})
+      assert.equal(calls.install,installs)
+      for(const name of ['read','pwsh']){
+        const blocked=await onTool({agent:a,name,arguments:{}},()=>assert.fail('must not dispatch '+name))
+        assert.equal(blocked.kind,'deny')
+        assert.match(blocked.reason,/notescope_chart/)
+        assert.equal((await tool(name,{session:{}})).kind,'allow')
+      }
+      for(const key of ['notescope_chart','notescope_music_search','notescope_music_verify','notescope_test'])
+        assert.equal((await tool('mcp__notescope__'+key,a)).kind,'allow')
+      event('turn/end',{turn:1,reason:{kind:'completed'}})
+      assert.deepEqual(calls,{install:installs,lift:installs})
+      assert.equal((await tool('read',a)).kind,'allow')
+    }
+    for(const exit of ['reject','error','discard','end','dispose','supersede']){
+      const {a,calls}=scoped()
+      const msg=request(), item={agent:a,message:msg,turn:2}
+      claim(item)
+      if(exit==='reject')await guardian({agent:a,step:1,turn:2},async()=>({kind:'reject'}))
+      if(exit==='error')await assert.rejects(guardian({agent:a,step:1,turn:2},async()=>{throw Error('test')}))
+      if(exit==='discard')discard(item)
+      if(exit==='end')emit('turn/end',{turn:2,reason:{kind:'aborted'}},9000,a.session)
+      if(exit==='dispose')hooks.get('agent/disposed')({agent:a})
+      if(exit==='supersede')claim({...item,message:user('这是什么报错？')})
+      assert.deepEqual(calls,{install:1,lift:1},exit)
+    }
+    for(const msg of [user('解释“/ns test”'),{...request(),source:{kind:'runtime-context'}},
+        {...request(),source:{kind:'system'}},{...request(),content:[...files,{type:'text',text:'不要分析手元'}]}]){
+      const {a,calls}=scoped()
+      claim({agent:a,message:msg,turn:1})
+      assert.equal((await enter(a,1,1,[msg,context])).messages[0],msg)
+      assert.deepEqual(calls,{install:0,lift:0})
+    }
+    const raw=request()
+    const other={...context,source:{kind:'system'}}
+    assert.equal((await enter({session:{}},1,1,[raw,other])).messages[0],raw)
+    const original={...user('/ns test --original'),content:[...files,...user('/ns test --original').content]}
+    const muted=(await enter({session:{}},1,1,[original,context])).messages[0].content.at(-1).text
+    assert.match(muted,/只保留原声/)
+    assert.doesNotMatch(muted,/require_music=true|notescope_music_search|track\.mp3/)
+    const refs=user('@"D:/demo 1/play.mp4" @"D:/--original --mirror=both/maidata.txt" @D:/track.mp3 /ns test')
+    const guided=(await enter({session:{}},1,1,[refs,context])).messages[0]
+    assert.equal(guided.content[0],refs.content[0])
+    assert.match(guided.content.at(-1).text,/track\.mp3.*reference、require_music=true/)
+    assert.doesNotMatch(guided.content.at(-1).text,/只保留原声|指定 mirror=both/)
+    const missing={...raw,content:raw.content.slice(1)}
+    assert.equal((await enter({session:{}},1,1,[missing,context])).kind,'reject')
+    assert.equal(cmd.handler({agent:{session:{}},rawInput:'test',attachments:files.slice(1)}).kind,'error')
+  }
   // Paths from Finder, Files and a terminal, including a space in the basename.
   for(const file of ['/Volumes/Sample/Movies/手元 01.mp4','/tmp/notescope/Videos/test 02.mkv']){
     for(const text of ['@"'+file+'" /ns test','/ns test "'+file+'"']){

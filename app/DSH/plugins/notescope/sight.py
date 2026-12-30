@@ -254,7 +254,7 @@ def rim_shape(gx,gy,cx,cy,rx,ry,meta):
     return dict(roundness=round(ratio,4),rim_error=round(residual,4),rim_coverage=round(float(keep.mean()),3),
                 ring=ring,rim_quad=quad)
 
-def classify(found):
+def _ranked_layout(found):
     viable=[c for c in found if c['motion']>=.12 and c['strength']>=.49 and c['ring'][3]>.19]
     if not viable:
         return dict(code='NS_HANDCAM_UNCLEAR' if any(c['strength']>.42 and c['ring'][3]>.20 for c in found) else 'NS_NOT_MAIMAI',message='未能确认舞萌 DX 手元，请核实圆屏、外键与操作画面。',candidates=found)
@@ -289,6 +289,108 @@ def classify(found):
         main=second;cap=first['ring']
     code='OK' if main['strength']>.55 and main['outer']>.055 else 'NS_HANDCAM_UNCLEAR'
     return dict(code=code,candidates=found,hand_ring=main['ring'],capture=cap,layout='dual' if cap else 'handcam')
+
+def _moving_ellipse(meta,below):
+    """An almost invisible rim can still outline a moving disk over seven frames.
+
+    This is a veto only. Never put a variance-based proposal in the list that
+    can authorize a hand_ring, an automatic crop or a calibration plane.
+    """
+    images=frames(meta)
+    diff=images.std(0)
+    mask=np.where(diff>11,0.,255.).astype('f')
+    gy,gx=np.gradient(mask)
+    yy,xx=np.ogrid[:diff.shape[0],:diff.shape[1]]
+    seen=set()
+    for seed in dark_regions(mask):
+        if seed in seen:continue
+        seen.add(seed)
+        cx,cy,rx,ry=seed
+        if cy<.46*len(mask):continue
+        fit=rim_shape(gx,gy,*seed,meta)
+        if not fit or fit['rim_coverage']<.85 or fit['rim_error']>.012:continue
+        rho=np.hypot((xx-cx)/rx,(yy-cy)/ry)
+        inside=diff[rho<.90]
+        outside=diff[(rho>1.04)&(rho<1.26)]
+        if (inside.size and outside.size and (inside>11).mean()>=.35 and
+                (outside>10).mean()>=.10 and below(fit['ring'])):
+            return True
+    return False
+
+
+def _stacked_layout(meta,info,found):
+    """A title/score display can outvote the physical playfield in portrait shots."""
+    if info.get('capture') or (meta and meta['width']>=meta['height']):
+        return info
+    # Position only triggers a second look. A distant cabinet is valid here.
+    def high(rect):
+        x,y,w,h=rect
+        return y+h/2<=.39 and y+h<=.54 and h<=.33
+
+    top=info.get('hand_ring')
+    # Arc screening can already have withheld a unique cabinet solely because
+    # a high, bright circle competed with it. Reuse that full-frame search.
+    review=info['code']=='NS_RING_REVIEW'
+    if review:
+        if len(info.get('candidates',[]))!=1:return info
+        top=next((c['ring'] for c in found if high(c['ring']) and
+                  c['strength']>=.49 and c['motion']>=.12),None)
+    if not top or not high(top):
+        return info
+    x,y,w,h=top
+
+    def below(rect,measured=False):
+        a,b,u,v=rect
+        overlap=min(x+w,a+u)-max(x,a)
+        return (b>=y+.85*h and b+v/2>.46 and overlap>.30*min(w,u)
+                and u*v>(1.1 if measured else 1.65)*w*h)
+
+    moving=[c for c in found if below(c['ring']) and c['motion']>=.12 and c['outer']>=.055]
+    lower=[c for c in moving if c['strength']>.31]
+    # Very dim but well-supported ellipses can veto a bad crop. They never
+    # authorize either automatic placement or the normal manual matching path.
+    weak=any(c['motion']>=.35 and c['outer']>=.10 and c.get('rim_coverage',0)>=.72
+             and c.get('rim_error',1.)<=.016 for c in moving if c['strength']<=.31)
+    # A dark playfield may not even survive locate(). Search the full frames
+    # for independently supported inner/outer button arcs before trusting top.
+    arcs=info['candidates'] if review else (_arc_fits(meta) if meta else [])
+    physical=[c for c in arcs if below(c['ring'],measured=True)]
+    if not physical and review:return info
+    if not (physical or lower or weak):
+        if not meta or not _moving_ellipse(meta,below):return info
+        weak=True
+    if meta:
+        upper_keys=button_fit(meta,top)
+        if not arcs:
+            # recover() and the local two-ring fit have different seed sources.
+            for c in lower:
+                fit=button_fit(meta,c['ring'])
+                if fit and fit['votes']>=4:
+                    physical.append(c)
+        if len(physical)==1 and len(arcs)<=1 and not upper_keys:
+            c=physical[0]
+            checked=dict(code='OK',layout='handcam',hand_ring=c['ring'],capture=None,
+                         candidates=[c]+[v for v in found if v is not c][:3],stacked=True,
+                         message='上下画面已按动态圆屏及多帧实体外键区分。请核实操作中的手和按键。')
+            if c.get('physical'):checked['ring_fit']=c['physical']
+            return checked
+        if upper_keys and upper_keys['votes']>=4 and not physical and not arcs:
+            return info
+    # A visual override must still pass layout's moving-region and dual-view
+    # checks. Do not send this conflict back through single-candidate rescue.
+    if weak and not lower and not arcs:
+        return dict(code='NS_RING_REVIEW',candidates=[],ambiguous=True,
+                    message='上方小屏下还有较暗的动态轮廓。请看全图，确认实体按键和操作中的手后提交圆屏框，勿选曲名或达成率顶屏。')
+    candidates=list(arcs)
+    for c in [*found,*info['candidates']]:
+        if c not in candidates:candidates.append(c)
+    return dict(code='NS_LAYOUT_UNCLEAR',layout='ambiguous',candidates=candidates,stacked=True,
+                message='上下画面有多个候选，不能按亮度或大小选屏。请看完整总览，排除曲名、达成率顶屏，确认手和实体外键后填写 hand_ring。双画面另填 capture。看不清请停止。')
+
+
+def classify(found):
+    return _stacked_layout(None,_ranked_layout(found),found)
+
 
 layouts={}
 
@@ -364,7 +466,7 @@ def _arc_fits(meta,hint=None,*,edge_seed=None):
         previous=_arc_detail.pop(key,None)
         _arc_detail.clear()
         found=button_rim.recover(images,hint,edge_seed=edge_seed)
-        if not found and width>1.35*images.shape[2]:
+        if not found and meta.get('video') and width>1.35*images.shape[2]:
             if previous and time.monotonic()-previous[0]<120:
                 detail=previous[1]
             else:
@@ -549,8 +651,7 @@ def describe(meta):
     if k in layouts:return layouts[k]
     if len(layouts)>20:layouts.pop(next(iter(layouts)))
     found=locate(meta)
-    layouts[k]=classify(found)
-    previous=layouts[k]
+    previous=_ranked_layout(found)
     if _suspect_small_ring(meta,previous):
         ring=previous['hand_ring']
         if not button_fit(meta,ring) and not marker_fit(meta,ring):
@@ -560,7 +661,10 @@ def describe(meta):
         result=_physical_handcam(meta,previous)
         arcs=None if result else _arc_screening(meta,previous)
         if arcs and (arcs['code']=='OK' or arcs.get('ambiguous')):result=arcs
-        layouts[k]=result or moving_layout(meta) or _verified_ring(meta,previous) or arcs or previous
+        previous=result or moving_layout(meta) or _verified_ring(meta,previous) or arcs or previous
+    # Check the final decision, including a high screen recovered by a fallback.
+    # Never cache a provisional selection before that check completes.
+    layouts[k]=_stacked_layout(meta,previous,found)
     return layouts[k]
 
 def portrait(meta,ring,cap,cabinet=None):
@@ -757,6 +861,7 @@ def layout(meta,args):
         if display:
             display=dict(display,quad=mirror_quad(display['quad'],video_mirror))
     return dict(scene=scene,ring=ring,capture=cap,cabinet=side,quad=quad,left_view=display,
+                **({'stacked':True} if info.get('stacked') else {}),
                 video_mirror=video_mirror,
                 focus_source='capture' if cap else 'handcam',focus_roundness=fitted.get('roundness'),
                 marker_fit={k:v for k,v in plane.items() if k!='quad'} if plane else None)
