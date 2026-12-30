@@ -31,7 +31,7 @@ def build(target):
     data['NoteScope-Check-Review.html'] = (HERE/'NoteScope-Check-Review.html').read_text('utf8')
     data['LICENSE'] = (APP/'LICENSE').read_text('utf8')
     version = VERSION
-    if version!='1.0.3.4':
+    if version!='1.0.3.6':
         raise ValueError('Revalidate the diagnostic against this new baseline before packaging.')
     data['engine/.codex-plugin/plugin.json'] = json.dumps({'version':version})
     for name in MODULES:

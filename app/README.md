@@ -121,7 +121,7 @@
 
 **隐私和用量。** 待核占比不超过 8% 且启用复核时，会把待核音符附近的小图交给当前聊天服务，可能消耗更多输入和输出 token。插件不另接第三方 API。仅看见 FAST 或 LATE、画面重复、两颗共用同一处反馈或看不清等级时，保留待核。复核不改变已判音符，不按结算总分猜判，不进入训练库。旧成片不会自动重算。
 
-**如何升级。** 首次使用请下载对应系统完整版并启用模型。装过基础模型的 Windows 玩家可直接用本版 Windows 程序更新包。保留解压后的目录结构，运行 Codex 或 DSH 安装入口，R8 和 R16 分别装到 NoteScope 数据目录的 `r8-g11` 与 `r16-optical`。原有 NoteScope 数据目录下 `models` 中的 14 个基础网络和 DX 参数保留。使用 DSHA 或其他客户端时，请用新版 `setup.py models` 重新导入 v1.0.3.4 完整包。
+**如何升级。** 首次使用请下载对应系统完整版并启用模型。装过基础模型的 Windows 玩家可直接用本版 Windows 程序更新包。保留解压后的目录结构，运行 Codex 或 DSH 安装入口，R8 和 R16 分别装到 NoteScope 数据目录的 `r8-g11` 与 `r16-optical`。原有 NoteScope 数据目录下 `models` 中的 14 个基础网络和 DX 参数保留。使用 DSHA 或其他客户端时，请用新版 `setup.py models` 重新导入 v1.0.3.6 完整包。
 
 **如何确认生效。** 更新后重启客户端并新建会话，查看 `notescope_info`。应显示 `version=1.0.3.6`、`ai_review_limit_percent=8`、`r8.state=ready` 和 `r16.state=ready`。分析视频时，`notescope_ready` 中 `model_profile.r16.tested=10` 表示 10 个 R16 网络通过运行自检。自定义基础模型不会混用这两组补判网络。设置 `NOTESCOPE_R16_MODELS=off` 可单独停用 R16。
 
@@ -140,7 +140,7 @@
 
 **遇到认歌问题**　可以把原图里的完整曲名、谱种和难度告诉助手，继续当前这轮。准备编号闲置 30 分钟会过期。仅分享版本、模型自检摘要、错误码和谱面分项即可，不必公开原片、游戏账号或本机路径。独立查谱自检工具能在没有手元的情况下验证三张指定谱面并检查缓存。
 
-**日文、单字和混合曲名**　请确认 `song_lookup.card_reader_revision=2`。[多语言读字包 Cards](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.4/NoteScope-v1.0.3.4-Cards.zip) 需要单独下载，Windows-Cards 组合包已附带。完整解压后，Windows 打开 `Cards/Enable-Cards.cmd`。macOS 和 Linux 使用插件实际运行的 Python。使用本版自带安装器的玩家可在解压目录运行 `$NOTESCOPE_HOME/engine/runtime/v1.0.3.4/bin/python -B Cards/enable_cards.py --enable --prompt-deps`。已安装 RapidOCR 时可离线启用。没有安装时会先询问，确认后才会用 pip 安装到当前环境。不要在一个 Python 环境混装不同的 OpenCV 或 ONNX Runtime 发行包。
+**日文、单字和混合曲名**　请确认 `song_lookup.card_reader_revision=2`。[多语言读字包 Cards](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Cards.zip) 需要单独下载，Windows-Cards 组合包已附带。完整解压后，Windows 打开 `Cards/Enable-Cards.cmd`。macOS 和 Linux 使用插件实际运行的 Python。使用本版自带安装器的玩家可在解压目录运行 `$NOTESCOPE_HOME/engine/runtime/v1.0.3.6/bin/python -B Cards/enable_cards.py --enable --prompt-deps`。已安装 RapidOCR 时可离线启用。没有安装时会先询问，确认后才会用 pip 安装到当前环境。不要在一个 Python 环境混装不同的 OpenCV 或 ONNX Runtime 发行包。
 
 查看 `song_lookup.card_reader_installed=true` 和 `multilingual_weights=verified`。前者说明可找到读字依赖，后者说明本机的多语言权重与指定文件一致。缺少附加权重时仍可使用 RapidOCR 自带识别器。缺少依赖、30 秒超时或手元没有完整曲名卡时，请补看原画或提供部分曲名。两个汉字或假名也可以查候选。相似假名或缺字只用于提示，确认前不能用来选谱或判分。此读字组件单独提供，不计入 39 个判定与研究网络。
 

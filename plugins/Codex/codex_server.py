@@ -2,55 +2,19 @@
 import hashlib,os,re,sys,json,shutil
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
-def _engine_check(folder,pointer=None):
-    folder=Path(folder).expanduser()
-    if folder.is_symlink() or not folder.is_dir():
-        raise ValueError('NoteScope engine 目录不存在：'+str(folder))
-    folder=folder.resolve()
-    files={}
-    for path in sorted(folder.iterdir()):
-        if path.name=='__pycache__' or path.name.startswith('.'):continue
-        if path.is_symlink() or not path.is_file():
-            raise ValueError('NoteScope engine 目录含异常项：'+str(path))
-        files[path.name]=path.read_bytes()
-    if 'notescope_version.py' not in files:
-        raise ValueError('NoteScope engine 缺少 notescope_version.py：'+str(folder))
-    match=re.search(r"^VERSION\s*=\s*'([^']+)'\s*$",
-                    files['notescope_version.py'].decode('utf-8-sig'),re.M)
-    if not match:raise ValueError('NoteScope engine 缺少 VERSION：'+str(folder))
-    version=match.group(1)
-    digest=hashlib.sha256()
-    for name in sorted(files):
-        digest.update(name.encode('utf8')+b'\0'+hashlib.sha256(files[name]).digest())
-    ident=version+'-'+digest.hexdigest()[:16]
-    if pointer is not None and (pointer.get('version')!=version or pointer.get('id')!=ident):
-        raise ValueError('NoteScope engine.json 与目录内容不一致：'+str(folder))
-    return folder
-def _engine_pointer(folder):
-    pointer=Path(folder)/'engine.json'
-    if not pointer.is_file():return None
-    try:data=json.loads(pointer.read_text('utf-8-sig'))
-    except (OSError,ValueError):raise ValueError('NoteScope engine.json 无法读取：'+str(pointer)) from None
-    if not isinstance(data,dict) or not isinstance(data.get('path'),str) or not data['path']:
-        raise ValueError('NoteScope engine.json 格式错误：'+str(pointer))
-    if not Path(data['path']).is_absolute():
-        raise ValueError('NoteScope engine.json 必须使用绝对路径：'+str(pointer))
-    return _engine_check(data['path'],data)
-def _locate_engine():
-    found=_engine_pointer(ROOT)
-    if found:return found
-    repo=ROOT.parent.parent/'engine'
-    if (repo/'notescope_version.py').is_file():return _engine_check(repo)
-    for candidate in (ROOT,ROOT/'engine'):
-        if (candidate/'notescope_version.py').is_file():return _engine_check(candidate)
-    raise ValueError('未找到 NoteScope engine。请保留插件目录内的 engine.json 或重新安装插件。')
+for _loader in (ROOT, ROOT.parent.parent/'engine'):
+    if (_loader/'engine_loader.py').is_file():
+        sys.path.insert(0,str(_loader));break
+from engine_loader import locate
+ENGINE=locate(pointer_roots=(ROOT,),candidates=(ROOT.parent.parent/'engine',ROOT,ROOT/'engine'),
+              message='未找到 NoteScope engine。请保留插件目录内的 engine.json 或重新安装插件。')[0]
 # Local marketplace installs remember FFmpeg and Node even for GUI launches.
 if os.name=='posix' and (ROOT/'runtime.json').is_file():
     bins=json.loads((ROOT/'runtime.json').read_text('utf8'))['bins']
     if not all(Path(b).is_absolute() and os.pathsep not in b for b in bins):
         raise ValueError('无效的工具搜索目录，请重新安装插件。')
     os.environ['PATH']=os.pathsep.join([*bins,os.environ.get('PATH','')])
-sys.path.insert(0,str(_locate_engine()))
+sys.path.insert(0,str(ENGINE))
 import server,model_review as model,calibrate,detector,practice_db,neural,r61_review,r8_review
 import workflow,dx_scan,run_usage,session_store
 VERSION=server.SERVICE_VERSION

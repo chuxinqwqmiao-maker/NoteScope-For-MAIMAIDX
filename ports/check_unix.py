@@ -57,7 +57,7 @@ def probe(home, env, client):
         bound = Path(json.loads(values['cwd']))
         cmd = [json.loads(values['command']), *json.loads(values['args'])]
         assert (bundle/'command.mjs').read_bytes() == (bound/'command.mjs').read_bytes()
-    assert bound.is_relative_to(home) and Path(cmd[0]) == home/'notescope/engine/runtime/v1.0.3.4/bin/python'
+    assert bound.is_relative_to(home) and Path(cmd[0]) == home/'notescope/engine/runtime/v1.0.3.6/bin/python'
     calls = [('initialize', dict(protocolVersion='2025-06-18', capabilities={}, clientInfo={'name':'smoke','version':'1'})),
              ('tools/list', {}), ('tools/call', dict(name='notescope_info', arguments={})),
              ('tools/call', dict(name='notescope_vision', arguments={}))]
@@ -143,7 +143,7 @@ def test(tmp):
     digest = hashlib.sha256()
     for name in sorted(kit_engine):
         digest.update(name.encode('utf8')+b'\0'+hashlib.sha256(kit_engine[name]).digest())
-    assert engine.name == '1.0.3.4-'+digest.hexdigest()[:16]
+    assert engine.name == '1.0.3.6-'+digest.hexdigest()[:16]
     assert {p.name: p.read_bytes() for p in engine.iterdir()
             if p.is_file() and not p.name.startswith('.')} == kit_engine
     # Installed Codex and DSH copies hold the adapter plus engine.json only.
@@ -154,14 +154,16 @@ def test(tmp):
     # The Codex marketplace root keeps the plugin under plugins/notescope.
     codex_plugin = codex_dirs[0]/'plugins'/'notescope'
     assert {p.name for p in codex_plugin.rglob('*') if p.is_file()} == \
-        {p.name for p in (kit/'plugins/Codex').rglob('*') if p.is_file()} | {'engine.json', 'runtime.json'}
+        {p.name for p in (kit/'plugins/Codex').rglob('*') if p.is_file()} | \
+        {'engine.json', 'runtime.json', 'engine_loader.py'}
+    assert (codex_plugin/'engine_loader.py').read_bytes() == kit_engine['engine_loader.py']
     pointers = []
     for folder, pointer in ((codex_dirs[0], codex_plugin/'engine.json'),
                             (bundles[0], bundles[0]/'engine.json')):
-        assert not ({p.name for p in folder.rglob('*') if p.is_file()} & engine_names), \
+        assert not (({p.name for p in folder.rglob('*') if p.is_file()} - {'engine_loader.py'}) & engine_names), \
             'installed adapter must not copy engine modules: '+str(folder)
         data = json.loads(pointer.read_text('utf8'))
-        assert Path(data['path']) == engine and data['version'] == '1.0.3.4'
+        assert Path(data['path']) == engine and data['version'] == '1.0.3.6'
         pointers.append(data)
     assert pointers[0] == pointers[1], 'Codex and DSH must share one engine'
     def layout_stamps():
@@ -183,7 +185,7 @@ def test(tmp):
     assert snapshot(home/'notescope') == before, 'check must not write'
     for client in ('codex', 'dsh'):
         probe(home, env, client)
-    py = home/'notescope/engine/runtime/v1.0.3.4/bin/python'
+    py = home/'notescope/engine/runtime/v1.0.3.6/bin/python'
     run([py, '-B', '-u', moved/'tests/check_open.py'], home, env)
     run([launcher, 'remove', 'both'], home, env)
     assert all(p.stat().st_mtime_ns == n for p, n in stamps.items())
@@ -191,8 +193,8 @@ def test(tmp):
     assert {p.name for p in engine_root.iterdir()} == {engine.name, 'runtime'}
     assert {p.name: p.read_bytes() for p in engine.iterdir() if p.is_file()} == kit_engine
     assert all(p.stat().st_mtime_ns == n for p, n in layout.items() if engine in p.parents)
-    assert (engine_root/'runtime/v1.0.3.4/pyvenv.cfg').is_file()
-    assert (engine_root/'runtime/v1.0.3.4/bin/python').exists()
+    assert (engine_root/'runtime/v1.0.3.6/pyvenv.cfg').is_file()
+    assert (engine_root/'runtime/v1.0.3.6/bin/python').exists()
     assert not (home/'empty.db').exists()
     assert not list((home/'notescope/plugins').rglob('*.sqlite*'))
     print(system, 'native install, repeat, check, move, media, remove and preservation passed.')

@@ -14,9 +14,9 @@
 
 | 使用场景 | 构建产物 | 第一步 |
 | --- | --- | --- |
-| Codex 查谱卡住 | [NoteScope-v1.0.3.4-Codex-Chart-Check.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.4/NoteScope-v1.0.3.4-Codex-Chart-Check.zip) | 解压后双击 Check-Codex.cmd，其他系统见[说明](check/README.md) |
-| DSHA 安卓版 | [NoteScope-v1.0.3.4-DSHA-preview.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.4/NoteScope-v1.0.3.4-DSHA-preview.zip) | 在 DSHA 插件管理里导入 ZIP，重启 Web，发送 `/ns doctor`。详见[手机端说明](../../plugins/DSHA/README.md) |
-| Google Antigravity | [NoteScope-v1.0.3.4-Antigravity-preview.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.4/NoteScope-v1.0.3.4-Antigravity-preview.zip) | 解压后先按[桌面端说明](../../plugins/Antigravity/README.md)准备依赖，再运行 `agy plugin install .` |
+| Codex 查谱卡住 | [NoteScope-v1.0.3.6-Codex-Chart-Check.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Codex-Chart-Check.zip) | 解压后双击 Check-Codex.cmd，其他系统见[说明](check/README.md) |
+| DSHA 安卓版 | [NoteScope-v1.0.3.6-DSHA-preview.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-DSHA-preview.zip) | 在 DSHA 插件管理里导入 ZIP，重启 Web，发送 `/ns doctor`。详见[手机端说明](../../plugins/DSHA/README.md) |
+| Google Antigravity | [NoteScope-v1.0.3.6-Antigravity-preview.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Antigravity-preview.zip) | 解压后先按[桌面端说明](../../plugins/Antigravity/README.md)准备依赖，再运行 `agy plugin install .` |
 | Claude Code、Cursor、GitHub Copilot、TRAE | 复用上述 Antigravity 包 | 解压到固定目录。用 `python setup.py config` 加客户端名生成 JSON，按[配置表](../../plugins/Antigravity/README.md)添加到原有配置 |
 
 这些客户端都调用本地工具。云端对话需要能看图片和调用工具，模型可能接收采样帧。本地判定后，待核率超过 8% 时直接导出。待核率不超过 8% 才可交给当前对话复核。手机端和通用 MCP 预览版默认保留原声，使用其他音频需由用户提供本地文件。详见包内 NOTICE.md。

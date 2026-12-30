@@ -11,11 +11,15 @@ ENGINE_FILES=engine_build.files()
 ENGINE_ID=VERSION+'-'+engine_build.ident(ENGINE_FILES)
 dest=Path(sys.argv[1] if len(sys.argv)>1 else ROOT/'dist').resolve()
 dest.mkdir(parents=True,exist_ok=True)
-files=['test_practice_delivery.py','Install-DSH.cmd','test_model.py','test_pending.py','test_export_dir.py','test_export_flow.py','test_r16.py','test_optical_evidence.py','test_tail_feedback.py','test_slides.py','test_hotfix.py','test_gauge.py','test_stage_usage.py','test_independent.py','test_feedback.py','test_recap.py','test_sequence_review.py','test_dual_review.py','test_effects.py','test_workflow.py','test_focus.py','test_task_store.py','test_restart.py','test_layout.py','test_beta.py','test_modes.py','test_analysis.py','requirements.txt','sample.csv','LICENSE']
+files=['test_practice_delivery.py','Install-DSH.cmd','test_model.py','test_stage_usage.py','test_independent.py','test_recap.py','test_focus.py','test_task_store.py','test_restart.py','test_layout.py','test_beta.py','requirements.txt','sample.csv','LICENSE']
+SHARED=['test_pending.py','test_export_dir.py','test_export_flow.py','test_r16.py','test_optical_evidence.py','test_tail_feedback.py','test_slides.py','test_hotfix.py','test_gauge.py','test_feedback.py','test_sequence_review.py','test_dual_review.py','test_effects.py','test_workflow.py','test_modes.py','test_analysis.py','test_upper.py']
 files+=['dsh/'+n for n in ['setup_dsh.py','test_command.mjs','test_workers.mjs','README.md','build.py']]
 payload={f:(ROOT/f).read_text('utf-8-sig') for f in files}
 for name in ['dsh_server.py','command.mjs','workers.mjs','paths.mjs','cordis.patch.yml','package.json']:
     payload['dsh/'+name]=(REPO/'plugins/DSH'/name).read_text('utf-8-sig')
+payload['dsh/engine_loader.py']=(REPO/'engine'/'engine_loader.py').read_text('utf-8-sig')
+for name in SHARED:
+    payload[name]=(REPO/'tests'/'shared'/name).read_text('utf-8-sig')
 engine_payload={name:data.decode('utf-8-sig') for name,data in ENGINE_FILES.items()}
 payload['README.md']=payload['dsh/README.md']
 for f,s in payload.items():

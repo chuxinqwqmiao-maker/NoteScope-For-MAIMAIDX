@@ -9,6 +9,7 @@ if (not __debug__ or len(sys.argv) != 2 or sys.argv[1] not in ('Codex','DSH')
         or Path(os.environ.get('NOTESCOPE_LIBRARY','')) != Path.home()/'empty.db'):
     raise SystemExit('Use tests/check_open.py to prepare the sandbox.')
 sys.path.insert(0,str(Path.cwd()))
+sys.path.insert(0,str(root/'tests'/'shared'))
 import test_model
 from test_model import call
 from test_analysis import wav

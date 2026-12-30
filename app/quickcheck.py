@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT.parent / 'engine'
 PLUGINS = ROOT.parent / 'plugins'
-VERSION = '1.0.3.4'
+VERSION = '1.0.3.6'
 
 
 def require(ok, message):

@@ -9,58 +9,17 @@ if (HERE/'dsh_server.py').is_file():
 else:
     REPO=HERE.parent.parent.parent
     ADAPTER=REPO/'plugins'/'DSH'
-def _engine_check(folder,pointer=None):
-    folder=Path(folder).expanduser()
-    if folder.is_symlink() or not folder.is_dir():
-        raise ValueError('NoteScope engine 目录不存在：'+str(folder))
-    folder=folder.resolve()
-    files={}
-    for path in sorted(folder.iterdir()):
-        if path.name=='__pycache__' or path.name.startswith('.'):continue
-        if path.is_symlink() or not path.is_file():
-            raise ValueError('NoteScope engine 目录含异常项：'+str(path))
-        files[path.name]=path.read_bytes()
-    if 'notescope_version.py' not in files:
-        raise ValueError('NoteScope engine 缺少 notescope_version.py：'+str(folder))
-    match=re.search(r"^VERSION\s*=\s*'([^']+)'\s*$",
-                    files['notescope_version.py'].decode('utf-8-sig'),re.M)
-    if not match:raise ValueError('engine/notescope_version.py 缺少 VERSION：'+str(folder))
-    version=match.group(1)
-    digest=hashlib.sha256()
-    for name in sorted(files):
-        digest.update(name.encode('utf8')+b'\0'+hashlib.sha256(files[name]).digest())
-    ident=version+'-'+digest.hexdigest()[:16]
-    if pointer is not None and (pointer.get('version')!=version or pointer.get('id')!=ident):
-        raise ValueError('NoteScope engine.json 与目录内容不一致：'+str(folder))
-    return folder,version,ident
-def _engine_pointer(folder):
-    pointer=Path(folder)/'engine.json'
-    if not pointer.is_file():return None
-    try:data=json.loads(pointer.read_text('utf-8-sig'))
-    except (OSError,ValueError):raise ValueError('NoteScope engine.json 无法读取：'+str(pointer)) from None
-    if not isinstance(data,dict) or not isinstance(data.get('path'),str) or not data['path']:
-        raise ValueError('NoteScope engine.json 格式错误：'+str(pointer))
-    if not Path(data['path']).is_absolute():
-        raise ValueError('NoteScope engine.json 必须使用绝对路径：'+str(pointer))
-    return _engine_check(data['path'],data)
-def _engine_for(folder):
-    found=_engine_pointer(folder)
-    if found:return found
-    for candidate in (Path(folder),Path(folder)/'engine'):
-        if (candidate/'notescope_version.py').is_file():return _engine_check(candidate)
-    raise ValueError('DSH 插件缺少 engine.json：'+str(Path(folder)/'engine.json'))
-def _locate_engine():
-    explicit=(os.environ.get('NOTESCOPE_ENGINE') or '').strip()
-    if explicit:return _engine_check(explicit)
-    found=_engine_pointer(HERE)
-    if found:return found
-    if REPO is not None:
-        candidate=REPO/'engine'
-        if (candidate/'notescope_version.py').is_file():return _engine_check(candidate)
-    for candidate in (HERE,HERE/'engine',ROOT/'plugins'/'notescope'):
-        if (candidate/'notescope_version.py').is_file():return _engine_check(candidate)
-    raise ValueError('未找到 NoteScope engine。请重新安装插件或设置 NOTESCOPE_ENGINE。')
-ENGINE,VERSION,IDENT=_locate_engine()
+_loader_dirs=[HERE]
+if REPO is not None:_loader_dirs.append(REPO/'engine')
+for _loader in _loader_dirs:
+    if (_loader/'engine_loader.py').is_file():
+        sys.path.insert(0,str(_loader));break
+from engine_loader import check,for_folder,locate
+ENGINE,VERSION,IDENT=locate(
+    pointer_roots=(HERE,),
+    candidates=tuple(x for x in ((REPO/'engine') if REPO is not None else None,
+                                 HERE,HERE/'engine',ROOT/'plugins'/'notescope') if x),
+    message='未找到 NoteScope engine。请重新安装插件或设置 NOTESCOPE_ENGINE。',use_env=True)
 sys.path.insert(0,str(ENGINE))
 import notescope_paths
 NAME='dsh-notescope'
@@ -70,7 +29,7 @@ APP=notescope_paths.home()/'plugins'/'DSH'
 
 def set_engine(path):
     global ENGINE,VERSION,IDENT
-    ENGINE,VERSION,IDENT=_engine_check(path)
+    ENGINE,VERSION,IDENT=check(path)
     sys.path.insert(0,str(ENGINE))
 
 def cli():
@@ -123,6 +82,11 @@ def check_dependencies(dsh):
 def build(bins):
     files={'engine.json':json.dumps({'path':str(ENGINE.resolve()),'version':VERSION,'id':IDENT},ensure_ascii=False,indent=2).encode('utf8')}
     for n in ('dsh_server.py','package.json','command.mjs','workers.mjs','paths.mjs'):files[n]=(ADAPTER/n).read_bytes()
+    loader=ADAPTER/'engine_loader.py'
+    if not loader.is_file():
+        if REPO is None:raise ValueError('缺少 engine_loader.py')
+        loader=REPO/'engine'/'engine_loader.py'
+    files['engine_loader.py']=loader.read_bytes()
     files['LICENSE']=(ROOT/'LICENSE').read_bytes()
     files['runtime.json']=json.dumps(dict(bins=bins),ensure_ascii=False).encode()
     template=(ADAPTER/'cordis.patch.yml').read_text('utf8')
@@ -157,7 +121,7 @@ def verify(dest):
     cfg={k.strip():v.strip() for k,v in (line.split(':',1) for line in conf.splitlines() if ':' in line)}
     cmd=[json.loads(cfg['command']),*json.loads(cfg['args'])]
     folder=json.loads(cfg['cwd'])
-    engine,engine_version,_=_engine_for(folder)
+    engine,engine_version,_=for_folder(folder,'DSH 插件缺少 engine.json：')
     if engine_version!=VERSION:raise ValueError('NoteScope engine 版本与插件不一致，请重新安装。')
     if Path(folder).resolve()!=dest.resolve() or Path(cmd[-1]).resolve()!=(dest/'dsh_server.py').resolve():
         raise ValueError('插件启动路径不一致，请重新安装。')

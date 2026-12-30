@@ -207,8 +207,8 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 </tbody>
 </table></div>
 <p><strong>隐私和用量。</strong> 待核占比不超过 8% 且启用复核时，会把待核音符附近的小图交给当前聊天服务，可能消耗更多输入和输出 token。插件不另接第三方 API。仅看见 FAST 或 LATE、画面重复、两颗共用同一处反馈或看不清等级时，保留待核。复核不改变已判音符，不按结算总分猜判，不进入训练库。旧成片不会自动重算。</p>
-<p><strong>如何升级。</strong> 首次使用请下载对应系统完整版并启用模型。装过基础模型的 Windows 玩家可直接用本版 Windows 程序更新包。保留解压后的目录结构，运行 Codex 或 DSH 安装入口，R8 和 R16 分别装到 NoteScope 数据目录的 <code>r8-g11</code> 与 <code>r16-optical</code>。原有 NoteScope 数据目录下 <code>models</code> 中的 14 个基础网络和 DX 参数保留。使用 DSHA 或其他客户端时，请用新版 <code>setup.py models</code> 重新导入 v1.0.3.4 完整包。</p>
-<p><strong>如何确认生效。</strong> 更新后重启客户端并新建会话，查看 <code>notescope_info</code>。应显示 <code>version=1.0.3.4</code>、<code>ai_review_limit_percent=8</code>、<code>r8.state=ready</code> 和 <code>r16.state=ready</code>。分析视频时，<code>notescope_ready</code> 中 <code>model_profile.r16.tested=10</code> 表示 10 个 R16 网络通过运行自检。自定义基础模型不会混用这两组补判网络。设置 <code>NOTESCOPE_R16_MODELS=off</code> 可单独停用 R16。</p>
+<p><strong>如何升级。</strong> 首次使用请下载对应系统完整版并启用模型。装过基础模型的 Windows 玩家可直接用本版 Windows 程序更新包。保留解压后的目录结构，运行 Codex 或 DSH 安装入口，R8 和 R16 分别装到 NoteScope 数据目录的 <code>r8-g11</code> 与 <code>r16-optical</code>。原有 NoteScope 数据目录下 <code>models</code> 中的 14 个基础网络和 DX 参数保留。使用 DSHA 或其他客户端时，请用新版 <code>setup.py models</code> 重新导入 v1.0.3.6 完整包。</p>
+<p><strong>如何确认生效。</strong> 更新后重启客户端并新建会话，查看 <code>notescope_info</code>。应显示 <code>version=1.0.3.6</code>、<code>ai_review_limit_percent=8</code>、<code>r8.state=ready</code> 和 <code>r16.state=ready</code>。分析视频时，<code>notescope_ready</code> 中 <code>model_profile.r16.tested=10</code> 表示 10 个 R16 网络通过运行自检。自定义基础模型不会混用这两组补判网络。设置 <code>NOTESCOPE_R16_MODELS=off</code> 可单独停用 R16。</p>
 <h3 id="训练和复测分别说明了什么">训练和复测分别说明了什么</h3>
 <ul>
 <li><strong>训练选型。</strong> 54 条手元、8,180 颗不同训练音符。R8 按曲目分组复测，从初始阶段 6,852 / 7,179 同级提高到第 11 阶段组合 7,078 / 7,179（98.59%），其中已知 MISS 从 83 / 111 提高到 100 / 111。末阶段多出一处密集段错级，所以选择第 7–11 阶段组合。</li>
@@ -226,7 +226,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 <p><strong>查谱例子</strong>　《Latent Kingdom》DX EXPERT 的首份文本解析到 529 颗 TAP，总计 781 颗，和曲库不一致。新版对相同 ID 11612 另取公开谱面文本，读出 TAP 530、HOLD 99、SLIDE 39、TOUCH 46、BREAK 68，共 782 颗。通过分项检查后仍要确认校时。查谱未通过时，逐颗判定还没有开始。</p>
 <p><strong>遇到同名或地区差异</strong>　例如《Link》有两张标准紫谱。请对照曲师、BPM 和物量确认编号，查谱时再传 <code>chart_id</code>。无标题曲可用已核实的国服谱面 ID 配合谱种和难度。确认玩的是日服可以指定 <code>chart_region=jp</code>，国服指定 <code>chart_region=cn</code>。不同编号或指定地区的谱面分别缓存。出现冲突时不会自动切换地区来凑数。</p>
 <p><strong>遇到认歌问题</strong>　可以把原图里的完整曲名、谱种和难度告诉助手，继续当前这轮。准备编号闲置 30 分钟会过期。仅分享版本、模型自检摘要、错误码和谱面分项即可，不必公开原片、游戏账号或本机路径。独立查谱自检工具能在没有手元的情况下验证三张指定谱面并检查缓存。</p>
-<p><strong>日文、单字和混合曲名</strong>　请确认 <code>song_lookup.card_reader_revision=2</code>。<a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.4/NoteScope-v1.0.3.4-Cards.zip">多语言读字包 Cards</a> 需要单独下载，Windows-Cards 组合包已附带。完整解压后，Windows 打开 <code>Cards/Enable-Cards.cmd</code>。macOS 和 Linux 使用插件实际运行的 Python。使用本版自带安装器的玩家可在解压目录运行 <code>$NOTESCOPE_HOME/engine/runtime/v1.0.3.4/bin/python -B Cards/enable_cards.py --enable --prompt-deps</code>。已安装 RapidOCR 时可离线启用。没有安装时会先询问，确认后才会用 pip 安装到当前环境。不要在一个 Python 环境混装不同的 OpenCV 或 ONNX Runtime 发行包。</p>
+<p><strong>日文、单字和混合曲名</strong>　请确认 <code>song_lookup.card_reader_revision=2</code>。<a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Cards.zip">多语言读字包 Cards</a> 需要单独下载，Windows-Cards 组合包已附带。完整解压后，Windows 打开 <code>Cards/Enable-Cards.cmd</code>。macOS 和 Linux 使用插件实际运行的 Python。使用本版自带安装器的玩家可在解压目录运行 <code>$NOTESCOPE_HOME/engine/runtime/v1.0.3.6/bin/python -B Cards/enable_cards.py --enable --prompt-deps</code>。已安装 RapidOCR 时可离线启用。没有安装时会先询问，确认后才会用 pip 安装到当前环境。不要在一个 Python 环境混装不同的 OpenCV 或 ONNX Runtime 发行包。</p>
 <p>查看 <code>song_lookup.card_reader_installed=true</code> 和 <code>multilingual_weights=verified</code>。前者说明可找到读字依赖，后者说明本机的多语言权重与指定文件一致。缺少附加权重时仍可使用 RapidOCR 自带识别器。缺少依赖、30 秒超时或手元没有完整曲名卡时，请补看原画或提供部分曲名。两个汉字或假名也可以查候选。相似假名或缺字只用于提示，确认前不能用来选谱或判分。此读字组件单独提供，不计入 39 个判定与研究网络。</p>
 <p><strong>如何继续认曲</strong>　沿用原视频和 <code>test_id</code> 调用 <code>notescope_chart</code>。传 <code>replay=title</code> 补看曲名卡。另一次传 <code>identify=true</code> 查候选，可附部分 <code>title</code>。省略曲名时仅在本机试读曲名卡，缺少 RapidOCR 仍能补图和按文字查曲。回传的 <code>card_hints</code> 仅是画面提示，曲名、谱种和难度都需确认。选好后省略 <code>identify</code> 和 <code>replay</code>，传完整曲名、谱种、难度和机位查谱校时。更换谱面后使用最新的 <code>test_args</code>。</p>
 <h2 id="星星尾出现-too-late-为什么还在待核">星星尾出现 TOO LATE，为什么还在待核？</h2>
@@ -463,7 +463,7 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 <li>想两端都装，把 <code>codex</code> 或 <code>dsh</code> 换成 <code>both</code>。只装插件、继续用自己的模型时去掉 <code>--models</code>。不要用 <code>sudo</code> 启动 NoteScope。安装器首次联网下载 Python 依赖，随后用合成样例自检，再注册插件。指定解释器时可设置 <code>NOTESCOPE_PYTHON</code> 为 Python 的绝对路径。</li>
 <li>DSH 默认安装到 <code>web</code>。这套命令适合在当前电脑运行的 DSH Web，远程服务器的 DSH 无法直接读取你电脑里的视频。已安装且初始化 DSH 桌面版时，先退出桌面版，使用它提供的命令行，加 <code>--profile desktop</code>。已有的 <code>tui</code> 配置可选 <code>--profile tui</code>。检查和卸载时要选择同一个配置。</li>
 <li>重启客户端并新建对话，选能看图的模型。附上视频说「分析手元」，或在 DSH 发送 <code>/ns test</code>。</li>
-<li>安装器只启用经过清单验证的公开模型。在 NoteScope 数据目录的 <code>models</code> 找到另一套文件时会保留并停止。已有 <code>NOTESCOPE_JUDGE_MODEL</code> 或 <code>NOTESCOPE_DX_MODEL</code> 时这些变量优先。各插件安装到 NoteScope 数据目录的 <code>plugins</code>，独立 Python 环境在 <code>$NOTESCOPE_HOME/engine/runtime/v1.0.3.4</code>。安装器不更改系统 Python。</li>
+<li>安装器只启用经过清单验证的公开模型。在 NoteScope 数据目录的 <code>models</code> 找到另一套文件时会保留并停止。已有 <code>NOTESCOPE_JUDGE_MODEL</code> 或 <code>NOTESCOPE_DX_MODEL</code> 时这些变量优先。各插件安装到 NoteScope 数据目录的 <code>plugins</code>，独立 Python 环境在 <code>$NOTESCOPE_HOME/engine/runtime/v1.0.3.6</code>。安装器不更改系统 Python。</li>
 </ul>
 <h3 id="检查和卸载">检查和卸载</h3>
 <div class="tablewrap"><table>
@@ -497,7 +497,7 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 </tr>
 </tbody>
 </table></div>
-<p>只移除一端时把 <code>both</code> 改为 <code>codex</code> 或 <code>dsh</code>。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。安装器已包含本地判定和辅助读字所需的 ONNX Runtime、OpenCV 与 RapidOCR。需要其他可选组件时，使用 <code>$NOTESCOPE_HOME/engine/runtime/v1.0.3.4/bin/python -m pip</code> 管理同一个环境。</p>
+<p>只移除一端时把 <code>both</code> 改为 <code>codex</code> 或 <code>dsh</code>。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。安装器已包含本地判定和辅助读字所需的 ONNX Runtime、OpenCV 与 RapidOCR。需要其他可选组件时，使用 <code>$NOTESCOPE_HOME/engine/runtime/v1.0.3.6/bin/python -m pip</code> 管理同一个环境。</p>
 <p><strong>从源码使用</strong>　可用 <code>sh ports/install.sh</code> 打开同一菜单。macOS 和 Linux 完整包还在顶层提供各自的安装入口。旧版仍可到 <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.0">v1.0.0 发布页</a> 获取。</p>
 <h2 id="windows-安装">Windows 安装</h2>
 <h3 id="准备环境">准备环境</h3>

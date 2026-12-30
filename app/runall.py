@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 def scripts(client):
     base = ROOT / client
     tests = sorted(base.glob('test_*.py'))
+    tests.extend(sorted((ROOT.parent / 'tests' / 'shared').glob('test_*.py')))
     if client == 'DSH':
         tests.extend(sorted((base / 'dsh').glob('test_*.mjs')))
     return tests
@@ -29,6 +30,8 @@ def run_script(client, file, logs):
         with tempfile.TemporaryDirectory(prefix='ns-test-') as name:
             iso = Path(name)
             env = dict(os.environ, TEMP=name, TMP=name, TMPDIR=name,
+                       PYTHONPATH=os.pathsep.join(x for x in (str(ROOT / client),
+                                                              os.environ.get('PYTHONPATH', '')) if x),
                        NOTESCOPE_HOME=str(iso / 'notescope'),
                        HOME=str(iso), USERPROFILE=str(iso),
                        NOTESCOPE_TASK_HOME=str(iso / 'tasks'),

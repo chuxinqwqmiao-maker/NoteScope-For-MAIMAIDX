@@ -41,7 +41,7 @@ def verify_files():
         'ports/install.py', 'ports/requirements.txt', 'app/Codex/setup_codex.py',
         'app/DSH/dsh/setup_dsh.py', 'plugins/DSH/command.mjs',
         'plugins/Codex/.mcp.json', 'engine/notescope_paths.py',
-        'engine/notescope_version.py', 'engine_build.py')),
+        'engine/notescope_version.py', 'engine/engine_loader.py', 'engine_build.py')),
         '安装目录不完整，请重新解压完整版。')
     return files
 
@@ -104,6 +104,7 @@ def materialize(files, paths, engine):
     for name, data in files.items():
         if name.startswith('plugins/Codex/'):
             mapping['plugins/notescope/' + name[len('plugins/Codex/'):]] = data
+    mapping['plugins/notescope/engine_loader.py'] = files['engine/engine_loader.py']
     mapping['plugins/notescope/engine.json'] = engine_build.pointer(engine, engine_files(files))
     config = 'plugins/notescope/.mcp.json'
     data = json.loads(mapping[config])

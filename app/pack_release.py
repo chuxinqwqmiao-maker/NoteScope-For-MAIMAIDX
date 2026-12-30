@@ -137,6 +137,8 @@ def installed_source(client, key):
     The Windows archive is adapter-only: engine code ships once, embedded in
     the setup .cmd, and is installed into the shared engine directory.
     """
+    if key in ('plugins/notescope/engine_loader.py', 'dsh/engine_loader.py'):
+        return 'engine/engine_loader.py'
     if key.startswith('plugins/notescope/'):
         rest = key[len('plugins/notescope/'):]
         candidates = ('plugins/'+client+'/'+rest,)
@@ -144,7 +146,7 @@ def installed_source(client, key):
         rest = key[len('dsh/'):]
         candidates = ('plugins/DSH/'+rest, 'app/DSH/dsh/'+rest)
     else:
-        candidates = ('app/'+client+'/'+key,)
+        candidates = ('app/'+client+'/'+key, 'tests/shared/'+key)
     for name in candidates:
         if (PROJECT / name).is_file():
             return name

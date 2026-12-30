@@ -52,12 +52,16 @@ class PublicBuild(unittest.TestCase):
             self.assertEqual([p.name for p in engine.iterdir()], [expected])
             engine_modules = {p.name for p in (engine/expected).iterdir() if p.is_file()}
             self.assertIn('notescope_version.py', engine_modules)
+            self.assertIn('engine_loader.py', engine_modules)
             # The installed bundle carries the adapter and the pointer only.
             names = {p.name for p in dest.iterdir()}
             self.assertEqual(names, {'engine.json', 'dsh_server.py', 'package.json', 'command.mjs',
                                      'workers.mjs', 'paths.mjs', 'LICENSE', 'runtime.json',
-                                     'cordis.patch.yml'})
-            self.assertFalse(names & engine_modules, 'DSH bundle 不得包含 engine 模块')
+                                     'engine_loader.py', 'cordis.patch.yml'})
+            self.assertFalse((names - {'engine_loader.py'}) & engine_modules,
+                             'DSH bundle 不得包含 engine 模块')
+            self.assertEqual((dest/'engine_loader.py').read_bytes(),
+                             (engine/expected/'engine_loader.py').read_bytes())
             pointer = json.loads((dest/'engine.json').read_text('utf8'))
             self.assertEqual(Path(pointer['path']), (engine/expected).resolve())
             self.assertEqual((pointer['version'], pointer['id']),
