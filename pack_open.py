@@ -54,14 +54,14 @@ def verified_files():
             ('models', ('hue','veto','late','moving','rail')), ('research', ('top','tally')))
             for stem in stems for i in (0,1)}
     check({n for n in items if n.startswith(r16) and n.endswith('.onnx')}==required
-          and all(r16+n in items for n in ('networks.json','README.md','verify.py','MANIFEST.sha256')),
+          and all(r16+n in items for n in ('networks.json','README.md','verify.py','MANIFEST.sha256','LICENSE')),
           'Incomplete R16 optical set')
     r8 = 'supplements/r8/'
     for category, suffix in [('models','.onnx'),('parameters','.npz')]:
         expected = {r8+category+'/'+s+'-'+str(k)+suffix for s in
                     ('anchors','field','lesson','passage','relay') for k in (0,1)}
         check({n for n in items if n.startswith(r8+category+'/')} == expected, 'Incomplete R8 set')
-    check(all(r8+k in items for k in ('README.md','networks.json','r8.py','verify.py','MANIFEST.sha256')),
+    check(all(r8+k in items for k in ('README.md','networks.json','r8.py','verify.py','MANIFEST.sha256','LICENSE')),
           'Missing R8 sources or model card')
     index = 'supplements/r6.1/'
     check(sum(n.startswith(index+'models/') and n.endswith('.onnx') for n in items) == 15,
