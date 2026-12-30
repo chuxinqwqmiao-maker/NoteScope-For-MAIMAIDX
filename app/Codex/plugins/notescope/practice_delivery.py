@@ -112,7 +112,7 @@ def deliver(j,data,handler):
     collection=receipt(j)
     j['collection']=collection
     store.checkpoint(j)
-    root=j.get('practice_output') or str(Path(j['task_dir'])/'exports')
+    root=j.get('destination',{}).get('output_dir') or j.get('practice_output') or str(Path(j['task_dir'])/'exports')
     args=dict(video=j['m']['video'],scene=j['params']['scene'],review_id=j['id'],mode='practice',output_dir=root)
     try:
         preview,_=handler('notescope_render',dict(args,preview=True))
@@ -120,6 +120,7 @@ def deliver(j,data,handler):
             if preview['state']=='failed':j['export_error']=preview.get('error') or '预览失败'
             return describe(dict(data,**preview),collection)
         if store.stopped(j):return dict(state='paused',stopped=True,collection=collection,review_id=j['id']),None
+        args['output_dir']=preview.get('output_dir',root)
         result,_=handler('notescope_render',args)
         j['export_job']=result['job']
         result['preview_file']=str(Path(preview['folder'])/'preview.png')
@@ -158,7 +159,7 @@ def execute(handler,name,x):
     j=model.sessions.get(data.get('review_id'))
     if not j or j['mode_name']!='practice' or data.get('state')=='paused':return data,pic
     if name=='notescope_practice':
-        if x.get('output_dir'):j['practice_output']=x['output_dir']
+        if data.get('output_dir'):j['practice_output']=data['output_dir']
         return data,pic
     if name=='notescope_verify' and j.get('sample_page') and j['closed'] and not j.get('score_finished'):
         data,pic=workflow.reconcile(j,dict(action='finish'))

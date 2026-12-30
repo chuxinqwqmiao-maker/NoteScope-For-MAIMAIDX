@@ -41,11 +41,8 @@ def execute(name,x):
                     binaries={k:bool(shutil.which(k)) for k in ('ffmpeg','ffprobe','node')}),None
     if name=='notescope_library':return practice_db.stats(),None
     if name=='notescope_ready':
-        data=neural.ready(x)
-        if x.get('video'):
-            import test_prep
-            return test_prep.prepare(server,data,x)
-        return data,None
+        import test_prep
+        return test_prep.ready(server,x)
     if name=='notescope_test':
         import test_prep
         schema=next(t for t in server.tools if t['name']==name)['inputSchema']
@@ -104,6 +101,8 @@ def main():
     workflow.register(server)
     import pending_review
     pending_review.register(server)
+    import export_dir
+    export_dir.register(server)
     schemas={t['name']:t['inputSchema']['properties'] for t in server.tools}
     for target in ('notescope_test','notescope_render'):
         for key in ('chart_type','note_total'):

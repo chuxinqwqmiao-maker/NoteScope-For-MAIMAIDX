@@ -132,6 +132,7 @@ def capacity():
 
 def launch(task,blocks=None,stop_file=None):
     scan=task['scan']
+    scan['destination']=task.get('destination',{})
     scan.pop('total',None)
     scan.update(frames=[],state='running',progress=0,done=threading.Event(),
                 task_id=task['task_id'],task_run_id=task['task_run_id'],task_dir=task['task_dir'],
@@ -266,7 +267,7 @@ def run(j,x,task=None):
 
 
 def status(j):
-    return dict(scan_id=j['id'],task_id=j.get('task_id'),state='running' if j['state']=='ready' and j.get('done') and not j['done'].is_set() else j['state'],progress=j['progress'],frames=len(j['frames']),reused_frames=j.get('reused',0),
+    return dict(**j.get('destination',{}),scan_id=j['id'],task_id=j.get('task_id'),state='running' if j['state']=='ready' and j.get('done') and not j['done'].is_set() else j['state'],progress=j['progress'],frames=len(j['frames']),reused_frames=j.get('reused',0),
                 execution='local_python_cpu',score_ocr='disabled_no_region' if not j.get('region') else j.get('score_reader','pending'),
                 networks=j.get('networks',[]),score_plateaus=len(j.get('trace',[])),warning=j.get('warning'),error=j.get('error'))
 
@@ -284,7 +285,9 @@ def start(m,x,*,blocks=None,stop_file=None):
               progress=0,state='running',region=x.get('score_region'),task_id=key,
               ring=x.get('capture') or x.get('hand_ring') or x.get('ring'))
     scan['inputs']={k:x[k] for k in ('title','difficulty','chart_type','capture','hand_ring','ring','score_region','score_mode','require_music','start','seconds') if k in x}
-    task=dict(id='scan-'+scan['id'],host=HOST,mode_name='scan',m=m,scan=scan)
+    import export_dir
+    task=dict(id='scan-'+scan['id'],host=HOST,mode_name='scan',m=m,scan=scan,
+              destination=export_dir.select(x.get('output_dir')))
     session_store.create(task,HOST,key,budget=x.get('token_budget'))
     return launch(task,blocks,stop_file)
 

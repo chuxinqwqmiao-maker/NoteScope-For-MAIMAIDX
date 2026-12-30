@@ -1,6 +1,6 @@
 {
   "name": "notescope",
-  "version": "1.0.3.1",
+  "version": "1.0.3.2",
   "description": "分析手元、复盘舞萌 DX 视频、查掉分。默认用 /ns test 自动查谱、校时，用本地模型判定并导出。",
   "requires_local_executor": true,
   "mcpServers": "./.mcp.json",

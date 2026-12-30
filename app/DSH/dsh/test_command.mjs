@@ -85,6 +85,37 @@ for(const invalid of ['--mirror=both 上下反','--mirror','--mirror=vertical','
   assert.equal(invoke('test '+invalid,[attachment]).kind,'error',invalid)
 }
 assert.equal(invoke('test 左右反').kind,'error')
+assert.match(invoke('help').text,/--output-dir=/)
+const inWorkspace=(rawInput,cwd='C:/本次会话')=>cmd.handler({agent:{...agent,session:{cwd}},rawInput,attachments:[attachment]})
+assert.equal(inWorkspace('test').kind,'success')
+assert.match(lastPrompt(),/初次 notescope_ready 的默认工作区参数为 output_dir="C:\/本次会话"/)
+assert.match(lastPrompt(),/沿用 render_args 里的 output_dir.*预览返回新 output_dir.*正式导出用最新值.*output_fallback=true.*output_notice.*实际保存目录/)
+assert.doesNotMatch(lastPrompt(),/本机新目录 output_dir|两次参数一致/)
+assert.equal(inWorkspace('test --output-dir="D:\\复盘 --original\\本局" 全反 budget:4500').kind,'success')
+assert.ok(lastPrompt().includes('output_dir='+JSON.stringify('D:\\复盘 --original\\本局')))
+assert.match(lastPrompt(),/token_budget=4500.*notescope_chart 时指定 mirror=both。.*notescope_music_search/)
+assert.doesNotMatch(lastPrompt(),/本次会话|只保留原声/)
+assert.equal(inWorkspace('test "D:/demo --output-dir=E:/sample.mp4"',null).kind,'success')
+assert.match(lastPrompt(),/工作区未知就省略/)
+assert.doesNotMatch(lastPrompt(),/参数为 output_dir=/)
+assert.equal(inWorkspace('test --output-dir=relative').kind,'error')
+for(const path of ['..\\relative','C:folder','//host/share','\\\\host\\share','/\\host/share']){
+  for(const option of ['--output-dir=','保存到 ']){
+    const before=messages.length
+    assert.equal(inWorkspace('test '+option+'"'+path+'"').kind,'error')
+    assert.equal(messages.length,before)
+  }
+}
+for(const example of ['"示例 --output-dir=D:/other"','“示例 --output-dir=D:/other 路径”','「保存到 D:/other」']){
+  assert.equal(inWorkspace('test '+example).kind,'success')
+  assert.match(lastPrompt(),/默认工作区参数为 output_dir="C:\/本次会话"/)
+  assert.doesNotMatch(lastPrompt(),/用户指定目录参数/)
+}
+assert.equal(inWorkspace('test --output-dir=A:/one --output-dir=B:/two').kind,'error')
+assert.equal(inWorkspace('resume').kind,'success')
+assert.doesNotMatch(lastPrompt(),/本次会话/)
+assert.equal(inWorkspace('--output-dir=/tmp/primary').kind,'success')
+assert.match(lastPrompt(),/用户指定目录参数为 output_dir="\/tmp\/primary"/)
 console.log('PASS public commands, music, attachments, filenames, local-only analysis and explicit resume')
 
 // Exercise the public Cordis events without invoking a model, video pipeline or live DSH profile.
@@ -311,6 +342,23 @@ try {
   const defaultPrompt=(await enter({session:{}},61,1,[noOptions])).messages[0].content.at(-1).text
   assert.match(defaultPrompt,/默认不翻/)
   assert.doesNotMatch(defaultPrompt,/notescope_chart 时指定/)
+  for(const text of ['分析手元，保存到 "/tmp/复盘 01"','@D:/song.mp4 /ns test --output-dir="/tmp/复盘 01"']){
+    const m=user(text)
+    if(!text.startsWith('@'))m.content.unshift(attachment)
+    const out=await enter({session:{cwd:'/tmp/default'}},61,1,[m])
+    const prompt=out.messages[0].content.at(-1).text
+    assert.match(prompt,/初次 notescope_ready 的用户指定目录参数为 output_dir="\/tmp\/复盘 01"/)
+    assert.doesNotMatch(prompt,/\/tmp\/default/)
+  }
+  const workspaceRequest=user('分析手元')
+  workspaceRequest.content.push({type:'file',attachment:{name:'--output-dir=E:/bad.mp4'}})
+  const workspaceResult=await enter({session:{workspace:{path:'/tmp/work'}}},61,1,[workspaceRequest])
+  assert.match(workspaceResult.messages[0].content.at(-1).text,/默认工作区参数为 output_dir="\/tmp\/work"/)
+  for(const text of ['分析手元，保存到 ../错误目录','/ns test --output-dir="\\\\host\\share"']){
+    const m=user(text)
+    m.content.push(attachment)
+    assert.equal((await enter({session:{cwd:'D:/default'}},61,1,[m])).kind,'reject')
+  }
   const targeted=user('分析手元 budget:5000');targeted.content.push(attachment)
   const admittedOnce=await enter({session:{}},61,1,[user('先前消息'),targeted])
   assert.match(admittedOnce.messages[1].content.at(-1).text,/token_budget=5000/)

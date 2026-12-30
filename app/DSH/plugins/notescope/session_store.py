@@ -15,7 +15,7 @@ focused local_trace pages_sent splits weak_pages current_segment segment_history
 checked_endpoints last_split limited score_finished collection params soundtrack sample_page sample_error sample_status practice_output
 ref_id local_ref require_music audio_file_id reuse_mix mix_meta reviewed_segments
 miss_cost user_labels invocation provider local_score_status chain screened""".split()
-FIELDS += "pending_review sampling temporal_models scene task_id task_run_id budget token_usage paused completed delegate outstanding decisions_file review_file judge_model".split()
+FIELDS += "destination pending_review sampling temporal_models scene task_id task_run_id budget token_usage paused completed delegate outstanding decisions_file review_file judge_model".split()
 
 
 def uid(value):
@@ -145,6 +145,7 @@ def public(doc,folder):
     keys=('task_id','review_id','mode','state','run_id','saved_reviews','current_page','pages_sent',
           'scan_id','progress','frames','budget','consumed','updated_epoch','output','error','next_action','collection','delivery','job','score_review')
     data={k:doc[k] for k in keys if k in doc}
+    data.update(doc.get('snapshot',{}).get('destination',{}))
     if doc.get('mode')=='practice' and data['state']=='completed' and data.get('output'):
         video=Path(data['output'])/'NoteScope.mp4'
         try:
@@ -421,7 +422,7 @@ def thaw(snapshot,folder,host):
     return j
 
 
-def restore(host,task_id,meta=None,*,budget=None,invocation=None):
+def restore(host,task_id,meta=None,*,budget=None,invocation=None,output_dir=None):
     folder=directory(host,task_id)
     with lock(folder):
         doc=document(host,task_id)
@@ -433,7 +434,11 @@ def restore(host,task_id,meta=None,*,budget=None,invocation=None):
         state=doc['snapshot']
         if state['task_id']!=doc['task_id'] or state['task_run_id']!=doc['run_id'] or state['m']['video']!=meta['video']:
             raise ValueError('任务、原片或运行代次不一致。')
+        # Reject an unusable destination before changing the run generation.
+        import export_dir
+        destination=export_dir.select(output_dir,previous=export_dir.saved(state))
         j=thaw(state,folder,host)
+        j['destination']=destination
         if j['mode_name']=='test' and j.get('closed'):
             # Reconcile old first-pass marks before committing the resumed
             # run. Preserve the original AI queue, progress and 8% decision.

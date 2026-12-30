@@ -3,7 +3,9 @@ name: ns
 description: 分析手元、手元复盘、舞萌 DX 视频分析、看掉分或定位失误。收到“分析手元”“帮我复盘这段舞萌视频”“看看这把掉在哪”“用 NoteScope 分析”等请求，无需写插件名或指令，和 /ns、$ns 一样默认用 /ns test。也可查谱故障或恢复原任务。
 ---
 
-# NoteScope · 公开版 v1.0.3.1
+# NoteScope · 公开版 v1.0.3.2
+
+新分析首次调用 notescope_ready 时，把用户指定的本机绝对目录或已知工作区作为 output_dir。未知时省略。预览按 render_args 调用，正式导出沿用预览最新返回的 output_dir。收到 output_notice 时告知实际位置。遇到 NS_OUTPUT_UNAVAILABLE 则保留任务编号和已有复核结果，改用可写目录恢复导出。
 
 新视频分析只用 **/ns test**。用户说“分析手元”“复盘一下”“帮我找掉分”“这局哪里判错”“用 NoteScope 看看这段视频”等，或附视频发送 `/ns`、`$ns`、`/ns test`，均直接执行同一流程。没有必要追问模式，也不要让用户重新输入命令。先调用一次 notescope_ready 并传入 video，然后查谱、校时、调用 notescope_test。本地网络先判，当前对话按需复核待核帧，不采集，不写训练库。
 
@@ -26,7 +28,7 @@ description: 分析手元、手元复盘、舞萌 DX 视频分析、看掉分或
 
 仅在用户提供本机音源或可用的已授权音源时按要求核对同步。缺音源或核验不通过说明实际情况。若明确要求混音，无法核实时停止。严禁编造音源、校时、物量或结算。
 
-用本次结果的 render_args、同一个 review_id、原区间、取景和音源，补上 output_dir 先 preview=true，再用同样参数 preview=false 正式导出。新分析 mode=test，不传手工判定或结算。只用 notescope_status 查同一个 job 到终态，默认等插件在本机返回。按 viewer 交付视频、交互网页、总结图和 ZIP，缺项说明。报告实际耗时、覆盖率和待核数，不能把覆盖率写成准确率。混音交付还要核对 audio=reference_mixed、audio_check 与覆盖区间。
+用本次结果的 render_args、同一个 review_id、原区间、取景和音源，沿用返回的 output_dir 先 preview=true，再使用预览最新的 output_dir 和 preview=false 正式导出。新分析 mode=test，不传手工判定或结算。只用 notescope_status 查同一个 job 到终态，默认等插件在本机返回。按 viewer 交付视频、交互网页、总结图和 ZIP，缺项说明。报告实际耗时、覆盖率和待核数，不能把覆盖率写成准确率。混音交付还要核对 audio=reference_mixed、audio_check 与覆盖区间。
 
 ## 只有用户明确要求时才处理旧工程
 

@@ -1,7 +1,7 @@
 """NoteScope local MCP server. Run with Python 3.10+, Pillow and FFmpeg."""
 from core import *
 from contextvars import ContextVar
-import audio_mix,music_source,sight,workflow,score_review
+import audio_mix,music_source,sight,workflow,score_review,export_dir
 import uuid,base64,io,tempfile,traceback
 from PIL import Image,ImageDraw,ImageFont
 jobs={}
@@ -120,8 +120,6 @@ def start_job(meta,p,args,preview=False,mix=None,manual=False):
  if not p.get('clip') and p.get('score_review',{}).get('whole_chart') and p['score_review'].get('actual') is not None:
   if p.get('model_review',{}).get('mode')!='practice' or p['score_review'].get('source')=='result' or not p['score_review'].get('needs_human'):
    p['achievement']=p['score_review']['actual']
- base=Path(args['output_dir'])
- if not base.is_absolute() or str(base).startswith('\\\\'):raise ValueError('请指定可写的本地绝对目录')
  if mix is None:mix=resolve_audio(meta,args)
  p.pop('mix',None)
  reuse=None
@@ -135,34 +133,6 @@ def start_job(meta,p,args,preview=False,mix=None,manual=False):
    raise sight.Reject('NS_AUDIO_UNCERTAIN','参考音乐覆盖不足导出区间的 65%，请复核谱面确认音源、片段范围和偏移。')
  import recap
  p['review_chart']=recap.chart_info(p,music_source.chart_catalog())
- ident=uuid.uuid4().hex[:12];d=base/('NoteScope-'+ident)
- d.mkdir(parents=True,exist_ok=False)
- # Use the same path as the viewer manifest and ZIP, even when a
- # system temporary directory or a user-selected parent is a symlink.
- d=d.resolve(strict=True)
- save(p,d)
- if p.get('model_review',{}).get('review_id') and not manual:
-  import calibrate
-  current=model_review.get(p['model_review']['review_id'])
-  if not preview:calibrate.save(current,p,d)
-  elif p['judge_style']=='source':
-   if current.get('source_folder'):
-    # Source-style previews may reuse an old verified tile without opening that note again.
-    import focused
-    ids={e.get('miss_source') or e.get('noteId') for e in p['events'] if (e.get('effect') and e.get('effect_frame') in (1,2,3)) or e.get('miss_frame')}
-    focused.materialize(current,[r for r in current['rows'] if r['i'] in ids])
-   for e in p['events']:
-    if e.get('miss_frame'):
-     src=calibrate.tile(current,e.get('miss_source') or e['noteId'],e['miss_frame'])
-     (d/'frames').mkdir(exist_ok=True)
-     if src.is_file():(d/'frames'/src.name).write_bytes(src.read_bytes())
-    if e.get('effect') and e.get('effect_frame') in (1,2,3):
-     if e.get('keyframe') is not None:
-      (d/'frames').mkdir(exist_ok=True)
-      calibrate.save_proof(current,next(r for r in current['rows'] if r['i']==e['noteId']),d/'frames')
-     src=calibrate.tile(current,e['noteId'],e['effect_frame'])
-     (d/'frames').mkdir(exist_ok=True)
-     (d/'frames'/src.name).write_bytes(src.read_bytes())
  task_id=None
  review_id=p.get('model_review',{}).get('review_id')
  current=None
@@ -179,15 +149,51 @@ def start_job(meta,p,args,preview=False,mix=None,manual=False):
            frame_rate=60 if native>=50 else 30)
  if task_id:
   task.update(stop_file=current['stop_file'],task_run_id=current['task_run_id'],task_dir=current['task_dir'],host=HOST)
- (d/'job.json').write_text(json.dumps(task,ensure_ascii=False),'utf8')
- with (d/'log.txt').open('w',encoding='utf8') as f:
-  proc=sp.Popen([sys.executable,'-B','-X','utf8',str(HOME/'render.py'),str(d)],stdin=sp.DEVNULL,stdout=f,stderr=sp.STDOUT)
+ from contextlib import ExitStack
+ def prepare(d):
+  nonlocal log
+  save(p,d)
+  if current:
+   import calibrate
+   if not preview:calibrate.save(current,p,d)
+   elif p['judge_style']=='source':
+    if current.get('source_folder'):
+     # Source-style previews may reuse an old verified tile without opening that note again.
+     import focused
+     ids={e.get('miss_source') or e.get('noteId') for e in p['events'] if (e.get('effect') and e.get('effect_frame') in (1,2,3)) or e.get('miss_frame')}
+     focused.materialize(current,[r for r in current['rows'] if r['i'] in ids])
+    for e in p['events']:
+     if e.get('miss_frame'):
+      src=calibrate.tile(current,e.get('miss_source') or e['noteId'],e['miss_frame'])
+      (d/'frames').mkdir(exist_ok=True)
+      if src.is_file():(d/'frames'/src.name).write_bytes(src.read_bytes())
+     if e.get('effect') and e.get('effect_frame') in (1,2,3):
+      if e.get('keyframe') is not None:
+       (d/'frames').mkdir(exist_ok=True)
+       calibrate.save_proof(current,next(r for r in current['rows'] if r['i']==e['noteId']),d/'frames')
+      src=calibrate.tile(current,e['noteId'],e['effect_frame'])
+      (d/'frames').mkdir(exist_ok=True)
+      (d/'frames'/src.name).write_bytes(src.read_bytes())
+  (d/'job.json').write_text(json.dumps(task,ensure_ascii=False),'utf8')
+  # Open exactly once, while a denial can still select another parent.
+  log=files.enter_context((d/'log.txt').open('x',encoding='utf8'))
+ log=None
+ with ExitStack() as files:
+  ident,d,destination=export_dir.create(args.get('output_dir'),previous=export_dir.saved(current),prepare=prepare)
+  if current and current.get('destination')!=destination:
+   import session_store
+   current['destination']=destination
+   # A synchronous preview may finish before the normal running-job checkpoint.
+   session_store.checkpoint(current)
+  proc=sp.Popen([sys.executable,'-B','-X','utf8',str(HOME/'render.py'),str(d)],stdin=sp.DEVNULL,stdout=log,stderr=sp.STDOUT)
  jobs[ident]=(proc,d,preview,task_id,review_id,current.get('task_run_id') if current else None)
  # Starting a formal export stays non-blocking. A slow preview keeps its job ID.
  if preview:
   try:proc.wait(timeout=45)
   except sp.TimeoutExpired:pass
- return status(ident,0)
+ out,pic=status(ident,0)
+ out.update(destination)
+ return out,pic
 def _failure_context(stage,review_id=None,task_id=None,run_id=None):
  # Report only the saved progress of this exact generation, never its evidence or PIN.
  out=dict(stage=stage,next_action='stop',
@@ -205,6 +211,11 @@ def _failure_context(stage,review_id=None,task_id=None,run_id=None):
 
 
 def _failure_details(name,args,exc):
+ if getattr(exc,'code',None)=='NS_OUTPUT_UNAVAILABLE' and name!='notescope_render':
+  args=args if isinstance(args,dict) else {}
+  out=dict(stage='output_preflight',next_action='stop')
+  if args.get('task_id'):out['task_id']=args['task_id']
+  return out
  if name not in ('notescope_render','notescope_status','notescope_pending','notescope_verify'):return {}
  import model_review
  args=args if isinstance(args,dict) else {}
@@ -245,7 +256,7 @@ def status(ident,wait_seconds=0):
   try:proc.wait(timeout=wait_seconds)
   except sp.TimeoutExpired:pass
  r=proc.poll()
- out=dict(job=ident,folder=str(d),state='running' if r is None else 'done' if r==0 else 'failed')
+ out=dict(job=ident,folder=str(d),output_dir=str(d.parent),state='running' if r is None else 'done' if r==0 else 'failed')
  try:logs=(d/'log.txt').read_text('utf8',errors='replace').splitlines()
  except OSError:logs=[]
  if logs and logs[-1].startswith('{'):
@@ -315,7 +326,7 @@ def status(ident,wait_seconds=0):
   if preview:
    if (out.get('model_review') or {}).get('mode')=='test':
     out.update(next_action='notescope_render',preview=True,
-               instruction='这是已完成的预览。直接看内嵌图和 audio 字段核对，无需查询预览 job 或另读文件。确认后沿用相同参数和 review_id，调用 notescope_render，改为 preview=false。')
+               instruction='这是已完成的预览。直接看内嵌图和 audio 字段核对，无需查询预览 job 或另读文件。确认后沿用相同参数和 review_id，调用 notescope_render，使用这里返回的 output_dir，改为 preview=false。')
    import pending_review
    pending_review.delivery_notice(out)
    return out,picture(d/'preview.png')
@@ -394,16 +405,25 @@ def _route(name,x,starts):
    if x.get('score_region'):
     import score_local
     score_local.geometry(x['score_region'])
-   job=session_store.restore(HOST,x['task_id'],probe(x['video']) if x.get('video') else None,budget=x.get('token_budget'))
+   job=session_store.restore(HOST,x['task_id'],probe(x['video']) if x.get('video') else None,
+                             budget=x.get('token_budget'),output_dir=x.get('output_dir'))
    if job['mode_name']=='scan':return dx_scan.resume(job),None
    model_review.upgrade(job,x)
    job['delegate']=bool(x.get('delegate'))
    job['chain']=bool(x.get('chain')) and job.get('focused',False)
    data,pic=model_review.restart(job)
+   data.update(job['destination'])
+   if job['mode_name']=='test' and data.get('next_action')=='render':
+    data.update(next_action='notescope_render',render_args=dict(video=job['m']['video'],review_id=job['id'],
+                scene=job['params']['scene'],mode='test',output_dir=job['destination']['output_dir']))
    data.update(task_id=job['task_id'],resumed=True,scene=job['params'].get('scene'),video=job['m']['video'])
    return data,pic
   raise ValueError('任务操作仅支持 list、status、stop、resume')
  if name=='notescope_music_verify':return music_source.verify(x),None
+ if name=='notescope_test':
+  import test_prep
+  ticket=test_prep.sync_record(x) if 'sync_id' in x else {}
+  destination=export_dir.select(x.get('output_dir'),previous=ticket.get('destination'))
  for field in ('mirror','video_mirror'):
   if field in x:mirror_mask(x[field])
  if name=='notescope_chart':progress('正在读取本机视频信息')
@@ -477,6 +497,15 @@ def _route(name,x,starts):
     sample.thumbnail((390,proof.height//2-8))
     proof.paste(sample,(1000-sample.width//2,3*proof.height//4-sample.height//2))
   return res,picture(proof)
+ if name in starts and name!='notescope_test':
+  import dx_scan,session_store
+  previous=dx_scan.get(x['scan_id']).get('destination') if x.get('scan_id') else None
+  output=x.get('output_dir')
+  if name=='notescope_practice' and output is None and not previous:
+   key=x.get('task_id') or str(uuid.uuid4())
+   x=dict(x,task_id=key)
+   output=session_store.directory(HOST,key)/'exports'
+  destination=export_dir.select(output,previous=previous)
  review=None
  if name=='notescope_render' and x.get('review_id'):
   import model_review
@@ -567,6 +596,9 @@ def _route(name,x,starts):
    test_prep.sync_record(x)['started']=True
   result,pic=model_review.start(meta,p,x,starts[name])
   current=model_review.get(result['review_id'])
+  current['destination']=destination
+  if name=='notescope_practice':current['practice_output']=destination['output_dir']
+  result.update(destination)
   if name=='notescope_test':
    import pending_review
    pending_review.begin(current,x.get('ai_review',True))
@@ -683,7 +715,7 @@ tools=[
       note_total=field('integer','已核实的全谱总物量，自动匹配时一并校验',minimum=1),
       refresh_chart=flag('忽略新鲜缓存并重查公开目录，断网可复用核验通过的缓存'),
       replay=field('string','用原 video、test_id。overview 重看总览，title 补看开场曲名卡和结算，sync 重看最近一次校时。不读外部图片。',enum=['overview','title','sync']),require_music=flag('已指定混音时，必须同时提供核验编号或参考文件'),row_limit=field('integer','按需返回 0–250 颗',minimum=0,maximum=250),check_sync=flag('返回首中尾判定点的三帧校时图，需要 vision_id'),vision_id=s('视觉自检编号'),**R),
- tool('render','导出圆环主题双视角手元分析 MP4、下方滚动 Note 条、判定表与工程。默认全片。先 preview=true 检查画面。',['video','output_dir','scene'],**V,**T,**C,**MIX,require_music=flag('用户要求加入谱面确认音源时必须为 true，缺音源禁止原声导出'),scene=field('string','inspect 样帧确认双画面、手元、仅内录、非舞萌或不明',enum=['dual','handcam','screen_only','other','unclear']),hand_ring=arr('实体圆屏框 [x,y,w,h]，归一化'),capture=arr('左侧展示的内录源区域，归一化'),cabinet=arr('右侧框体和手元的竖构图，归一化'),judge_style=field("string","默认 lettering 使用粗体判定和快慢提示，source 切换为判定原帧。整套界面使用粉色圆环主题。",enum=["lettering","source"]),effects=flag('默认开启四色动态边框和动态判定，绝赞落橙、GREAT 粉、GOOD 绿、MISS 灰。false 保留静态记录和统计'),output_dir=s('当前可写工作区绝对目录，会自动创建唯一子文件夹'),preview=flag('输出一张预览，提供参考音源时也生成试听视频'),events=field('array','替换工程标记。仅传本次会话逐帧核实的记录，旧证据失效。',items=event),quad=arr('透视校正，归一化左上、右上、左下、右下的 x,y，8个数'),ring=arr('圆屏外接框 [x,y,w,h] 归一化'),achievement=num('最终达成率 0–101'),rank=s('例如 SSS+'),combo=s('已核实的 FC、FC+、AP、AP+，支持 FULL COMBO / ALL PERFECT 全称。未知省略'),max_combo=field('integer','结算最大连击，不能用当前连击或已复核数代替',minimum=0),allow_no_chart=flag('明确同意没有谱面时导出'),accept_warnings=flag('已核对谱面解析警告')),
+ tool('render','导出圆环主题双视角手元分析 MP4、下方滚动 Note 条、判定表与工程。默认全片。先 preview=true 检查画面。',['video','scene'],**V,**T,**C,**MIX,require_music=flag('用户要求加入谱面确认音源时必须为 true，缺音源禁止原声导出'),scene=field('string','inspect 样帧确认双画面、手元、仅内录、非舞萌或不明',enum=['dual','handcam','screen_only','other','unclear']),hand_ring=arr('实体圆屏框 [x,y,w,h]，归一化'),capture=arr('左侧展示的内录源区域，归一化'),cabinet=arr('右侧框体和手元的竖构图，归一化'),judge_style=field("string","默认 lettering 使用粗体判定和快慢提示，source 切换为判定原帧。整套界面使用粉色圆环主题。",enum=["lettering","source"]),effects=flag('默认开启四色动态边框和动态判定，绝赞落橙、GREAT 粉、GOOD 绿、MISS 灰。false 保留静态记录和统计'),output_dir=s('本机绝对目录，默认沿用分析时选定的目录。不可写时自动切换并返回实际位置'),preview=flag('输出一张预览，提供参考音源时也生成试听视频'),events=field('array','替换工程标记。仅传本次会话逐帧核实的记录，旧证据失效。',items=event),quad=arr('透视校正，归一化左上、右上、左下、右下的 x,y，8个数'),ring=arr('圆屏外接框 [x,y,w,h] 归一化'),achievement=num('最终达成率 0–101'),rank=s('例如 SSS+'),combo=s('已核实的 FC、FC+、AP、AP+，支持 FULL COMBO / ALL PERFECT 全称。未知省略'),max_combo=field('integer','结算最大连击，不能用当前连击或已复核数代替',minimum=0),allow_no_chart=flag('明确同意没有谱面时导出'),accept_warnings=flag('已核对谱面解析警告')),
  tool('status','查询导出进度。完成后返回本次输出文件的绝对路径。',['job'],job=s('render 返回的 job'))]
 tools.append(tool('task','列出、查询、停止或恢复可恢复的 NoteScope 任务。停止只针对指定 task_id 并保留断点。',['action'],
  action=field('string','list/status/stop/resume，独立工人 claim 一张，失败时主会话 fallback',enum=['list','status','stop','resume','claim','fallback']),

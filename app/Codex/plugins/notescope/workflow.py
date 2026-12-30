@@ -275,6 +275,8 @@ def _review_samples(r, old, source, view):
 def resume(x,host):
     import model_review as mr,server,studio,calibrate,sight
     mr.require(x)
+    import export_dir
+    destination=export_dir.select(x.get('output_dir'))
     folder=Path(x['folder']).resolve()
     p=core.load_json(folder/'review.notescope.json')
     m=core.probe(x['video'])
@@ -364,6 +366,8 @@ def resume(x,host):
     else:
         j.pop('verified_ids',None)
         result=reopen(j,ids,'用户修订或推理复核 · 先核对原帧再确认')
+    j['destination']=destination
+    result[0].update(destination)
     mr.register_task(j,x)
     mr.remember(j)
     result[0]['task_id']=j['task_id']

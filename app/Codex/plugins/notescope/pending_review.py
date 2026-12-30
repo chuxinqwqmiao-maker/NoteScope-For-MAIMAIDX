@@ -177,6 +177,7 @@ def result(job, data=None):
     s = job["pending_review"]
     if "render_args" in data:
         s["render"] = data.pop("render_args")
+    data.update(job.get("destination", {}))
     data["ai_review"] = summary(job)
     data["task_id"] = job.get("task_id")
     data["review_id"] = job["id"]
@@ -189,8 +190,11 @@ def result(job, data=None):
     else:
         data.update(state="done", next_action="notescope_render",
                     render_args=dict(s["render"], review_id=job["id"]),
-                    instruction="沿用 render_args，补充 output_dir 和 preview=true。预览确认后改 preview=false。"
+                    instruction="沿用 render_args，先传 preview=true。预览确认后沿用返回的 output_dir 并改 preview=false。"
+                    "若有 output_notice，请说明实际保存位置。"
                     "只用 notescope_render 和 notescope_status，交付正式导出的 viewer。失败报告任务号和原错，不另做 HTML 或视频。分别报告本地补判、AI 补判和剩余待核数，未核实的音符不计掉分。")
+        if job.get("destination"):
+            data["render_args"]["output_dir"] = job["destination"]["output_dir"]
         data.pop("pending_args", None)
         if data["ai_review"].get("reason") == RATE_REASON:
             data["notice"] = data["ai_review"]["notice"] + (

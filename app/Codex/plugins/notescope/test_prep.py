@@ -196,6 +196,19 @@ def bind_ring(x,item):
     return dict(x,scene='handcam',hand_ring=ring)
 
 
+def ready(server,x):
+    import export_dir,neural
+    if not x.get('video'):
+        return neural.ready(x),None
+    destination = export_dir.select(x.get('output_dir'))
+    data,image = prepare(server,neural.ready(x),x)
+    data.update(destination)
+    if data.get('test_id') in tickets:
+        # This setting is per ticket, never part of the signed time map.
+        tickets[data['test_id']]['destination'] = destination
+    return data,image
+
+
 def prepare(server,data,x):
     meta=core.probe(x['video'])
     info=sight.describe(meta)
