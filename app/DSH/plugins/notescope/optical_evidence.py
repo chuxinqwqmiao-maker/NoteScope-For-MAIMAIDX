@@ -136,6 +136,85 @@ def pink(row, chips, scores, times, span, feedback, rim, signals):
                      effect='pink', direction=('FAST', 'LATE')[direction-1])
 
 
+def late_green(row, chips, scores, times, span, feedback, rim, signals):
+    """A second strike after an earlier yellow, even at the right crop boundary.
+
+    A clipped green has no falling edge. Require a resolved earlier contact,
+    a direction reset, a new activation and four sustained observations.
+    Ownership of the previous yellow is checked against final decisions later.
+    """
+    if (row['kind'] != 'TAP' or 'slide' in row or row.get('rivals') or row.get('outside_frame')
+            or len(times) != 13 or not .08 <= -span[0] <= .167 or span[1] < .46
+            or any(h.get('ambiguous') or h.get('score', 0) >= .62 for h in signals)):
+        return
+    trace = row['sequence_trace']
+    vote, color, _, active, timing = feedback
+    t = np.asarray(times)
+    if (not all(np.isfinite(x).all() for x in (t, vote, color, active, timing, scores))
+            or np.any(np.diff(t) <= 0) or vote[3] < .95 or trace['votes'][5] < .9
+            or any(c != 5 and v >= .80 for c, v in zip(trace['letter'], trace['confidence']))):
+        return
+    runs = _runs(scores[:, 2] >= THRESHOLD, t)
+    if len(runs) != 1 or len(runs[0]) < 4:
+        return
+    run = runs[0]
+    a, b = run[0], run[-1]
+    if (a < 4 or not .115 <= t[a]-row['q'] <= .234 or t[b]-t[a] < .072
+            or t[b]-row['q'] > .335
+            or min(color[run, 2]) < .96 or min(timing[run, 2]) < .96
+            or active[a, 1] < .82 or min(active[run[1:], 1]) < .94):
+        return
+    # Check both sides of the reset. Yellow can linger while the key goes idle.
+    reset = a
+    while reset and timing[reset-1, 0] >= .94:
+        reset -= 1
+    if reset < 2 or a-reset < 2 or not .04 <= t[a]-t[reset] <= .145:
+        return
+    yellow = slice(reset-2, reset)
+    gaps = np.diff(t[reset-2:a+1])
+    if (min(gaps) < .013 or max(gaps) > .057 or min(color[yellow, 0]) < .90
+            or min(active[yellow, 1]) < .72 or min(timing[yellow, 2]) < .94
+            or active[a-1, 1] > .24 or np.any(scores[:, 1] >= THRESHOLD)
+            or np.any((active[:a, 1] > .5) & (color[:a, 1:3].max(1) > .8))
+            or np.any((active[b+1:, 1] > .5) & (color[b+1:, :2].max(1) > .8))):
+        return
+    (light, _, hue), _ = rim
+    if (not np.isfinite(light).all() or not np.isfinite(hue).all()
+            or np.count_nonzero((light[run, :2] > THRESHOLD) & (hue[run, :2] > THRESHOLD)) >= 2):
+        return
+    hashes = _hashes(chips, run)
+    if len(hashes) != len(run) or hashes & _hashes(chips, range(a)):
+        return
+    score = min(vote[3], min(scores[run, 2]), min(timing[run, 2]), min(color[run, 2]))
+    return _proposal(row, times, run, 'GOOD', score, 'optical_green',
+                     dict(face=run, direction=run), hashes, effect='green', direction='LATE')
+
+
+def _previous_yellow(row, lane, final, item):
+    earlier = [other for other in lane if other['i'] != row['i']
+               and -.32 <= other['q']-row['q'] <= .46]
+    if len(earlier) != 1 or any(n['noteId'] != earlier[0]['i'] for n in row.get('nearby', ())):
+        return
+    other = earlier[0]
+    prev = final[other['i']]
+    if (not .08 <= row['q']-other['q'] <= .167 or other['kind'] != 'TAP'
+            or 'slide' in other or other.get('outside_frame') or other.get('rivals')
+            or prev['grade'] != 'NORMAL' or prev.get('effect') != 'yellow'
+            or prev.get('direction') != 'LATE' or prev.get('onset') is None):
+        return
+    stamps = other.get('sample_times', ())
+    used = {stamps[k-1] for k in prev.get('track', ()) if 1 <= k <= len(stamps)}
+    if (len(used) >= 2 and other['q']-.04 <= prev['onset'] <= row['q']+.04
+            and min(used) <= prev['onset']+.02 and max(used) <= item['start']-.085):
+        return other['i']
+
+
+def _strip_chips(tiles):
+    import cv2
+    return np.stack([cv2.resize(np.asarray(tile), (108, 48), interpolation=cv2.INTER_AREA)
+                     [:, :, ::-1] for tile in tiles]).transpose(0, 3, 1, 2)
+
+
 def terminal(reader, row, tiles, probs, response, span, masked, trace):
     """A complete rail and motion run followed by a separately readable strip.
 
@@ -149,7 +228,7 @@ def terminal(reader, row, tiles, probs, response, span, masked, trace):
     gap = min(-previous, following)
     paired = gap < .40
     if (not tail_feedback.eligible(row) or row.get('rivals') or row.get('outside_frame')
-            or gap < .240 or (not paired and row['kind'] != 'BREAK')
+            or gap < .20 or (not paired and row['kind'] != 'BREAK')
             or row.get('nearby') or trace.get('_tail_candidate') or trace.get('tail_check')):
         return
     q, t = row['q'], np.asarray(row['times'])
@@ -196,8 +275,7 @@ def terminal(reader, row, tiles, probs, response, span, masked, trace):
         return
     # Only spend additional R16 inference on already corroborated text.
     # Take the whole terminal window plus guards so a long shared rail fails.
-    chips = np.stack([cv2.resize(np.asarray(tile), (108, 48), interpolation=cv2.INTER_AREA)
-                      [:, :, ::-1] for tile in tiles]).transpose(0, 3, 1, 2)
+    chips = _strip_chips(tiles)
     rail = reader.pair('rail', chips)
     track = 2 if row['kind'] == 'BREAK' else 1
     if not np.isfinite(rail).all():
@@ -216,12 +294,256 @@ def terminal(reader, row, tiles, probs, response, span, masked, trace):
     name = ('CRITICAL_PERFECT', 'GREAT', 'GOOD')[grade]
     score = min(min(probs[run, grade]), min(glyph[run, grade]), np.min(center[:, :, grade]),
                 min(rail[segment, track]), min(moving))
-    return _proposal(row, row['times'], run, name, score, 'optical_tail',
+    item = _proposal(row, row['times'], run, name, score, 'optical_tail',
                      dict(rail=segment, strip=run), hashes, slide_shape=row['slide']['shape'],
                      **({'slide_text': name} if grade else {}))
+    # A hidden cabinet can still print a BREAK judgement or a dropped
+    # grade. Require the same grade in the timed hit, not just moving stars.
+    matched = [k for k in run if hit[k, grade] >= THRESHOLD]
+    item['explicit_grade'] = (len(matched) >= 2 and max(phase[matched, 1]) >= THRESHOLD
+                              and (grade != 0 or row['kind'] == 'BREAK'))
+    if gap >= .24 or item['explicit_grade']:
+        return item
 
 
-def resolve(job, proposals, conflicts):
+def _rail_end(reader, tiles, t, left, right, onset):
+    """Require a moving rail *and its disappearance* near an independent hit."""
+    ids = np.flatnonzero((t >= max(left, onset-.21)) & (t <= min(right, onset+.16)))
+    if len(ids) < 5 or np.any(np.diff(t[ids]) > .057):
+        return
+    chips = _strip_chips(tiles[k] for k in ids)
+    rail = reader.pair('rail', chips)
+    runs = _runs(rail[:, 1] >= THRESHOLD, t[ids])
+    if (not np.isfinite(rail).all() or np.max(rail[:, 2:]) >= THRESHOLD
+            or len(runs) != 1 or len(runs[0]) < 3):
+        return
+    end = runs[0][-1]
+    if (end+2 >= len(ids) or max(rail[end+1:, 1]) > .28
+            or not -.045 <= onset-t[ids[end]] <= .082):
+        return
+    run = runs[0][-3:]
+    moving = reader.pair('moving', sequence(chips)[run])[:, 1]
+    if np.isfinite(moving).all() and min(moving) >= THRESHOLD:
+        return ids[run].tolist()
+
+
+def _tile_hashes(tiles, indices):
+    # Use the exact same BGR, CHW representation as terminal().
+    return _hashes(_strip_chips(tiles[k] for k in indices), range(len(indices)))
+
+
+def _anchor(row, tiles, t, ids, hit, phase, k):
+    """A local contact clock for excluding a competitor. Never a grade."""
+    if (min(hit[k, 3], phase[k, 1]) < .90 or hit[k, 3] < .96
+            or abs(t[k]-row['q']) > .092 or not 0 < k < len(t)-1
+            or not .013 <= t[k]-t[k-1] <= .057 or not .013 <= t[k+1]-t[k] <= .057):
+        return
+    joint = (hit[:, 3] > .80) & (phase[:, 1] > .60)
+    groups = _runs(joint & (t >= t[ids[0]]) & (t <= t[ids[-1]]), t)
+    if len(groups) != 1 or len(groups[0]) > 4:
+        return
+    # A one-frame spike or a continuously lit lane is not a second clock.
+    if (max(hit[k-1, 3], hit[k+1, 3]) < .80
+            or not np.any((abs(t-t[k]) < .16) & (hit[:, 3] < .30))):
+        return
+    core = groups[0]
+    stamps = t[core]
+    hashes = _tile_hashes(tiles, core)
+    if len(hashes) != len(core):
+        return
+    return dict(peak=float(t[k]), stamps=stamps.tolist(), hashes=hashes, samples=t.tolist())
+
+
+def _distinct_peer(row, other, item, anchors):
+    """Only a fully corroborated silent end may stand without a graded peer.
+
+    Both oriented windows must contain both native peak times. The peer
+    supplies a separate contact on its own side; do not lend it the grade.
+    """
+    i, j = row['i'], other['i']
+    own, peer = anchors.get(i), anchors.get(j)
+    if (not own or not peer or item['vote']['source'] != 'optical_arrival'
+            or other.get('outside_frame') or other.get('rivals') or other['kind'] != 'SLIDE'
+            or other.get('slide', {}).get('stack_ids') or other.get('sequence_trace', {}).get('tail_check')
+            or other.get('r8_review', {}).get('reason') not in (None, 'outside_word_scope')
+            or peer['samples'] != list(other.get('sample_times', ()))
+            or own['peak'] not in peer['samples'] or peer['peak'] not in own['samples']
+            or own['peak'] not in {item['times'][z-1] for z in item['vote']['track']}
+            or peer['hashes'] & item['fingerprints'] or abs(own['peak']-peer['peak']) < .125):
+        return False
+    split = (other['q']+row['q'])/2
+    if row['q'] < other['q']:
+        return (item['end'] < split-.026 and peer['peak'] > split+.026
+                and min(peer['stamps']) > item['end']+.055)
+    return (item['start'] > split+.026 and peer['peak'] < split-.026
+            and max(peer['stamps']) < item['start']-.055 and item['fresh'])
+
+
+def _timed_ribbon(run, t, hit, phase, k, grade, onset, event, stage, region, band):
+    """Use the second reader's local onset on an exceptionally clear arrival.
+
+    Its whole-clip class may be split with blank over the 39-frame window.
+    Require a strong independent clock and descent, never just a grade vote.
+    """
+    a, b = run[0], run[-1]
+    peak = int(onset.argmax())
+    if (grade.argmax() != 3 or not band[peak] or grade[3] < .50
+            or max(grade[:3]) > .12 or min(abs(t[peak]-t[k]), abs(t[peak]-t[a])) > .040
+            or onset[peak] < .24 or onset[region].sum() < .68
+            or min(hit[k, 3], phase[k, 1]) < .98 or sum(hit[run, 3] >= .93) < 3
+            or hit[a-1, 3] > .24 or hit[b+1, 3] > .24
+            or not band[a-1] or not band[b+1] or phase[a-1, 0] < .75):
+        return
+    clock = np.flatnonzero(region & (stage[:, 1] > .68) & (event[:, 3] > .60))
+    if (not set(clock).intersection(run)
+            or not np.any(band & (t < t[a]) & (t > t[a]-.14) & (stage[:, 0] > .65))
+            or not np.any(band & (t > t[k]) & (t < t[k]+.15) & (stage[:, 2] > .65))):
+        return
+    return sorted(set(clock.tolist()).intersection(run))
+
+
+def silent_end(reader, row, tiles, probs, response, span, trace):
+    """Joint arrival, never a grade from a moving arrow or a blank strip.
+
+    Keep the trained 39-frame input. Partition its *outputs* by native time
+    between successive endpoints, including neighbours from other batches.
+    Only the final arbitration knows the display mode and all competing votes.
+    """
+    import tail_feedback
+
+    if (not tail_feedback.eligible(row) or row.get('outside_frame') or row.get('rivals')
+            or trace.get('_tail_candidate') or trace.get('tail_check')):
+        return
+    t, q = np.asarray(row['times']), row['q']
+    hit, phase, glyph = response
+    if (len(t) != 39 or len(np.unique(t)) < 23 or min(-span[0], span[1]) < .20
+            or not all(np.isfinite(x).all() for x in (t, probs, hit, phase, glyph))
+            or np.any(np.diff(t) < 0)):
+        return
+    left = q + max(-.36, span[0]/2+.008)
+    right = q + min(.39, span[1]/2-.008)
+    band = (t >= left) & (t <= right)
+    ids = np.flatnonzero(band)
+    if len(ids) < 5:
+        return
+    k = int(ids[np.argmax(hit[ids, 3]*phase[ids, 1])])
+    # A remote repeated PTS or missing frame cannot supply evidence.
+    # Restrict timing support to the uninterrupted segment around the hit,
+    # retaining grade and competing pulse vetoes over the full original band.
+    gaps = np.diff(t[ids])
+    cuts = ids[1:][(gaps < .013) | (gaps > .057)]
+    local = band.copy()
+    for cut in cuts:
+        if cut <= k:
+            local[:cut] = False
+        else:
+            local[cut:] = False
+    if local.sum() < 5:
+        trace['end_check'] = dict(reason='discontinuous_pts')
+        return
+    check = trace['end_check'] = dict(peak=k+1, hit=round(float(hit[k, 3]), 4),
+                                     phase=round(float(phase[k, 1]), 4))
+    # Keep the local transition for auditing unresolved rows. These are
+    # model outputs indexed into sample_times, never images or hashes.
+    z = np.flatnonzero(abs(t-t[k]) <= .174)
+    check['local'] = dict(first=int(z[0])+1, hit=hit[z, 3].astype(float).round(4).tolist(),
+                          phase=phase[z, :3].astype(float).round(4).tolist())
+    if trace.get('_ribbon') is not None:
+        grade, onset, event, stage, word = trace['_ribbon']
+        if all(np.isfinite(x).all() for x in trace['_ribbon']):
+            check['local'].update(onset=onset[z].astype(float).round(4).tolist(),
+                                  event=event[z, 3].astype(float).round(4).tolist(),
+                                  stage=stage[z, :3].astype(float).round(4).tolist())
+    if row['kind'] == 'BREAK':
+        # A disappearance cannot distinguish JUST from a noncritical BREAK.
+        check['reason'] = 'break_needs_grade'
+        return
+    check['reason'] = 'grade_conflict'
+    if (np.max(probs[band, :3]) > .60 or np.max(glyph[band, :3]) > .46
+            or np.max(hit[band, :3]) > .39):
+        return
+    if min(-span[0], span[1]) < .40:
+        anchor = _anchor(row, tiles, t, ids, hit, phase, k)
+        if anchor:
+            reader.anchors[row['i']] = anchor
+            check['anchor'] = anchor['peak']
+    check['reason'] = 'no_unique_arrival'
+    runs = _runs(hit[:, 3] > .60, t)
+    runs = [run for run in runs if t[run[-1]] >= left and t[run[0]] <= right]
+    if len(runs) != 1 or not 2 <= len(runs[0]) <= 6:
+        return
+    run = runs[0]
+    a, b = run[0], run[-1]
+    check['run'] = [a+1, b+1]
+    if (not left < t[a] <= t[b] < right or k not in run or abs(t[k]-q) > .212
+            or t[k]-t[a] > .067 or max(hit[run, 3]) < .77 or phase[k, 1] < .58
+            or not local[run].all() or not 0 < a <= b < len(t)-1):
+        return
+    check['reason'] = 'no_reset'
+    if (not np.any(local & (t < t[a]) & (t >= t[a]-.18) & (phase[:, 0] > .61))
+            or not np.any(local & (t > t[k]) & (t <= t[k]+.20) & (phase[:, 2] > .65))
+            or not np.any(local & (t > t[b]) & (hit[:, 3] < .30))):
+        return
+    check['reason'] = 'no_corroboration'
+    tracks = dict(arrival=run)
+    score = max(hit[run, 3])
+    ribbon = trace.get('_ribbon')
+    if ribbon is not None:
+        grade, onset, event, stage, word = ribbon
+        if (not all(np.isfinite(x).all() for x in ribbon) or max(grade[:3]) > .39
+                or np.max(event[band, :3]) > .40 or np.max(word[band, :3]) > .45):
+            check['reason'] = 'ribbon_conflict'
+            return
+        peak = int(onset.argmax())
+        check.update(ribbon=round(float(grade[3]), 4), onset=peak+1)
+        rel = t-t[peak]
+        region = local & (abs(rel) < .071)
+        joint = [z for z in run if event[z, 3] > .72]
+        if (grade[3] >= .95 and abs(t[peak]-t[a]) <= .057 and local[peak]
+                and onset[peak] >= .21 and onset[region].sum() >= .65
+                and len(joint) >= 2 and max(event[joint, 3]*stage[joint, 1]) >= .735
+                and np.any(local & (rel < 0) & (rel > -.18) & (stage[:, 0] > .55))
+                and np.any(local & (rel > 0) & (rel < .18) & (stage[:, 2] > .55))):
+            tracks['ribbon'] = joint
+            score = min(score, grade[3], max(event[joint, 3]))
+        elif grade[3] >= .90 and abs(t[peak]-t[a]) > .088:
+            return
+        else:
+            clock = _timed_ribbon(run, t, hit, phase, k, grade, onset, event, stage, region, local)
+            if clock:
+                tracks['ribbon_onset'] = clock
+                score = min(score, phase[k, 1], max(event[clock, 3]))
+    if 'ribbon' not in tracks and 'ribbon_onset' not in tracks:
+        if (score < .968 or sum(hit[run, 3] > .81) < 2 or phase[k, 1] < .80
+                or abs(t[k]-q) > .158):
+            return
+        valid = np.flatnonzero(local)
+        rail = _rail_end(reader, tiles, t, t[valid[0]], t[valid[-1]], t[a])
+        if not rail:
+            return
+        tracks['rail'] = rail
+        score = min(score, THRESHOLD)
+    # The isolated strip inspector skips dense lanes. Check their small
+    # printed words here too, including FAST/LATE-only and TOO LATE.
+    if min(-span[0], span[1]) < .40:
+        import cv2
+        wifi = row['slide']['shape'] == 'wifi'
+        if any(tail_feedback._read(cv2, tiles[z], wifi) is not None for z in ids):
+            check['reason'] = 'printed_strip'
+            return
+    used = sorted({z for track in tracks.values() for z in track})
+    hashes = _tile_hashes(tiles, used)
+    if len(hashes) != len(used):
+        check['reason'] = 'repeated_frames'
+        return
+    check['reason'] = 'candidate'
+    item = _proposal(row, row['times'], run, 'NORMAL', score, 'optical_arrival',
+                     tracks, hashes, slide_shape=row['slide']['shape'])
+    item['fresh'] = bool(local[a-1] and hit[a-1, 3] < .30)
+    return item
+
+
+def resolve(job, proposals, conflicts, anchors=None):
     """Commit after base decisions, R8, second view, clipping and duplicate guards.
 
     Compare complete time intervals, including the motion before a strip, even
@@ -231,6 +553,7 @@ def resolve(job, proposals, conflicts):
     hidden = job.get('sampling', {}).get('hidden_letters', False)
     keys = defaultdict(list)
     clean, partners, rejected = {}, {}, {}
+    yellow = {}
     for row in job['rows']:
         keys[row['label']].append(row)
     for row in job['rows']:
@@ -243,15 +566,27 @@ def resolve(job, proposals, conflicts):
             continue
         trace = row.get('sequence_trace', {})
         tail = 'slide' in row
+        if item['vote']['source'] == 'optical_green':
+            yellow[i] = _previous_yellow(row, keys[row['label']], job['final'], item)
+            if yellow[i] is None:
+                rejected[i] = 'unverified_previous'
+                continue
         if (i in conflicts or item['prior'] != prev or row.get('outside_frame') or row.get('rivals')
                 or row.get('slide', {}).get('stack_ids') or trace.get('key_word_conflict')
                 or trace.get('flat_before_key') or trace.get('new_hit')
-                or row.get('r8_review', {}).get('reason') not in
-                (None, 'no_strict_pair', 'outside_word_scope')):
+                or (row.get('r8_review', {}).get('reason') not in
+                    (None, 'no_strict_pair', 'outside_word_scope')
+                    and not (i in yellow and row['r8_review']['reason'] == 'same_key_overlap'))):
             rejected[i] = 'conflicting_evidence'
             continue
         if tail:
-            if hidden or display == 'fast_late' or trace.get('tail_check'):
+            silent = item['vote']['source'] == 'optical_arrival'
+            if silent:
+                if not (display == 'fast_late' or (display == 'auto' and hidden)):
+                    continue
+            elif (display == 'fast_late' or hidden) and not item.get('explicit_grade'):
+                continue
+            if trace.get('tail_check'):
                 continue
         elif display != 'fast_late' and not (display == 'auto' and hidden):
             continue
@@ -274,10 +609,21 @@ def resolve(job, proposals, conflicts):
                     continue
                 tail = 'slide' in row
                 both = tail and 'slide' in other
-                if not both and abs(delta) < .18:
+                if not both and abs(delta) < .18 and j != yellow.get(i):
                     rejected[i] = 'nearby_contact'
                 if both and abs(delta) < .40:
-                    partners.setdefault(i, set()).add(j)
+                    # This narrow exception is for an unresolved peer only.
+                    # A rejected, clipped or already assigned peer cannot qualify.
+                    separate = (j not in proposals and j not in conflicts
+                                and job['final'][j]['grade'] == 'UNCERTAIN'
+                                and other.get('sequence_trace', {}).get('end_check', {}).get('reason')
+                                in ('no_unique_arrival', 'no_reset', 'no_corroboration')
+                                and _distinct_peer(row, other, item, anchors or {}))
+                    if separate:
+                        item['vote'].setdefault('peer_clocks', []).append(
+                            dict(noteId=j, peak=anchors[j]['peak']))
+                    else:
+                        partners.setdefault(i, set()).add(j)
                 if j in clean:
                     peer = clean[j]
                     if (item['fingerprints'] & peer['fingerprints'] or
@@ -295,14 +641,29 @@ def resolve(job, proposals, conflicts):
                 if used and (max(used) >= item['start']-.045 and min(used) <= item['end']+.045
                              or abs(min(used)-item['vote']['onset']) < .088):
                     rejected[i] = 'already_assigned'
-    # A nearby same-key tail requires its own complete second track, not
-    # just the lack of a competing grade. Never reopen an existing decision.
-    for i, peers in partners.items():
-        if len(peers) != 1 or any(j not in clean or partners.get(j) != {i} for j in peers):
-            rejected[i] = 'missing_peer'
-    for i, peers in partners.items():
-        if any(j in rejected for j in peers):
-            rejected[i] = 'ambiguous_pair'
+    # All other close neighbours still require a complete graded pair.
+    # Propagate conflicts within that connected group across batches.
+    visited = set()
+    for i in partners:
+        if i in visited:
+            continue
+        group, pending = set(), [i]
+        while pending:
+            j = pending.pop()
+            if j not in group:
+                group.add(j)
+                pending.extend(partners.get(j, ()))
+        visited.update(group)
+        if not group.issubset(clean):
+            reason = 'missing_peer'
+        elif len(group) > 2 and any(clean[j]['vote']['source'] != 'optical_arrival' for j in group):
+            reason = 'ambiguous_pair'
+        elif group.intersection(rejected):
+            reason = 'ambiguous_pair'
+        else:
+            continue
+        for j in group.intersection(clean):
+            rejected.setdefault(j, reason)
     accepted = {i: dict(item['vote'], optical_times=item['proof'],
                         prior_reason=item['prior'].get('reason', ''))
                 for i, item in clean.items() if i not in rejected}

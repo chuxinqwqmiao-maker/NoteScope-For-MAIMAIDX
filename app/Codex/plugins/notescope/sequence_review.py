@@ -1553,9 +1553,10 @@ def _read_tails(j, batch, net, mr, spans, fps):
                 result[2]['_ribbon'] = tuple(y[0] for y in net.temporal['ribbon'](block))
             result[2]['_arrival'] = tuple(y[0] for y in response)
             if ('_r16' in j and result[0]['grade']=='UNCERTAIN' and j.get('scene')=='handcam'
-                    and j.get('judge_display')!='fast_late' and fps >= 18):
+                    and fps >= 18):
                 j['_r16'].inspect('endpoint', r, result[0], tiles, probabilities, result[2]['_arrival'],
-                                  spans[i], lambda subset: _center_strips(net, subset), result[2])
+                                  spans[i], lambda subset: _center_strips(net, subset), result[2],
+                                  j.get('judge_display', 'auto'))
         original = next(x for x in batch if x['i'] == i)
         _store(j, original, stamps, result)
 

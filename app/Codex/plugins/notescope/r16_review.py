@@ -219,6 +219,7 @@ class Reader:
         self.info = dict(group=GROUP, state=state, examined=0, applied=0, hints=0)
         self.nets, self.results = {}, {}
         self.proposals, self.conflicts = {}, {}
+        self.anchors = {}
         self.directory = location()
 
     def pair(self, kind, chips):
@@ -243,6 +244,7 @@ class Reader:
             self.results.clear()
             self.proposals.clear()
             self.conflicts.clear()
+            self.anchors.clear()
             self.nets.clear()
 
     def pad(self, job, row, sampler):
@@ -314,9 +316,14 @@ class Reader:
             item.update(times=list(row['times']), prior=dict(prior))
             self.proposals[row['i']] = item
 
-    def endpoint(self, row, prior, tiles, probabilities, response, span, masked, trace):
+    def endpoint(self, row, prior, tiles, probabilities, response, span, masked, trace, display='auto'):
         import optical_evidence as evidence
-        self.suggest(row, prior, evidence.terminal, self, row, tiles, probabilities, response, span, masked, trace)
+        self.suggest(row, prior, evidence.terminal, self, row, tiles, probabilities,
+                     response, span, masked, trace)
+        if (display != 'text' and row['i'] not in self.proposals
+                and self.results.get(row['i'], {}).get('kind') != 'occlusion'):
+            self.suggest(row, prior, evidence.silent_end, self, row, tiles, probabilities,
+                         response, span, trace)
 
     def panel(self, row, tiles, context=None):
         import numpy as np
@@ -345,6 +352,10 @@ class Reader:
             import optical_evidence as evidence
             prior, span, feedback, rim, hits = context
             self.suggest(row, prior, evidence.pink, row, chips, scores, times, span, feedback, rim, hits)
+        if context and set(found) == {'green'}:
+            import optical_evidence as evidence
+            prior, span, feedback, rim, hits = context
+            self.suggest(row, prior, evidence.late_green, row, chips, scores, times, span, feedback, rim, hits)
         if len(found) == 1:
             color, proof = next(iter(found.items()))
             label = "粉色" if color == "pink" else "绿色"
@@ -402,7 +413,7 @@ class Reader:
         changes, details = {}, {}
         if self.proposals or self.conflicts:
             import optical_evidence as evidence
-            changes, rejected = evidence.resolve(job, self.proposals, self.conflicts)
+            changes, rejected = evidence.resolve(job, self.proposals, self.conflicts, self.anchors)
             info['optical_checks'] = dict(proposed=len(self.proposals),
                 applied=dict(Counter(v['source'] for v in changes.values())),
                 blocked=dict(Counter(rejected.values())))
@@ -416,6 +427,7 @@ class Reader:
                 elif i in rejected and job['final'][i]['grade'] == 'UNCERTAIN':
                     details[i] = dict(kind='conflict', reason=rejected[i],
                                       hint='相邻反馈或判定证据冲突，未补判')
+        self.anchors.clear()
         for row in job["rows"]:
             i = row["i"]
             proof = self.results.get(i)
@@ -437,6 +449,9 @@ class Reader:
         for row in job["rows"]:
             if row["i"] in details:
                 row["r16_review"] = details[row["i"]]
+            check = (row.get('sequence_trace') or {}).get('end_check')
+            if check and (row['i'] in changes or job['final'].get(row['i'], {}).get('grade') != 'UNCERTAIN'):
+                check.pop('local', None)
         job["final"].update(changes)
         info.update(state="complete", applied=len(changes), hints=len(details)-len(changes),
                     evidence=dict(Counter(v["kind"] for v in details.values())))

@@ -2,7 +2,7 @@
 
 **附上视频说「分析手元」即可。** 本机先判，再由 R8、R16 复查。待核超过 8% 时跳过 AI 复核，保留待核并导出。其余情况默认只发送待核音符的局部关键帧供复核。每颗至少要有两个不同帧的清晰证据才合并，误判风险高的保留待核。可说「只用本地判定，不发待核图」。认歌和校时仍会发必要样帧。没有可用基础权重时请先启用完整版模型。
 
-**竖拍认歌**　更新后重启客户端并新建会话，确认 `notescope_info` 的 `song_lookup.revision` 为 `1`，`card_reader_revision` 为 `2`。开场保留顶屏和完整圆屏。看不清时可沿用本轮编号补图，也能输入部分曲名查候选。确定曲目后，首份谱面缺失或物量不符时会尝试核验同一 ID 的 WMC 文本。两份都不合格就停在查谱阶段。`notescope_ready` 的 `model_profile.matches_public=true` 表示实际加载了本版公开的 14 个基础网络。日文歌名可另取 [中日英曲名卡组件](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.5/NoteScope-v1.0.3.5-Cards.zip)，使用插件实际运行的 Python 启用。
+**竖拍认歌**　更新后重启客户端并新建会话，确认 `notescope_info` 的 `song_lookup.revision` 为 `1`，`card_reader_revision` 为 `2`。开场保留顶屏和完整圆屏。看不清时可沿用本轮编号补图，也能输入部分曲名查候选。确定曲目后，首份谱面缺失或物量不符时会尝试核验同一 ID 的 WMC 文本。两份都不合格就停在查谱阶段。`notescope_ready` 的 `model_profile.matches_public=true` 表示实际加载了本版公开的 14 个基础网络。日文歌名可另取 [中日英曲名卡组件](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Cards.zip)，使用插件实际运行的 Python 启用。
 
 首次使用通用桌面预览包时，可选择 `python setup.py install --with-cards` 安装 RapidOCR 和桌面版 OpenCV。已有无界面版 OpenCV 的环境会保留原状。安卓或无界面系统可直接用补图与文字检索。查看 `notescope_info` 的 `song_lookup.card_reader_installed` 能了解当前 Python 能否找到该可选组件。
 
@@ -13,7 +13,7 @@
 ## 本机准备
 
 1. `python setup.py install` 将 Python 依赖装入个人目录下的 `.notescope/clients-venv`。已有可用 Python 环境可以跳过。若使用自定义解释器，将 `NOTESCOPE_PYTHON` 指向它。
-2. `python setup.py check` 检查工具和模型文件。升级 v1.0.3.5 时请再导入新版完整包，沿用原基础模型并补齐 R8 和 R16。缺权重时从 [v1.0.3.5 发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.3.5) 取得 `NoteScope-v1.0.3.5-Open-Windows.zip` 并执行 `python setup.py models "公开包的完整路径"`，或指定完整公开版解压目录。仅提取已核验的通用权重，不执行包内程序。可加 `--r61` 启用两套判定字辅助网络。遇到不同模型将保留原文件。
+2. `python setup.py check` 检查工具和模型文件。升级 v1.0.3.6 时请再导入新版完整包，沿用原基础模型并补齐 R8 和 R16。缺权重时从 [v1.0.3.6 发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.3.6) 取得 `NoteScope-v1.0.3.6-Open-Windows.zip` 并执行 `python setup.py models "公开包的完整路径"`，或指定完整公开版解压目录。仅提取已核验的通用权重，不执行包内程序。可加 `--r61` 启用两套判定字辅助网络。遇到不同模型将保留原文件。
 3. 客户端若看不到 Node.js，请先检查图形界面的 PATH，并完全退出后重开客户端。自检里的 weights_found 仅表示找到基础文件，实际推理由 ready 验证。
 
 ## Google Antigravity

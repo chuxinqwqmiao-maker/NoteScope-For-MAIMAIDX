@@ -316,6 +316,349 @@ def check_scores():
                     assert row['r16']['times']==row['decision']['optical_times']
 
 
+def green(mode):
+    times = [1+(k-3)/30 for k in range(13)]
+    if mode == 'pts':
+        times[-1] = times[-2]
+    before = dict(i=1, label='3', kind='TAP', q=.89, sample_times=[t-.11 for t in times])
+    trace = dict(votes=[0.]*5+[1.], letter=[5]*13, confidence=[.999]*13)
+    row = dict(i=2, label='3', kind='TAP', q=1., times=times, sample_times=times,
+               r8_review=dict(reason='same_key_overlap'), sequence_trace=trace,
+               nearby=[dict(noteId=1, kind='TAP', q=.89)], rect=[0,0,1,1], a=112.5)
+    if mode == 'glyph':
+        trace['letter'][10] = 2
+    if mode == 'rival':
+        row['rivals'] = row['nearby']
+    rows = [before, row]
+    if mode == 'next':
+        rows.append(dict(i=3, q=1.34, label='3', kind='TAP'))
+    if mode == 'tail':
+        rows.append(dict(i=3, q=1.19, label='3', kind='SLIDE', slide={}))
+    j = job(rows, 'auto')
+    j['sampling']['hidden_letters'] = mode != 'visible'
+    j['final'][1] = dict(noteId=1, grade='NORMAL', effect='yellow', source='feedback',
+                         direction='LATE', onset=before['sample_times'][4], track=[5,6,7], frame=6)
+    if mode == 'shared':
+        j['final'][1]['track'].append(13)
+    if mode == 'unknown':
+        j['final'][1] = neural.pending(1, 'previous')
+    if mode == 'blocked':
+        row['r8_review']['reason'] = 'conflict'
+    arrows, color, gate = dist(13,3,0), dist(13,4,3), dist(13,2,0)
+    for k in [5,6,9,10,11,12]:
+        arrows[k] = [0,0,.995]
+        color[k] = dist(1,4,0 if k < 9 else 2)[0]
+        gate[k] = [0,.999]
+    if mode == 'stale':
+        arrows[8] = [0,0,.995]
+    if mode == 'active':
+        gate[8] = [0,.9]
+    if mode == 'weak':
+        gate[11] = [.2,.8]
+    light = dist(13,4,3)
+    if mode == 'other_lamp':
+        light[10:12] = dist(2,4,1)
+    trace['_rim'] = ((light, dist(13,4,0), light), np.zeros((13,16,80,3)))
+    vote = dist(1,6,3)
+    vote[0,3] = .96
+    def pair(key, x):
+        if key == 'veto':
+            veto = dist(13,4,3)
+            start = 10 if mode == 'short' else 9
+            veto[start:] = dist(13-start,4,2)
+            return veto
+        return dist(len(x),4,2)
+    def frames(*args, **kwargs):
+        return {(2,k):Image.new('RGB', (64,96), (37 if mode=='repeat' and k==11 else 27+k,3,32))
+                for k in range(13)}
+    j['_r16'].pair = pair
+    net = SimpleNamespace(temporal=dict(timing=lambda x:(arrows,),
+        feedback=lambda x,g:(vote, color[None], np.zeros((1,13,3)), gate[None])))
+    seq._observe_feedback(j, [row], net, SimpleNamespace(frames=frames), seq.neighbors(rows), 30)
+    return finish(j)
+
+
+def check_green():
+    j = green('clean')
+    assert not j['pending'] and set(j['marks']) == {2}, j['final']
+    ev = j['marks'][2]['event']
+    assert (ev['origin'], ev['grade'], ev['effect'], ev['direction']) == ('optical_green','GOOD','green','LATE')
+    assert ev['t'] == 1.2 and j['final'][2]['track'] == [10,11,12,13]
+    for mode in ('next','tail','shared','unknown','blocked','glyph','rival','pts','stale',
+                 'active','weak','other_lamp','visible','repeat','short'):
+        j = green(mode)
+        assert 2 in j['pending'] and not j['marks'], (mode,j['final'])
+
+
+class HiddenStrip(Strip):
+    def __init__(self, mode):
+        super().__init__(mode)
+        self.temporal['ribbon'] = self.ribbon
+
+    def strip(self, x):
+        return dist(len(x),4,3),
+
+    def arrival(self, x):
+        hit, phase, glyph = dist(39,5,4), dist(39,4,0), dist(39,4,3)
+        phase[15], phase[16:] = [0,1,0,0], [0,0,1,0]
+        if self.mode != 'arrow_only' and not (self.mode=='missing' and self.current==2):
+            hit[14:17] = dist(3,5,3)
+        if self.mode in ('rail','no_rail','spaced'):
+            # A previous/next peak outside this endpoint's time band.
+            hit[33] = dist(1,5,3)[0]
+        if self.mode == 'continuous':
+            hit[11:20] = dist(9,5,3)
+        if self.mode == 'other_grade':
+            glyph[16] = [0,0,.96,0]
+        if self.mode == 'no_exit':
+            phase[16:] = [0,0,0,1]
+        return hit[None], phase[None], glyph[None]
+
+    def ribbon(self, x):
+        hit, phase, glyph = self.arrival(x)
+        grade = dist(1,5,3)
+        onset = np.zeros((1,39))
+        onset[0,14] = 1.
+        if self.mode in ('rail','no_rail'):
+            grade = dist(1,5,4)
+        if self.mode == 'disagree':
+            onset = np.roll(onset, 5)
+        return grade, onset, hit, phase, glyph
+
+    def pair(self, name, x):
+        if name == 'rail':
+            result = dist(len(x),4,0)
+            if len(x) == 3 or self.mode == 'continuous':
+                return dist(len(x),4,1)
+            if self.mode != 'no_rail':
+                result[3:6] = dist(3,4,1)
+            return result
+        return dist(len(x),2,1)
+
+
+def silent(mode):
+    reader = HiddenStrip(mode)
+    n = 3 if mode == 'chain' else 1 if mode in ('rail','no_rail') else 2
+    gap = .43 if mode == 'spaced' else .215
+    rows = [dict(i=k+1, label='5', kind='BREAK' if mode=='break' else 'SLIDE',
+                 slide=dict(start=1, shape='normal', route='1-5'), q=1.+gap*k,
+                 rect=[0,0,1,1], a=202.5, times=[1.]) for k in range(n)]
+    if mode == 'stack':
+        for row in rows:
+            row['slide']['stack_ids'] = [1,2]
+    j = job(rows, 'fast_late' if mode=='manual' else 'auto')
+    j['sampling']['hidden_letters'] = mode != 'visible'
+    j['_r16'].pair = reader.pair
+    spans = seq.neighbors(rows)
+    for row in rows:
+        seq._read_tails(j, [row], reader, reader, spans, 30)
+    seq._apply_arrival(j, spans, 30)
+    seq._apply_tail_checks(j)
+    if mode == 'resampled':
+        rows[0]['sample_times'][14] += .01
+    return finish(j)
+
+
+def check_silent():
+    for mode in ('pair','manual','chain','rail','spaced'):
+        j = silent(mode)
+        assert not j['pending'] and not j['marks'], (mode,j['final'],j['sampling'])
+        assert all(v['grade']=='NORMAL' and v['source']=='optical_arrival'
+                   for v in j['final'].values()), (mode, j['final'])
+        assert j['final'][1]['track'] == [15,16,17]
+    for mode in ('stack','break','repeated','same_pts','missing','continuous','no_exit',
+                 'visible','disagree','other_grade','no_rail','arrow_only','resampled'):
+        j = silent(mode)
+        assert len(j['pending'])==len(j['rows']) and not j['marks'], (mode,j['final'])
+
+
+def check_hidden_text():
+    # Neither an isolated moving BREAK star nor a shared strip is enough.
+    # This fixture also exercises the short gap with two *different* grades.
+    for solo in (True,False):
+        for valid in (True,False):
+            class Printed(Strip):
+                def strip(self, x):
+                    p, = super().strip(x)
+                    if len(x)==39:
+                        p = np.roll(p, -1, axis=0)
+                    return p,
+
+                def arrival(self, x):
+                    hits, phase, glyph = super().arrival(x)
+                    hits[0,14:16 if valid else 15] = dist(2 if valid else 1,5,self.label())
+                    if not valid:
+                        hits[0,15] = [0,0,0,0,1]
+                    phase[0,14] = [0,1,0,0]
+                    return hits, phase, np.roll(glyph, -1, axis=1)
+
+                def pair(self, name, x):
+                    result = super().pair(name,x)
+                    if name=='rail' and len(x)==39:
+                        return np.roll(result, 1, axis=0)
+                    return result
+            reader = Printed('single' if solo else 'break_pair')
+            rows = [dict(i=n, label='5', kind='BREAK', q=1.+.215*(n-1),
+                         slide=dict(start=1, shape='normal', route='1-5'),
+                         rect=[0,0,1,1], a=202.5, times=[1.]) for n in ([1] if solo else [1,2])]
+            j = job(rows, 'fast_late')
+            j['sampling']['hidden_letters'] = True
+            j['_r16'].pair = reader.pair
+            spans = seq.neighbors(rows)
+            for row in rows:
+                seq._read_tails(j, [row], reader, reader, spans, 30)
+            seq._apply_arrival(j, spans, 30)
+            seq._apply_tail_checks(j)
+            finish(j)
+            if not valid:
+                assert len(j['pending'])==len(rows), j['final']
+            else:
+                assert not j['pending'], (j['final'],j['sampling'])
+                grades = [v['grade'] for v in j['final'].values()]
+                assert grades == (['CRITICAL_PERFECT'] if solo else ['GREAT','GOOD'])
+
+
+def independent_clock(mode, reverse=False):
+    # The unresolved peer has a strong local arrival but no independently
+    # legible grade. Simulate two crops of the same native 30 fps clock.
+    class Windows(HiddenStrip):
+        def pair(self, name, x):
+            return dist(len(x),4,0)
+
+        def frames(self, m, area, rows, tile_fn):
+            row, = rows
+            row['times'] = [round(round(t*30)/30, 6) for t in row['times']]
+            if mode == 'far_gap' and row['i']==1:
+                z = 21 if reverse else 9
+                row['times'][z] = row['times'][z-1]
+            if mode == 'bad_clock' and row['i']==2:
+                row['times'] = [round(t+.005, 6) for t in row['times']]
+            data = super().frames(m, area, rows, tile_fn)
+            if mode == 'clone' and row['i']==2:
+                data[2,15] = Image.new('RGB', (180,80), (42,42,42))
+            return data
+
+        def ribbon(self, x):
+            values = super().ribbon(x)
+            if self.current==2:
+                values[0][0] = [0,0,0,0,1]
+            return values
+
+        def arrival(self, x):
+            hit, phase, glyph = super().arrival(x)
+            if self.current==2:
+                if mode=='weak_peer':
+                    hit[0,15] = [0,0,0,.68,.32]
+                if mode=='spike':
+                    hit[0,14] = hit[0,16] = [0,0,0,0,1]
+                if mode=='edge':
+                    shift = 3 if reverse else -3
+                    hit, phase = (np.roll(p, shift, axis=1) for p in (hit,phase))
+                if mode=='prior_word':
+                    glyph[0,15] = [0,1,0,0]
+            return hit,phase,glyph
+
+    reader = Windows(mode)
+    rows = [dict(i=i, label='5', kind='SLIDE', q=q, rect=[0,0,1,1], a=202.5, times=[q],
+                 slide=dict(start=1 if i==1 else 7, shape='normal', route='-5'))
+            for i, q in [(1,1.),(2,.785 if reverse else 1.215)]]
+    j = job(rows,'auto')
+    j['sampling']['hidden_letters'] = True
+    j['_r16'].pair = reader.pair
+    spans = seq.neighbors(rows)
+    for row in rows:
+        seq._read_tails(j,[row],reader,reader,spans,30)
+    seq._apply_arrival(j,spans,30)
+    seq._apply_tail_checks(j)
+    if mode=='clipped':
+        rows[1]['outside_frame'] = True
+    if mode=='resampled':
+        rows[1]['sample_times'][15] += .005
+    return finish(j)
+
+
+def check_clocks():
+    for reverse in (False,True):
+        for mode in ('clean','far_gap'):
+            j = independent_clock(mode, reverse)
+            assert j['pending']=={2} and not j['marks'], (mode,reverse,j['final'])
+            vote = j['final'][1]
+            assert vote['grade']=='NORMAL' and vote['source']=='optical_arrival'
+            assert vote['peer_clocks'][0]['noteId']==2 and 'local' in j['rows'][1]['sequence_trace']['end_check']
+            assert 'local' not in j['rows'][0]['sequence_trace']['end_check']
+        for mode in ('bad_clock','clone','weak_peer','spike','edge','prior_word','clipped','resampled'):
+            j = independent_clock(mode, reverse)
+            assert j['pending']=={1,2}, (mode,reverse,j['final'])
+
+
+def check_temporal_agreement():
+    for mode in ('clean','weak','wrong_time','no_event','no_exit','other_grade','bad_pts'):
+        reader = HiddenStrip(mode)
+        reader.current = 1
+        row = dict(i=1, label='4', kind='SLIDE', q=1., slide=dict(start=8, shape='normal', route='<4'),
+                   times=[1+(k-15)/30 for k in range(39)])
+        if mode=='bad_pts':
+            row['times'][16] = row['times'][15]
+        trace = dict(_ribbon=tuple(x[0] for x in reader.ribbon(None)))
+        grade, onset, event, stage, _ = trace['_ribbon']
+        grade[:] = [0,0,0,.61,.39]
+        if mode=='wrong_time':
+            onset[:] = np.roll(onset, 5)
+        if mode=='no_event':
+            event[:,3] = 0
+        arrival = tuple(x[0] for x in reader.arrival(None))
+        if mode=='weak':
+            arrival[0][15] = [0,0,0,.89,.11]
+        tiles = [Image.new('RGB', (180,80), (k,k,k)) for k in range(39)]
+        reader.pair = lambda name, x: dist(len(x),4,0)
+        out = evidence.silent_end(reader,row,tiles,dist(39,4,3),arrival,(-.43,2.),trace)
+        assert bool(out)==(mode=='clean'), (mode,trace['end_check'])
+        if out:
+            assert 'ribbon_onset' in out['proof'] and out['vote']['grade']=='NORMAL'
+
+
+def check_mixed_frames():
+    # Cross the real terminal and silent branches. Distinct timestamps and
+    # nonuniform, nonsymmetric RGB content catch both size and channel errors.
+    for repeat in (False,True):
+        rows = [dict(i=n, label='5', kind='SLIDE', q=q, rect=[0,0,1,1], a=202.5,
+                     slide=dict(start=1, shape='normal', route='-5'),
+                     times=[q+(k-15)/30 for k in range(39)]) for n,q in [(1,1.),(2,1.+1/3)]]
+        j = job(rows,'auto')
+        j['sampling']['hidden_letters'] = True
+        spans = seq.neighbors(rows)
+        reader = j['_r16']
+        first = None
+        for r in rows:
+            i = r['i']
+            model = Strip('pair') if i==1 else HiddenStrip('pair')
+            model.current = i
+            reader.pair = model.pair
+            tiles = [Image.new('RGB',(180,80),(i*50+k,32,10)) for k in range(39)]
+            if i==1:
+                first = tiles[15]
+                first.putpixel((10,10),(5,9,13))
+            elif repeat:
+                tiles[16] = first.copy()
+            probs, = model.strip(tiles)
+            arrival = tuple(x[0] for x in model.arrival(None))
+            trace = r['sequence_trace'] = {}
+            if i==1:
+                arrival[0][16] = [0,1,0,0,0]
+            else:
+                trace['_ribbon'] = tuple(x[0] for x in model.ribbon(None))
+            r['sample_times'] = list(r['times'])
+            reader.endpoint(r,j['final'][i],tiles,probs,arrival,spans[i],
+                            lambda chosen: seq._center_strips(model,chosen),trace)
+        assert len(reader.proposals)==2, reader.proposals.keys()
+        finish(j)
+        if repeat:
+            assert j['pending']=={1,2} and not j['marks']
+            assert j['sampling']['r16']['optical_checks']['blocked']=={'shared_evidence':2}
+        else:
+            assert not j['pending'] and set(j['marks'])=={1}
+
+
 def check_conflict():
     for conflict in (False,True):
         rows = [dict(i=n,label='3',q=n,kind='TAP',
@@ -336,6 +679,12 @@ def check_conflict():
 
 if __name__ == '__main__':
     check_pink()
+    check_green()
+    check_clocks()
+    check_temporal_agreement()
+    check_mixed_frames()
+    check_silent()
+    check_hidden_text()
     check_tails()
     check_scores()
     check_conflict()

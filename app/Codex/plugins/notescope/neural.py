@@ -58,7 +58,7 @@ def model_profile(net, probe=False):
     return dict(loaded=len(hashes),expected=1+len(sequence_review.SHAPES),
                 matches_public=exact,missing=missing,summary=status,
                 r8=r8_review.status(probe=probe),r8_use='基础网络匹配公开版时，自动复查待核按键。',
-                r16=r16_review.status(probe=probe),r16_use='复查延迟 TOUCH MISS、粉色反馈归属及星尾独立判定条。颜色、快慢或轨迹均不能单独定级。',
+                r16=r16_review.status(probe=probe),r16_use='复查延迟 TOUCH MISS、粉绿反馈归属及星尾独立判定条和到达。颜色、快慢或轨迹均不能单独定级。',
                 r61=r61_review.status(),r61_use='仅提供待核建议，不参与认歌、查谱或基础判定。')
 
 
@@ -318,9 +318,10 @@ def record(j,r):
         if v.get('source')=='ai_pending':
             e.update(origin='ai_pending',memo='AI 关键帧复核'+(' · TOO LATE' if v.get('slide_text')=='TOO LATE' else ''))
         if v.get('source')=='r8_g11':e['origin']='r8_g11'
-        if v.get('source') in ('optical_tail','optical_pink'):
+        if v.get('source') in ('optical_tail','optical_pink','optical_green'):
             e.update(origin=v['source'],memo=decision_source(v))
-            if v.get('source')=='optical_pink':e['effect']='pink'
+            if v['source']=='optical_pink':e['effect']='pink'
+            if v['source']=='optical_green':e['effect']='green'
         if v.get('source')=='r16_late':e.update(origin='r16_late',memo='R16 TOUCH 延迟 MISS · 双网络多帧核对')
         j['marks'][i]=dict(event=e,rect=r['rect'],rotation=r['a'])
 
@@ -426,7 +427,9 @@ def decision_source(v):
     if v.get('strip_method')=='center_strip':return '滑尾快慢字 · 双取景判定条'
     method=v.get('source') or ('delayed' if v.get('late_miss') else 'detector')
     return {
+        'optical_green':'同键晚绿 · 前一黄灯结束后独立的绿色反馈与 LATE',
         'optical_pink':'粉色反馈 · 按键灯、方向与多帧等级一致',
+        'optical_arrival':'隐字星尾 · 独立到达与消退',
         'optical_tail':'星尾 · 独立末段与连续等级字',
         'r16_late':'R16 TOUCH 延迟 MISS', 'ai_pending':'AI 关键帧复核', 'r8_g11':'R8 G11 多帧补判', 'detector':'判定字样', 'delayed':'延迟 MISS', 'sequence':'连续帧判定字样',
         'word_track':'多帧文字框与字形', 'feedback':'判定线与按键灯', 'contact':'接触反馈', 'motion':'击打动作与反馈',
@@ -450,6 +453,6 @@ def save_csv(report, path):
             table.writerow([row['noteId'],round(row['q'],4),row['kind'],row['position'],v['grade'],t,v.get('score',''),loss,
                             v.get('reason',''),v.get('onset',''),v.get('direction',''),decision_source(v),
                             '仍待核' if pending and row.get('ai_review') else '本机模型待核' if pending else 'AI 关键帧复核' if v.get('source')=='ai_pending' else '本机星星判定条复查' if v.get('strip_method')
-                            else '本机多帧交叉核对' if v.get('source') in ('optical_pink','optical_tail')
+                            else '本机多帧交叉核对' if v.get('source') in ('optical_pink','optical_tail','optical_green','optical_arrival')
                             else '本机 R16 延迟 MISS' if v.get('source')=='r16_late'
                             else '本机 R8 多帧补判' if v.get('source')=='r8_g11' else '本机 ONNX 自动判定'])
