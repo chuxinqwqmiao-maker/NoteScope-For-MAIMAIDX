@@ -105,7 +105,10 @@ def compare(p,actual=None,trace=(),source='unreadable',baseline=None,full=None,d
     lo=hi=0.;unknown=0;events=[];stacks={}
     for e in p['events']:
         if e.get('pending') or not e.get('grade'):continue
-        loss=core.cost(info,e['nt'],e['grade'])
+        note_id=e.get('noteId')
+        tail=slide_review.tail(p['notes'][note_id-1]) if note_id else 'slide_shape' in e
+        if tail and e['grade'] in ('P1','P2','PERFECT'):continue
+        loss=core.cost(info,e['nt'],e['grade'],tail=tail)
         if loss is None:unknown+=1;continue
         i=e.get('noteId')
         # Multiple confirmed tails produce a single timed observation. The

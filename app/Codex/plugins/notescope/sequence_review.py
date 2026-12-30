@@ -406,7 +406,7 @@ def read_strip(r, times, probs, span, fps):
     if not max(-.435, .55*span[0]) < dt < min(.682, .55*span[1]):
         return reject('判定条偏离滑尾时刻')
     if r['kind'] == 'BREAK' and c == 0:
-        return reject('绝赞滑尾仍需区分两种完美')
+        return reject('绝赞星尾的无损判定条需要独立到达或移动轨迹印证')
     best = max(run, key=lambda k: probs[k, c])
     grade = STRIP_CLASSES[c]
     vote = dict(noteId=r['i'], grade=grade, frame=best+1, score=round(float(probs[best, c]), 5),
@@ -1552,6 +1552,10 @@ def _read_tails(j, batch, net, mr, spans, fps):
             if 'ribbon' in net.temporal and r['kind']=='SLIDE' and result[0]['grade']=='UNCERTAIN':
                 result[2]['_ribbon'] = tuple(y[0] for y in net.temporal['ribbon'](block))
             result[2]['_arrival'] = tuple(y[0] for y in response)
+            if ('_r16' in j and result[0]['grade']=='UNCERTAIN' and j.get('scene')=='handcam'
+                    and j.get('judge_display')!='fast_late' and fps >= 18):
+                j['_r16'].inspect('endpoint', r, result[0], tiles, probabilities, result[2]['_arrival'],
+                                  spans[i], lambda subset: _center_strips(net, subset), result[2])
         original = next(x for x in batch if x['i'] == i)
         _store(j, original, stamps, result)
 
@@ -2214,7 +2218,14 @@ def _observe_feedback(j, notes, net, reader, spans, fps):
             stamps = r['times']
             trace = r['sequence_trace']
             if '_r16' in j and active['grade']=='UNCERTAIN' and r['kind'] in ('TAP','BREAK'):
-                j['_r16'].inspect('panel',r,images)
+                context = None
+                if (feedback is not None and j.get('scene')=='handcam' and fps>=18
+                        and j.get('judge_display')!='text' and trace.get('_rim') is not None):
+                    context = (active, spans[i], tuple(z[idx] for z in feedback)+(timing[idx],),
+                               trace['_rim'], j['signals'][i])
+                j['_r16'].inspect('panel', r, images, context)
+                if i in j['_r16'].conflicts:
+                    trace['optical_conflict'] = j['_r16'].conflicts[i]
             arrows = timing[idx]
             trace['timing'] = arrows.argmax(1).tolist()
             trace['timing_strength'] = [round(float(x),4)for x in arrows.max(1)]
@@ -2257,6 +2268,9 @@ def _apply_feedback(j):
             j['final'][i] = corroborated
             continue
         if not choice or j['final'][i]['grade']!='UNCERTAIN':
+            continue
+        if choice['grade']=='GREAT' and trace.get('optical_conflict') and trace['votes'][5]>=.75:
+            # A pending colour-only proposal cannot borrow a different lamp/direction.
             continue
         if hidden:
             if trace['votes'][5]<.75:

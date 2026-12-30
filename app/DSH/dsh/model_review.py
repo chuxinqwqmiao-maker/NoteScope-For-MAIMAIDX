@@ -112,7 +112,7 @@ def make_rows(m,p,view,x):
     return rows
 
 def ambiguous(r,v):
-    if not r.get('rivals') or not calibrate.loss(r['kind'],v['grade']):return False
+    if not r.get('rivals') or not calibrate.row_loss(r,v['grade']):return False
     # Estimate the hit from the chosen evidence frame; never move a grade to a different note.
     if 'box' in v:
         x,y,X,Y=v['box']
@@ -423,7 +423,7 @@ def record(job,rows,answers,uncertain,*,conflicts=None,protected=()):
         if g=='UNCERTAIN' and 'slide' in r:
             pending.add(idx)
             continue
-        if g not in ('PERFECT','GREAT','GOOD','MISS') or (g=='PERFECT' and r['kind']!='BREAK'):raise ValueError('普通 PERFECT 不扣分。绝赞须看清 PERFECT，排除 CRITICAL。')
+        if g not in ('PERFECT','GREAT','GOOD','MISS') or (g=='PERFECT' and not calibrate.row_loss(r,g)):raise ValueError('普通 PERFECT 与星尾 PERFECT 不扣分。绝赞按键须看清 PERFECT，排除 CRITICAL。')
         if direction not in ('FAST','LATE',None):raise ValueError('快慢未看清应省略')
         if type(k)!=int or not 1<=k<=len(r['times']) or (k>3 and (not job.get('verify') or g!='MISS' and not calibrate.extra_word(r,a))):
             raise ValueError('首读只用 F1–3。复核可用已展示的 MISS、TOUCH 和星尾原字补帧。')

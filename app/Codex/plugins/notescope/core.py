@@ -507,10 +507,12 @@ def set_result(p,args):
 def summary(p):
  ns=p['notes'];c=[sum(n['type']==k.lower() for n in ns) for k in KINDS]
  return dict(title=p['title'],difficulty=p['difficulty'],bpm=p['bpm'],counts=dict(zip(KINDS,c)),total=len(ns),weight=sum(i*j for i,j in zip(WEIGHTS,c)),offset=p['offset'],last=max((judgement_time(p,n) for n in ns),default=None))
-def cost(a,kind,g):
+def cost(a,kind,g,*,tail=False):
  w=a['weight'];b=a['counts']['BREAK']
  if not w or kind not in KINDS or not a['counts'][kind]:return None
  u=100/w
+ if tail and g in ('P1','P2'):return None
+ if tail and g=='PERFECT':return [0.,0.]
  if kind=='BREAK' and b:
   return {'PERFECT':[.25/b,.50/b],'P1':[.25/b]*2,'P2':[.50/b]*2,'GREAT':[u+.6/b,2.5*u+.6/b],'G1':[u+.6/b]*2,'G2':[2*u+.6/b]*2,'G3':[2.5*u+.6/b]*2,'GOOD':[3*u+.7/b]*2,'MISS':[5*u+1/b]*2}.get(g)
  r={'GREAT':.2,'GOOD':.5,'MISS':1,'PERFECT':0}.get(g)
@@ -549,9 +551,13 @@ def enrich(p):
   if g in ('P1','P2','G1','G2','G3') and kind!='BREAK':raise ValueError('细分判定仅用于 BREAK')
   d='—' if g=='MISS' else e.get('direction') or next((x for x in ['FAST','LATE'] if x in e.get('memo','')),'—')
   if d not in ('FAST','LATE','—'):d='—'
-  r=cost(a,kind,g)
+  # A BREAK head and its tail are separate chart entries. Only the head
+  # can lose achievement on a yellow PERFECT. Never use the route of its peer.
+  tail=kind=='SLIDE' or n.get('part')=='滑尾' or (not idx and 'slide_shape' in e)
+  if tail and g in ('P1','P2'):raise ValueError('星星尾不分大小 P，请核对是否选中了星头')
+  r=cost(a,kind,g,tail=tail)
   if g and g not in ('PERFECT','GREAT','GOOD','MISS','P1','P2','G1','G2','G3'):raise ValueError('判定类型错误')
-  if g=='PERFECT' and kind and kind!='BREAK':continue
+  if g=='PERFECT' and kind and (kind!='BREAK' or tail):continue
   e.update(t=t,lane=k,zone=z,position=pos,nt=kind,direction=d,range=r,pending=e.get('pending',False) or not bool(g),judge=bool(g))
   if idx:chart_identity(e,n)
   if z or kind=='TOUCH':
@@ -569,6 +575,7 @@ def break_adjustments(events,price=None):
  # assignments remain unknown. Only use the group when all members agree.
  members={}
  for e in events:
+  if 'slide_shape' in e:continue
   meta=e.get('break_group')
   if not isinstance(meta,dict) or e.get('pending') or e.get('nt')!='BREAK' or e.get('grade')!='PERFECT':continue
   ids=meta.get('notes');p2=meta.get('p2_count')
@@ -591,6 +598,7 @@ def statistics(events):
   if r is None:unknown+=1;continue
   if e.get('pending'):r['pending']+=1;continue
   g=e.get('grade')
+  if 'slide_shape' in e and g in ('P1','P2','PERFECT'):continue
   if g in ('P1','P2'):g='PERFECT'
   if g in ('G1','G2','G3'):g='GREAT'
   if g not in ('PERFECT','GREAT','GOOD','MISS') or (g=='PERFECT' and e['nt']!='BREAK'):continue

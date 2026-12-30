@@ -56,7 +56,7 @@ def apply(folder,decisions,video):
         i=r['noteId']
         if i not in edits:continue
         v=edits[i];g=v['grade']
-        if not c.loss(r['kind'],g) and g!='UNCERTAIN':continue
+        if not c.row_loss(r,g) and g!='UNCERTAIN':continue
         t=r['times'][v['frame']-1] if g!='UNCERTAIN' else r['q']
         if not start<=t<end:raise ValueError('所选帧不在导出区间内，请换一帧')
         ev=dict(noteId=i,t=t,basis='manual_review',memo='人工复核',direction=v.get('direction'))

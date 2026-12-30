@@ -126,14 +126,16 @@ def _notes(p, info):
         e = events.get(i, {})
         g = e.get('grade')
         mx = maximum(info, kind)
-        loss = core.cost(info, kind, g) or [0., 0.]
         tail = note.get('part') == '滑尾' or note['type'] == 'slide'
+        if tail and grade(g) == 'PERFECT':
+            g = None
+        loss = core.cost(info, kind, g, tail=tail) or [0., 0.]
         hit = e.get('feedback_time')
         if type(hit) in (int, float) and start <= hit < end:
             left, right = hit - .055, hit + .055
         else:
             left, right = (q - .45, q + .80) if tail else (q - .12, q + .30)
-        rows.append(dict(i=i, q=q, kind=kind, grade=grade(g), gain=mx,
+        rows.append(dict(i=i, q=q, kind=kind, tail=tail, grade=grade(g), gain=mx,
                          hit=hit if type(hit) in (float,int) and start<=hit<end else q,
                          loss=loss, left=left, right=right))
     return rows
@@ -301,7 +303,7 @@ def counter_windows(p, info, points):
             nearby = order[bisect.bisect_left(times,a-.90):bisect.bisect_right(times,b+.55)]
             possible = [r for r in nearby if r['right']>a-.075 and r['left']<=b+.035]
             # A PERFECT on a mixed interval can be a zero-cost ordinary P.
-            if g=='PERFECT' and (not possible or any(r['kind']!='BREAK' for r in possible)):
+            if g=='PERFECT' and (not possible or any(r['kind']!='BREAK' or r['tail'] for r in possible)):
                 continue
             unmarked = [r['i'] for r in possible if not r['grade']]
             uncertain = [i for i in unmarked if i in pending]

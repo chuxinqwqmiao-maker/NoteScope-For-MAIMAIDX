@@ -291,7 +291,7 @@ def _strong(row, vote, window):
     if source=='feedback' and vote.get('effect')!={
             'NORMAL':'yellow','PERFECT':'yellow','GREAT':'pink','GOOD':'green'}.get(grade,'invalid'):
         return False
-    if not calibrate.loss(row['kind'],grade):
+    if not calibrate.row_loss(row,grade):
         return row['kind']!='BREAK' or grade=='CRITICAL_PERFECT' or source=='feedback'
     if source in ('sequence','word_track'):
         if source=='word_track' and len(times)<3:

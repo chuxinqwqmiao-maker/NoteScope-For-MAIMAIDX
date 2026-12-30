@@ -82,6 +82,12 @@ def late_strip(j,r):
 
 def loss(kind,grade):
     return grade in ('GREAT','GOOD','MISS') or (grade=='PERFECT' and kind=='BREAK')
+def row_loss(row,grade):
+    # The chart stores BREAK on both star heads and BREAK tails. A tail
+    # PERFECT remains readable evidence but is never a paid P1/P2.
+    return loss(row['kind'],grade) and not (grade=='PERFECT' and 'slide' in row)
+
+
 def extra_word(r,v):
     """Only a newly read, printed pad grade or slide strip can use a non-MISS supplement."""
     k=v.get('frame')
@@ -121,7 +127,7 @@ def validate(r,item,display='auto'):
         raise ValueError('无效判定或帧号，请使用本页实际展示的证据。')
     if k>3 and g!='MISS' and not extra_word(r,item):
         raise ValueError('F4–8 只收延迟 MISS 或 fresh=true 且可辨认的 TOUCH、星尾 GREAT / GOOD。星尾请填 slide_text。')
-    if (r.get('slide') and type(r.get('q')) in (int,float) and r.get('times') and r['times'][k-1]<r['q']-.20 and loss(r.get('kind'),g)
+    if (r.get('slide') and type(r.get('q')) in (int,float) and r.get('times') and r['times'][k-1]<r['q']-.20 and row_loss(r,g)
             and not extra_word(r,item)):
         raise ValueError('提前星尾须看清 FAST 与等级小字并确认 fresh=true，不能借用星头判定。')
     if item.get('shared_miss'):
@@ -161,7 +167,7 @@ def reasons(j,r):
     if not j.get('focused') and 'slide' not in r and j['judge_display']=='fast_late' and r['kind']=='BREAK':why.append('核对本颗绝赞快慢和星色')
     if i in j['pending']:why.append('遮挡或不确定')
     for z in j['signals'].get(i,[]):
-        if loss(r['kind'],z['grade']) or loss(r['kind'],z.get('ocr')):why.append('机器候选')
+        if row_loss(r,z['grade']) or row_loss(r,z.get('ocr')):why.append('机器候选')
         if z.get('ocr') and z['grade']!=z['ocr']:why.append('OCR 分歧')
     if j['training'] and not j.get('focused'):why.append('训练采集')
     return list(dict.fromkeys(why))
@@ -246,7 +252,7 @@ def focused_page(j,items,im):
             if item[key] in ([],{},None,False) and key not in ('at_frame','time'):item.pop(key)
     guide='仅核本组。notescope_verify 提交图中 code 和每颗 decisions。确认本颗新反馈填 fresh=true，无掉分 NORMAL，遮挡或归属不清 UNCERTAIN。'
     if j['judge_display']!='text':
-        guide+='快慢只表方向。跨帧核本键新星簇 effect，粉 pink GREAT，绿 green GOOD。BREAK 有快慢至少落，黄 yellow 配 direction 为 PERFECT。'
+        guide+='快慢只表方向。跨帧核本键新星簇 effect，粉 pink GREAT，绿 green GOOD。绝赞按键有快慢至少落，黄 yellow 配 direction 为 PERFECT。星尾另看判定条。'
     if any('at_frame' in a for a in items):
         guide+='DX 条用 keyframe 和最近 frame 1–3。遮挡仅在同键新快慢、红灯 TAP 或黄灯 BREAK、独立扣分一致时用 drop_frame，省略 effect。'
     if any('earlier_hits' in a for a in items):
@@ -489,7 +495,7 @@ def _submit(j,x):
                 reason='仅快慢模式缺少可核实的等级证据'
             elif rows[i]['kind']=='BREAK' and v['grade']=='NORMAL' and (not v.get('fresh') or rows[i].get('score_changes')):
                 reason='黄色星簇不能区分绝赞等级'
-        if v['grade']=='UNCERTAIN' and rows[i]['kind']=='BREAK' and v.get('fresh') and v.get('direction'):
+        if v['grade']=='UNCERTAIN' and 'slide' not in rows[i] and rows[i]['kind']=='BREAK' and v.get('fresh') and v.get('direction'):
             reason='本颗绝赞出现快慢，至少已落，颜色待核'
         reason=reason or miss_review.conflicts(rows[i],v,votes,{k:a for k,a in j['marks'].items() if k not in rows},keep)
         if mr.ambiguous(rows[i],v):reason='同键 TAP 与 BREAK 的判定帧归属不清'
@@ -503,7 +509,7 @@ def _submit(j,x):
             votes[idx]=dict(noteId=i,grade='UNCERTAIN',frame=min(v['frame'],3))
     marks={i:v for i,v in j['marks'].items() if i not in rows}
     pending=j['pending']-set(rows)
-    ans=[v for v in votes if loss(rows[v['noteId']]['kind'],v['grade'])]
+    ans=[v for v in votes if row_loss(rows[v['noteId']],v['grade'])]
     overlap={}
     subset,un=mr.record(dict(marks=marks,verify=True),rows,ans,
         [v['noteId'] for v in votes if v['grade']=='UNCERTAIN'],conflicts=overlap,protected=human)
@@ -646,7 +652,7 @@ def compare(data):
         stats['user_edits']+=int(bool(r.get('human')))
         stats['boxed']+=int('box' in v)
         def normalized(grade):
-            return grade if grade=='UNCERTAIN' or loss(r['kind'],grade) else 'NORMAL'
+            return grade if grade=='UNCERTAIN' or row_loss(r,grade) else 'NORMAL'
         if r['first']['grade']!='UNREVIEWED':stats['first_changed']+=int(normalized(r['first']['grade'])!=normalized(g))
         if g=='UNCERTAIN':
             stats['uncertain']+=1
@@ -658,8 +664,8 @@ def compare(data):
         best=max(r['model'],key=score,default={})
         pred=best.get('grade','NONE')
         if best.get('ocr') and best['ocr']!=pred:stats['ocr_disagreement']+=1
-        target=g if loss(r['kind'],g) else 'NO_LOSS'
-        candidate=pred if loss(r['kind'],pred) else 'NO_LOSS'
+        target=g if row_loss(r,g) else 'NO_LOSS'
+        candidate=pred if row_loss(r,pred) else 'NO_LOSS'
         line=stats['confusion'].setdefault(target,{})
         line[candidate]=line.get(candidate,0)+1
         key='matched' if target==candidate else 'missed' if candidate=='NO_LOSS' else 'extra' if target=='NO_LOSS' else 'wrong_grade'

@@ -26,7 +26,7 @@ INSTRUCTION = (
     "只看本页局部图。每行一颗，左到右 F1–F8。读出页首 READ 六位数，以 action=submit、code 和 decisions "
     "回传本页全部 noteId。只有两帧看清同一等级且能唯一归属时，填 grade 和两帧的编号 frames。"
     "星尾先查 F1–F3 的提前判定条和等级小字，与同键星头分开。TOUCH 查 F5–F8 手移开时的原字，排除邻键。"
-    "星星尾灰条 TOO LATE 填 MISS 和 too_late=true。FAST/LATE 单独出现不能定等级。"
+    "普通与绝赞星尾的 PERFECT 都无损，不分大小 P。星星尾灰条 TOO LATE 填 MISS 和 too_late=true。FAST/LATE 单独出现不能定等级。"
     "遮挡、残影、只有特效、相邻音符难区分或看不清均填 UNCERTAIN，省略 frames。"
     "禁止按分数反推。按 next_action 继续到结束。图没显示可重新 show，无法看图用 finish 保留待核。"
 )
@@ -437,7 +437,7 @@ def submit(job, args):
         next_job["pending"].remove(i)
         next_job["final"][i] = vote
         neural.record(next_job, rows[i])
-        losses += int(calibrate.loss(rows[i]["kind"], vote["grade"]))
+        losses += int(calibrate.row_loss(rows[i], vote["grade"]))
     if job.get("stop_file"):
         import model_review as mr
         if mr.stopped(job):

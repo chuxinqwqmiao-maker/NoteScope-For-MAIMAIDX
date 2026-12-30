@@ -1,4 +1,4 @@
-"""Build or verify the pinned complete NoteScope v1.0.3.3 distribution.
+"""Build or verify the pinned complete NoteScope v1.0.3.4 distribution.
 Only paths on this release's reviewed file list can be included.
 SPDX-License-Identifier: AGPL-3.0-only
 """
@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-FOLDER = 'NoteScope-v1.0.3.3-Open'
+FOLDER = 'NoteScope-v1.0.3.4-Open'
 LIST = 'MANIFEST.sha256'
 NAME = FOLDER+'-Windows.zip'
 
@@ -75,7 +75,7 @@ def verified_files():
           'R6.1 runtime mismatch')
     check(sum(n.startswith('training/parameters/') and n.endswith('.npz') for n in items) == 14,
           'Expected 14 parameter files')
-    for path in ('button_rim.py', 'rim_alignment.py', 'sight.py', 'closeup.py', 'song_match.py', 'test_prep.py', 'chart_source.py', 'dual_review.py', 'r61_review.py', 'r8_review.py', 'r16_review.py', 'pending_review.py', 'tail_feedback.py', 'sequence_review.py', 'slide_review.py', 'neural.py'):
+    for path in ('button_rim.py', 'rim_alignment.py', 'sight.py', 'closeup.py', 'song_match.py', 'test_prep.py', 'chart_source.py', 'dual_review.py', 'r61_review.py', 'r8_review.py', 'r16_review.py', 'optical_evidence.py', 'pending_review.py', 'tail_feedback.py', 'sequence_review.py', 'slide_review.py', 'neural.py'):
         check(items['app/Codex/plugins/notescope/'+path] == items['app/DSH/plugins/notescope/'+path],
               'Inconsistent dual review module '+path)
     check(all('tools/dual_check/'+n in items for n in (

@@ -10,7 +10,7 @@ GUIDE=('滑尾看判定条，圆弧是 WiFi，直条是普通滑尾。逐颗填 
        'slide_shape 为 wifi 或 normal。灰条 TOO LATE 是 MISS，不填 direction。'
        'FAST/LATE 仅方向，即使仅快慢模式也查下方 GREAT/GOOD 小字，不能靠条色定级。'
        '同尾同刻 stack_ids 逐个核对，确认多条一起掉分时在各自决定加 stacked=true，'
-       '一条 WiFi 只算一次。只看见一条且无法确认其余时留 UNCERTAIN。')
+       '一条 WiFi 只算一次。普通和绝赞星尾的 PERFECT 都无损。只看见一条且无法确认其余时留 UNCERTAIN。')
 
 def tail(note):
     return note.get('type')=='slide' or note.get('type')=='break' and note.get('part')=='滑尾'

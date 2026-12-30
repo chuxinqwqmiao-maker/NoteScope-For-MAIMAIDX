@@ -22,10 +22,14 @@ function makeSheet(ns){
  return {items:items.map((n,i)=>({...n,id:i+1})),counts}
 }
 function weightSum(counts){return counts.reduce((s,n,i)=>s+n*wt[i],0)}
-function cost(counts,kind,grade){
+function cost(counts,kind,grade,part=''){
  let denom=weightSum(counts),B=counts[4],idx=kinds.indexOf(kind);
  if(idx<0||!denom||!counts[idx])return null;
  let u=100/denom;
+ if(part==='滑尾' || kind==='SLIDE'){
+  if(grade==='P1'||grade==='P2')return null;
+  if(grade==='PERFECT')return [0,0];
+ }
  if(idx===4){
   let rates={PERFECT:[.25/B,.5/B],GREAT:[u+.6/B,2.5*u+.6/B],GOOD:[3*u+.7/B],MISS:[5*u+1/B],CP:[0],P1:[.25/B],P2:[.5/B],G1:[u+.6/B],G2:[2*u+.6/B],G3:[2.5*u+.6/B]};
   let a=rates[grade];return a?[a[0],a.at(-1)]:null

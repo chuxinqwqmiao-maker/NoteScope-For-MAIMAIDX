@@ -58,7 +58,7 @@ def model_profile(net, probe=False):
     return dict(loaded=len(hashes),expected=1+len(sequence_review.SHAPES),
                 matches_public=exact,missing=missing,summary=status,
                 r8=r8_review.status(probe=probe),r8_use='基础网络匹配公开版时，自动复查待核按键。',
-                r16=r16_review.status(probe=probe),r16_use='待核 TOUCH 延迟 MISS 复查。颜色和星轨只提供线索。',
+                r16=r16_review.status(probe=probe),r16_use='复查延迟 TOUCH MISS、粉色反馈归属及星尾独立判定条。颜色、快慢或轨迹均不能单独定级。',
                 r61=r61_review.status(),r61_use='仅提供待核建议，不参与认歌、查谱或基础判定。')
 
 
@@ -289,7 +289,7 @@ def record(j,r):
     i=r['i']
     v=j['final'][i]
     if v['grade']=='UNCERTAIN':j['pending'].add(i)
-    elif calibrate.loss(r['kind'],v['grade']):
+    elif calibrate.row_loss(r,v['grade']):
         e=dict(noteId=i,grade=v['grade'],observed=v['grade'],basis='judge',t=v.get('evidence_time',evidence_times(r)[v['frame']-1]),
                memo='ONNX 延迟 MISS 复核' if v.get('late_miss') else 'ONNX 独立测试')
         # Printed grades are rule-based evidence. Never label a template
@@ -318,6 +318,9 @@ def record(j,r):
         if v.get('source')=='ai_pending':
             e.update(origin='ai_pending',memo='AI 关键帧复核'+(' · TOO LATE' if v.get('slide_text')=='TOO LATE' else ''))
         if v.get('source')=='r8_g11':e['origin']='r8_g11'
+        if v.get('source') in ('optical_tail','optical_pink'):
+            e.update(origin=v['source'],memo=decision_source(v))
+            if v.get('source')=='optical_pink':e['effect']='pink'
         if v.get('source')=='r16_late':e.update(origin='r16_late',memo='R16 TOUCH 延迟 MISS · 双网络多帧核对')
         j['marks'][i]=dict(event=e,rect=r['rect'],rotation=r['a'])
 
@@ -423,6 +426,8 @@ def decision_source(v):
     if v.get('strip_method')=='center_strip':return '滑尾快慢字 · 双取景判定条'
     method=v.get('source') or ('delayed' if v.get('late_miss') else 'detector')
     return {
+        'optical_pink':'粉色反馈 · 按键灯、方向与多帧等级一致',
+        'optical_tail':'星尾 · 独立末段与连续等级字',
         'r16_late':'R16 TOUCH 延迟 MISS', 'ai_pending':'AI 关键帧复核', 'r8_g11':'R8 G11 多帧补判', 'detector':'判定字样', 'delayed':'延迟 MISS', 'sequence':'连续帧判定字样',
         'word_track':'多帧文字框与字形', 'feedback':'判定线与按键灯', 'contact':'接触反馈', 'motion':'击打动作与反馈',
         'rim':'外圈反馈', 'arrival':'到达判定线', 'strip':'滑尾判定条',
@@ -441,9 +446,10 @@ def save_csv(report, path):
             v=row['decision']
             t=v.get('evidence_time',row['times'][v['frame']-1] if 'frame' in v else '')
             pending=v['grade']=='UNCERTAIN'
-            loss='' if pending else int(calibrate.loss(row['kind'],v['grade']))
+            loss='' if pending else int(calibrate.row_loss(row,v['grade']))
             table.writerow([row['noteId'],round(row['q'],4),row['kind'],row['position'],v['grade'],t,v.get('score',''),loss,
                             v.get('reason',''),v.get('onset',''),v.get('direction',''),decision_source(v),
                             '仍待核' if pending and row.get('ai_review') else '本机模型待核' if pending else 'AI 关键帧复核' if v.get('source')=='ai_pending' else '本机星星判定条复查' if v.get('strip_method')
+                            else '本机多帧交叉核对' if v.get('source') in ('optical_pink','optical_tail')
                             else '本机 R16 延迟 MISS' if v.get('source')=='r16_late'
                             else '本机 R8 多帧补判' if v.get('source')=='r8_g11' else '本机 ONNX 自动判定'])

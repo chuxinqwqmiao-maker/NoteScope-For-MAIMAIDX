@@ -89,6 +89,14 @@ class _Ledger:
         self.grades=[(k,g) for k,v in board['missing'].items() for g,n in v.items() if n and g!='PERFECT']
         self.limit=tuple(board['missing'][k][g] for k,g in self.grades)
         self.p=board['missing']['BREAK']['PERFECT']
+        # All BREAKs contribute weight, but a yellow tail cannot pay P1/P2.
+        self.p_keys={r['i'] for r in self.rows if r['kind']=='BREAK'
+                     and not r.get('tail') and not r['grade']}
+        self.capacity=[0]
+        for r in self.rows:
+            self.capacity.append(self.capacity[-1]+int(r['i'] in self.p_keys))
+        if self.p>self.capacity[-1]:
+            raise _Skip('绝赞星尾不分大小 P，剩余绝赞按键不足')
         self.cost=[_loss(k,g) for k,g in self.grades]
         self.bg=[g==('BREAK','GREAT') for g in self.grades]
         self.is_break=[k=='BREAK' for k,g in self.grades]
@@ -128,7 +136,7 @@ class _Ledger:
             if not values:break
         return values
 
-    def _distinct(self,left,right,before,after):
+    def _distinct(self,left,right,before,after,reserved=0):
         """Admit an edge only when distinct notes can realize its grade quotas.
 
         Each slot must use an eligible unmarked note inside this prefix pair.
@@ -138,9 +146,14 @@ class _Ledger:
         start,stop=left['pos'],right['pos']
         need=tuple(b-a for a,b in zip(before,after))
         if any(n<0 for n in need) or sum(need)!=stop-start:return None
+        # Reserve actual non-tail keys for unassigned BREAK PERFECTs. A
+        # missing GREAT can consume a tail instead, if this time slot allows it.
+        free=self.capacity[right['index']]-self.capacity[left['index']]-reserved
+        if free<0:return None
         if start==stop:return {}
         cache=right.setdefault('allocations',{})
-        if need in cache:return cache[need]
+        cache_key=(need,free)
+        if cache_key in cache:return cache[cache_key]
         ids={r['i'] for r in self.rows[left['index']:right['index']]}
         options=[]
         for slot in range(start,stop):
@@ -149,7 +162,7 @@ class _Ledger:
             items=[(i,choices[self.kind[i]]) for i in row['note_ids']
                    if i in ids and self.kind.get(i) in choices]
             if not items:
-                cache[need]=None
+                cache[cache_key]=None
                 return None
             options.append(items)
         future=[set() for _ in range(len(options)+1)]
@@ -159,9 +172,10 @@ class _Ledger:
             future[j]=future[j+1].union(i for i,_ in options[j])
         viable=defaultdict(set)
         memo={}
-        def visit(pos,counts,used):
+        def visit(pos,counts,used,remaining):
+            if remaining<0:return False
             if pos==len(options):return True
-            key=(pos,counts,used)
+            key=(pos,counts,used,remaining)
             if key in memo:return memo[key]
             works=False
             self.operations+=len(options[pos])
@@ -169,13 +183,13 @@ class _Ledger:
             for i,j in options[pos]:
                 if not counts[j] or i in used:continue
                 rest=counts[:j]+(counts[j]-1,)+counts[j+1:]
-                if visit(pos+1,rest,(used|{i})&future[pos+1]):
+                if visit(pos+1,rest,(used|{i})&future[pos+1],remaining-(i in self.p_keys)):
                     viable[start+pos].add(i)
                     works=True
             memo[key]=works
             return works
-        result=viable if visit(0,need,frozenset()) else None
-        cache[need]=result
+        result=viable if visit(0,need,frozenset(),free) else None
+        cache[cache_key]=result
         return result
 
     def _fit(self,n,pos,value):
@@ -198,9 +212,9 @@ class _Ledger:
                     low=max(keyy,(target-div*self.w)//(10000*self.w)+1)
                     high=min(target//(10000*self.w),20*b)
                     for d in range(low+(keyy-low)%5,high+1,5):
-                        self.operations+=min(u-marked,self.p)+1
+                        self.operations+=min(u-marked,self.p,self.capacity[n])+1
                         if self.operations>2000000:raise _Skip('绝赞候选过多')
-                        for k in range(min(u-marked,self.p)+1):
+                        for k in range(min(u-marked,self.p,self.capacity[n])+1):
                             pen=(d-keyy)//5-k
                             if not 0<=pen<=ex['P2'] or not 0<=p+k-pen<=ex['P1']:continue
                             self.operations+=min(extra//3,ex['G3'])+1
@@ -219,7 +233,7 @@ class _Ledger:
         if any(x<0 for x in delta):return False
         bg=sum(q*add for q,add in zip(delta,self.bg))
         marked=sum(q*add for q,add in zip(delta,self.is_break))
-        return (kk-k+marked<=pj[6]-pi[6] and hh-h<=pj[4]-pi[4]+kk-k
+        return (kk-k<=self.capacity[j]-self.capacity[i] and kk-k+marked<=pj[6]-pi[6] and hh-h<=pj[4]-pi[4]+kk-k
                 and uu-u+tt-t<=pj[5]-pi[5]+bg)
 
     def _cut(self,a):
@@ -274,7 +288,7 @@ class _Ledger:
                 if self.operations>2000000:raise _Skip('核分路径过多')
                 for b in right['states']:
                     if (b[1] in reach[a[1]] and self._edge(i,j,a,b)
-                            and self._distinct(left,right,a[1],b[1]) is not None):
+                            and self._distinct(left,right,a[1],b[1],b[2]-a[2]) is not None):
                         valid.add(b)
                         edges[b].add(a)
             if not valid:raise _Skip('中途读数无法与前后累计值同时相符')
@@ -283,9 +297,9 @@ class _Ledger:
         for m in reversed(range(1,len(cuts))):
             left,right=cuts[m-1:m+1]
             left['states']={s for b in right['states']for s in right['previous'][b]}
-            pairs={(a[1],b[1]) for b in right['states']for a in right['previous'][b]}
-            for v,vv in pairs:
-                for t,ids in self._distinct(left,right,v,vv).items():
+            pairs={(a[1],b[1],b[2]-a[2]) for b in right['states']for a in right['previous'][b]}
+            for v,vv,reserved in pairs:
+                for t,ids in self._distinct(left,right,v,vv,reserved).items():
                     allowed[t].update(ids)
         anchors=[]
         for point in cuts:
