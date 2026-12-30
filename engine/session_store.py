@@ -310,15 +310,21 @@ def status(host,task_id):
 def list_recent(host,limit=8):
     base=root(host)
     if not base.is_dir():return []
-    rows=[]
+    limit=max(1,min(20,int(limit)))
+    candidates=[]
     for f in base.glob('*/task.json'):
         try:
             if f.parent.is_symlink() or f.is_symlink():continue
             key=uid(f.parent.name)
-            rows.append((f.stat().st_mtime,public(_document(f.parent,host,key),f.parent)))
-        except (OSError,ValueError,KeyError):continue
-    ordered=sorted(rows,key=lambda row:row[0],reverse=True)
-    return [row for _,row in ordered[:max(1,min(20,int(limit)))]]
+            candidates.append((f.stat().st_mtime_ns,key,f.parent))
+        except (OSError,ValueError):continue
+    candidates.sort(reverse=True)
+    result=[]
+    for _,key,folder in candidates:
+        try:result.append(public(_document(folder,host,key),folder))
+        except (OSError,ValueError,KeyError,TypeError,AttributeError):continue
+        if len(result)>=limit:break
+    return result
 
 
 def freeze(job,folder):
