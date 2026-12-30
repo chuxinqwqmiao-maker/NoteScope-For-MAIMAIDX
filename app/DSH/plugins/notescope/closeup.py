@@ -120,13 +120,19 @@ def warp(rgb, matrix, *, clipped=False):
     return restore(tile)
 
 
+def _lookahead(fps):
+    return max(2, round(0.073 * fps))
+
+
 def stabilise(source, matrix, ratio, fps, stats):
     """Follow plastic keys only. A covered frame inherits the last valid pose."""
     import button_rim
     history = deque()
     last = np.zeros(3)
     guide = np.zeros(3)
-    look = max(2, round(0.073 * fps))
+    look = _lookahead(fps)
+    # Never extend a cropped camera edge into a section of the cabinet.
+    black_border = stats.get('clipped', False) or stats.get('method') in ('button_rings', 'fixed_region')
     index = count = 0
     scale = 2 * view._RADIUS * button_rim.MARGIN
     physical = matrix @ np.diag([1./scale,1./scale,1.])
@@ -137,29 +143,62 @@ def stabilise(source, matrix, ratio, fps, stats):
         sample[1] = None  # retain past pose data, release the source pixels
         valid = [(v[0]-index,v[2]) for v in history if abs(v[0]-index)<=look and v[2] is not None]
         pose = prior
-        if valid:
+        if valid and measured is not None:
             dist, obs = map(np.asarray,zip(*valid))
             mid = np.median(obs,axis=0)
-            weights = (look+1-abs(dist))*np.minimum(1., .009/np.maximum(.00001,np.linalg.norm(obs-mid,axis=1)))
-            pose = np.average(obs,axis=0,weights=weights)
-            if measured is not None and np.linalg.norm(measured-mid)<.018:
+            # Avoid smearing a step across frames or passing a lone bad
+            # observation through at full weight. Never move into an occlusion.
+            error = np.linalg.norm(obs-mid,axis=1)
+            weights = (look+1-abs(dist)) * np.maximum(0., 1. - (error/.022)**2)
+            pose = np.average(obs,axis=0,weights=weights) if weights.any() else measured
+            if np.linalg.norm(measured-mid)<.012:
                 pose[:2] = .68*measured[:2] + .32*pose[:2]
+            if len(obs)>=3 and np.count_nonzero(~obs.any(axis=1))>len(obs)/2:
+                pose = np.zeros(3)
         stats['frames'] += 1
         if measured is not None:
             stats['locked'] += 1
             if np.linalg.norm(measured[:2])>.022 or abs(measured[2])>.02:stats['moving']=True
-        move=button_rim.placement(pose)
-        move[:2,2]/=scale
-        return pose, warp(rgb, matrix @ move, clipped=stats.get('clipped',False))
+        if reference and reference.textured:
+            target = reference.matrix(pose) @ matrix
+        else:
+            move = button_rim.placement(pose)
+            move[:2,2] /= scale
+            target = matrix @ move
+        return pose, warp(rgb, target, clipped=black_border)
 
+    reference = None
     for _, frame in source:
-        corr=None
+        corr = None
         if ratio:
-            gray=cv2.cvtColor(frame,cv2.COLOR_RGB2GRAY)
-            corr=button_rim.follow(gray,physical,ratio,guide)
-            if corr is None and np.linalg.norm(guide)>.024:
-                corr=button_rim.follow(gray,physical,ratio,np.zeros(3))
-            if corr is not None:guide=corr
+            gray = cv2.cvtColor(frame,cv2.COLOR_RGB2GRAY)
+            # Keep sensor translations separate from motions in the tilted
+            # cabinet plane. Never change coordinate systems mid-track.
+            if reference is not None and reference.textured:
+                corr = reference.measure(gray)
+                stats['key_frames'] = stats.get('key_frames', 0) + 1
+            else:
+                corr = button_rim.precise_motion(gray, physical, ratio, guide)
+                if reference is None:
+                    reference = button_rim.CabinetMotion(gray, physical, ratio)
+                    if reference.textured:
+                        if corr is not None and np.linalg.norm(corr) > .0025:
+                            move = button_rim.placement(corr)
+                            move[:2,2] /= scale
+                            matrix = matrix @ move
+                        corr = np.zeros(3)
+                    elif corr is None and gray.max()-gray.min() < 12:
+                        # Allow a fade-in or totally obscured first frame.
+                        reference = None
+            if corr is not None:
+                guide = corr.copy()
+                # Suppress subpixel fluctuations of the reference patches,
+                # especially when a small camera feed fills a large tile.
+                deadband = max(.0025, .45/(reference.radius*reference.factor)) if reference.textured else .0025
+                if np.linalg.norm(corr[:2]) < deadband:
+                    corr[:2] = 0.
+                if abs(corr[2]) < deadband:
+                    corr[2] = 0.
         if count == 0:
             look = min(look, max(1, (60 << 20) // frame.nbytes))
         history.append([count,frame,corr])
@@ -226,20 +265,72 @@ def frames(meta, start, count, fps, window, guard):
                 proc.wait()
 
 
-def stream(task, quad, fps, stats, guard, left_view=None, *, as_array=False):
+def _check_display(meta, matrix, ratio, run):
+    """Use the same bounded probes for a preview and an export, including old projects."""
+    import button_rim
+    w, h = meta['width'], meta['height']
+    scale = min(1., 960/max(w, h))
+    a, b = round(w*scale), round(h*scale)
+    if min(a, b) < 96 or meta['duration'] < .45:
+        return
+    # Account for pixel centres and rounding when moving between resolutions.
+    sx, sy = a/w, b/h
+    resize = np.float64([[sx, 0, (sx-1)/2], [0, sy, (sy-1)/2], [0, 0, 1]])
+    unit = np.diag([2 * view._RADIUS * button_rim.MARGIN] * 2 + [1.])
+    prior = resize @ matrix @ np.linalg.inv(unit)
+    def probes(times):
+        samples = []
+        for t in times:
+            data = run(['ffmpeg', '-v', 'error', '-nostdin', '-ss', str(t*meta['duration']),
+                        '-protocol_whitelist', 'file', '-i', meta['video'], '-map', '0:V:0',
+                        '-vf', f'scale={a}:{b},format=gray', '-threads', '2', '-frames:v', '1',
+                        '-f', 'rawvideo', '-'], timeout=6)
+            if len(data) != a*b:
+                return
+            samples.append(np.frombuffer(data, np.uint8).reshape(b, a))
+        return samples
+
+    samples = probes((.24, .56, .86))
+    if not samples:
+        return
+    fit = button_rim.display_fit(samples, prior, ratio,
+                                 retry=lambda: probes((.09, .41, .72, .94)))
+    if fit:
+        physical, metrics = fit
+        return np.linalg.solve(resize, physical) @ unit, metrics
+
+
+def stream(task, quad, fps, stats, guard, left_view=None, *, as_array=False, run=None):
     meta = task['meta']
     start = task['start']
     width, height = meta['width'], meta['height']
-    count = 1 if task['preview'] else max(1, round(task['seconds'] * fps))
+    count = max(1, round(task['seconds'] * fps))
     cv2.setNumThreads(min(3, max(1, cv2.getNumThreads())))
     guard()
     base=view._initial(quad,width,height)
     plan=left_view or {}
     ratio=plan.get('ratio') if plan.get('method')=='button_rings' else None
+    automatic = plan.get('method') in ('button_rings', 'fixed_region')
+    if automatic and not plan.get('clipped') and plan.get('fit') != 'guided_arcs':
+        if run is None:
+            from core import run
+        try:
+            fit = _check_display(meta, base, ratio, run)
+        except (subprocess.SubprocessError, cv2.error, np.linalg.LinAlgError):
+            # This extra geometry check is optional. Cancellation and real
+            # stream errors below still propagate to the export job.
+            fit = None
+        guard()
+        if fit:
+            base, metrics = fit
+            ratio = metrics['ratio']
+            stats['display_fit'] = metrics
     window = (0, 0, width, height)
     # Include the whole annulus and a movement allowance. Bound pipe traffic
     # on tall recordings and wide camera feeds, without any extra rescaling.
-    points = np.asarray(quad).reshape(4, 2) * [width, height]
+    points = view._project(base, np.float32([[-1,-1],[1,-1],[-1,1],[1,1]]) / (2*view._RADIUS))
+    if 'display_fit' in stats:
+        stats['display_fit']['quad'] = (points / [width, height]).ravel().round(9).tolist()
     if ratio:
         import button_rim
         extent = (ratio * 1.12 + .36) / (2 * view._RADIUS * button_rim.MARGIN)
@@ -253,6 +344,11 @@ def stream(task, quad, fps, stats, guard, left_view=None, *, as_array=False):
         base = np.float64([[1, 0, -x], [0, 1, -y], [0, 0, 1]]) @ base
     stats.update(method=plan.get('method','fixed_quad'), size=SIDE, frames=0, locked=0, moving=False, fps=fps)
     if ratio:stats.update({k:plan[k] for k in ('ratio','inner','outer','votes','residual','fit','clipped','calibration','markers','marker_error_px','outer_visible') if k in plan})
+    if task['preview']:
+        # Retain the first exported frame's motion context but emit one image.
+        count = min(count, 1 + _lookahead(fps)) if ratio else 1
     with closing(frames(meta, start, count, fps, window, guard)) as source:
         for image in stabilise(source, base, ratio, fps, stats):
             yield image if as_array else Image.fromarray(image)
+            if task['preview']:
+                return

@@ -589,6 +589,203 @@ def _search(frames,gray,proposals,hint):
     return found
 
 
+def _display_seeds(gray, prior, ratio):
+    if ratio:
+        yield prior, ratio
+    # A cropped candidate sometimes hugs three sides but misses the
+    # fourth. Bracket each axis in either direction, before scoring both
+    # concentric arcs. Never change the crop on the strength of a box alone.
+    for axis in (0, 1):
+        for side in (-1, 1):
+            expand = np.eye(3)
+            expand[axis,axis] += .15
+            expand[axis,2] = side*.15
+            for k in (1.335, 1.38):
+                yield prior @ expand, k
+    ellipses = _arc_seeds(gray)
+    for inner in ellipses:
+        # To first order the displacement of a projected circle's centre
+        # is proportional to radius squared. Use the difference to seed
+        # both perspective coefficients, then fit both edges jointly.
+        for outer in ellipses:
+            k = math.sqrt(np.linalg.det(outer) / np.linalg.det(inner))
+            if not LO < k < HI + .05:
+                continue
+            shift = np.linalg.solve(inner[:2,:2], inner[:2,2] - outer[:2,2]) / (k*k - 1.)
+            if np.linalg.norm(shift) > .24:
+                continue
+            tilt = np.eye(3)
+            tilt[2,:2] = tilt[:2,2] = shift
+            yield inner @ tilt, min(k, HI)
+        # The other edge may be broken into short arcs by hands or cropping.
+        yield inner, 1.335
+        yield inner @ np.diag([1/1.335, 1/1.335, 1.]), 1.335
+
+
+def display_fit(frames, prior, ratio, *, retry=None):
+    """Retry weak initial probes in different time windows, keeping the same evidence tests."""
+    current, score, best = _display_candidate(frames, prior, ratio)
+    if (retry is None or current or
+            (best and best[1]['inner'] >= .80 and best[1]['outer'] >= .45)):
+        return best
+    # A sleeve may hide the same sectors throughout one part of the clip.
+    # Use at most four additional seeks, reusing samples for the two ends.
+    extra = retry()
+    if extra:
+        for group in (frames + extra, extra, [extra[0], frames[0], extra[1]],
+                      [extra[2], frames[-1], extra[3]]):
+            verified, strength, candidate = _display_candidate(group, prior, ratio)
+            if verified and not candidate:
+                return
+            if candidate and (best is None or strength > score):
+                score, best = strength, candidate
+    return best
+
+
+def _display_candidate(frames, prior, ratio):
+    """Verify a rendered close-up independently of note sampling and marker fits.
+
+    Start at both sides of the plastic annulus. With steep perspective the
+    screen and outer edge have different apparent centres. A local fit from
+    the original box alone can lock onto one side of each and miss the rest.
+    """
+    size = frames[0].shape[::-1]
+    gray = np.median(frames, axis=0).astype(np.uint8)
+    hint = _bounds(prior, size)[0]
+
+    def quality(matrix, k):
+        evidence = _support(gray, matrix, k, .016)
+        if evidence is None:
+            return
+        (inner, outer), noise, weight = evidence
+        if inner < .60 or outer < .40 or noise > .0075:
+            return
+        # Require sustained, signed steps on separated sectors of both
+        # rings. A thin animated lane, glare or a single outline cannot vote.
+        if not _stable_steps(frames, gray, matrix, k):
+            return
+        score = weight + .30 * min(inner, outer) - 5 * noise
+        return score, dict(inner=round(float(inner), 3), outer=round(float(outer), 3),
+                           residual=round(noise, 5), ratio=round(k, 5))
+
+    current = quality(prior, ratio) if ratio else None
+    if current and current[0] >= .90:
+        return True, current[0], None
+    best = None
+    threshold = max(.52, current[0] + .07 if current else 0.)
+    # Use contours only to propose starting positions. Verify a complete
+    # screen near the original selection, never substitute a second cabinet.
+    for seed, initial_ratio in _display_seeds(gray, prior, ratio):
+        if _agreement(_bounds(seed, size)[0], hint) < .54:
+            continue
+        trial = _refine(gray, seed, initial_ratio)
+        if trial is None:
+            continue
+        matrix, k = trial
+        rect, low, high = _bounds(matrix, size)
+        if low.min() < 0 or high.max() > 1 or _agreement(rect, hint) < .62:
+            continue
+        result = quality(matrix, k)
+        if not result or result[0] <= threshold:
+            continue
+        # A circle has no preferred orientation. Keep the orthogonal
+        # component of the original local map, including video mirrors.
+        delta = np.linalg.solve(matrix, prior)
+        delta /= delta[2, 2]
+        local = delta[:2, :2] - np.outer(delta[:2, 2], delta[2, :2])
+        u, _, vt = np.linalg.svd(local)
+        aligned = matrix.copy()
+        aligned[:, :2] = matrix[:, :2] @ (u @ vt)
+        threshold, metrics = result
+        best = aligned, metrics
+    return bool(current and current[0] >= .60), threshold, best
+
+
+class CabinetMotion:
+    """Track fixed screw heads and seams relative to a single camera frame."""
+    def __init__(self, gray, matrix, ratio):
+        h, w = gray.shape
+        self.factor = min(1., 720/max(h,w))
+        self.center = matrix[:2,2] / matrix[2,2]
+        self.radius = float(np.median(np.linalg.norm(project(matrix, RAYS)-self.center, axis=1)))
+        self.reference = self._small(gray)
+        # Exclude the screen and illuminated lips of BOTH contours. Light
+        # reflected on a straight edge is not a stationary corner.
+        mask = np.zeros_like(self.reference)
+        for r, color in ((ratio-.075, 255), (1.075, 0)):
+            pts = project(matrix, RAYS*r) * self.factor
+            cv2.fillConvexPoly(mask, np.int32(np.rint(pts)), color)
+        corners = cv2.goodFeaturesToTrack(self.reference, 48, .015, 8, mask=mask, blockSize=5)
+        pts = corners.reshape(-1,2) if corners is not None else np.empty((0,2), np.float32)
+        border = np.array(self.reference.shape[::-1])
+        pts = pts[((pts>=7)&(pts<border-7)).all(1)]
+        strength = cv2.cornerMinEigenVal(self.reference, 5)
+        self.points = pts[strength[tuple(np.int32(pts).T[::-1])] > .001]
+        self.xy = (self.points/self.factor-self.center) / self.radius
+        self.sectors = np.floor(np.arctan2(*self.xy.T) * (4/math.pi)).astype(int) % 8
+        self.textured = np.unique(self.sectors).size >= 4
+
+    def _small(self, gray):
+        if self.factor == 1.:
+            return gray
+        return cv2.resize(gray, None, fx=self.factor, fy=self.factor, interpolation=cv2.INTER_AREA)
+
+    def measure(self, gray):
+        """Absolute template matches allow recovery after a complete occlusion."""
+        image = self._small(gray)
+        unit = self.radius*self.factor
+        reach = round(.20*unit) + 6
+        delta = np.zeros_like(self.points)
+        valid = np.zeros(len(delta), bool)
+        for i, (x, y) in enumerate(np.int32(self.points)):
+            patch = self.reference[y-6:y+7, x-6:x+7]
+            l, t = max(0, x-reach), max(0, y-reach)
+            area = image[t:y+reach+1, l:x+reach+1]
+            scores = cv2.matchTemplate(area, patch, cv2.TM_CCOEFF_NORMED)
+            _, peak, _, (a, b) = cv2.minMaxLoc(scores)
+            if peak < .82 or not (0 < a < scores.shape[1]-1 and 0 < b < scores.shape[0]-1):
+                continue
+            low = np.array([scores[b,a-1], scores[b-1,a]])
+            high = np.array([scores[b,a+1], scores[b+1,a]])
+            sub = .5*(high-low) / np.maximum(2*peak-low-high, 1.e-5)
+            delta[i] = (sub + [l+a+6-x, t+b+6-y])/unit
+            valid[i] = True
+        # Fit translation and zoom in sensor coordinates. Require separated
+        # sectors so a single moving sleeve cannot move the entire cabinet.
+        for tolerance in (.12, .035, max(.005, .85/unit), max(.004, .65/unit)):
+            if np.unique(self.sectors[valid]).size < 3:
+                return
+            xy = self.xy[valid]
+            deviations = xy - xy.mean(0)
+            scale = np.sum(deviations * delta[valid]) / np.sum(deviations**2)
+            shift = np.median(delta[valid] - scale*xy, axis=0)
+            residual = np.linalg.norm(delta - shift - scale*self.xy, axis=1)
+            valid &= residual < tolerance
+        if (np.unique(self.sectors[valid]).size < 3 or
+                np.linalg.norm(shift)>.24 or abs(scale)>.12):
+            return
+        return np.r_[shift, scale]
+
+    def matrix(self, pose):
+        move = placement(pose)
+        move[:2,2] = self.radius * pose[:2] - self.center * pose[2]
+        return move
+
+
+def precise_motion(gray, matrix, ratio, guide):
+    """On plain plastic follow only unambiguous, coherent dual-edge motion."""
+    edge = follow(gray, matrix, ratio, guide)
+    if edge is None and np.linalg.norm(guide) > .024:
+        edge = follow(gray, matrix, ratio, np.zeros(3))
+    if edge is None:
+        return
+    offset, strength = _edges(gray, matrix @ placement(edge), ratio, .027)
+    strong = strength > 15.
+    precise = strong & (abs(offset) < .004)
+    if min(precise.mean(1)) >= .36 and precise.sum() >= .89*strong.sum():
+        return edge
+
+
 def follow(gray, matrix, ratio, previous):
     """Track translation and slow scale changes using both physical boundaries."""
     rays = RAYS[::2]

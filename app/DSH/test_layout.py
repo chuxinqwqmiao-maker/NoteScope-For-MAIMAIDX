@@ -406,8 +406,120 @@ def check_full_bezel_sampling():
         assert errors.max()<3,errors
         print('marker alignment portrait',tilt,'after',errors.round(2))
 
+def check_display_geometry():
+    """Exercise the render-only repair without changing stored judgement geometry."""
+    from unittest.mock import patch
+    try:
+        import cv2, button_rim as br, closeup
+    except ImportError:
+        return
+    cv2.setNumThreads(1)
+    bias = np.float64([[.91, .02, .09], [0, 1.03, -.06], [0, 0, 1.]])
+    for tilt in (0., -.18, .16, .08):
+        pairs = [physical_keys(n=i, tilt=tilt, cover=tilt==.08) for i in range(3)]
+        samples = [im for im, _ in pairs]
+        truth = pairs[0][1]
+        assert br.display_fit(samples, truth, 1.325) is None
+        for sx, sy in ((1,1), (-1,1), (1,-1), (-1,-1)):
+            flip = np.diag([sx, sy, 1.])
+            prior = truth @ bias @ flip
+            fit, details = br.display_fit(samples, prior, 1.325)
+            assert abs(details['ratio'] - 1.325) < .015
+            mapped = br.project(np.linalg.inv(fit) @ truth, br.RAYS)
+            assert np.max(abs(np.linalg.norm(mapped, axis=1)-1.)) < .01
+            assert np.min(np.sum(mapped * (br.RAYS * [sx,sy]), axis=1)) > .99
+        if tilt == .16:
+            # Without a projective prior use the offset of the two ellipses.
+            rect = br._bounds(truth, [400,400])[0] * 400
+            seed = np.diag([*rect[2:]/2, 1.])
+            seed[:2,2] = rect[:2] + rect[2:]/2
+            fit, _ = br.display_fit(samples, seed, None)
+            for r in (1., 1.325):
+                arc = br.project(np.linalg.inv(fit) @ truth, r*br.RAYS)
+                assert np.max(abs(np.linalg.norm(arc, axis=1)-r)) < .01
+
+    for opts in (dict(inner=False), dict(outer=False), dict(dx=147)):
+        pairs = [physical_keys(n=i, line=True, **opts) for i in range(3)]
+        assert br.display_fit([im for im,_ in pairs], pairs[0][1] @ bias, 1.325) is None
+    dark = [np.zeros((400,400),np.uint8)]*3
+    assert br.display_fit(dark, truth, None, retry=lambda:dark+[dark[0]]) is None
+    clear = [physical_keys(n=i)[0] for i in range(4)]
+    retry, _ = br.display_fit(dark, truth@bias, 1.325, retry=lambda:clear)
+    arc = br.project(np.linalg.inv(retry)@truth, br.RAYS)
+    assert np.max(abs(np.linalg.norm(arc,axis=1)-1)) < .01
+
+    # The fitted rim may be rotated even when there is no second contour.
+    region = [.2,.2,.6,.6]
+    ellipse = [.19,.18,.77,.22,.23,.78,.81,.82]
+    markers = [.22,.22,.78,.22,.22,.78,.78,.78]
+    c = dict(ring=region, motion=.5, strength=.7, outer=.2, rim_quad=ellipse,
+             rim_error=.01, rim_coverage=.9)
+    meta = dict(width=400, height=400, duration=1.)
+    with patch.object(sight,'describe',return_value=sight.classify([c])), \
+         patch.object(sight,'marker_fit',return_value=dict(quad=markers,markers=8)), \
+         patch.object(sight,'button_fit',return_value=None):
+        layout = sight.layout(meta, dict(scene='handcam'))
+        assert layout['quad']==markers and layout['ring']==region
+        assert layout['left_view']==dict(method='fixed_region',quad=ellipse)
+        c['rim_coverage'] = .5
+        assert sight.layout(meta, dict(scene='handcam'))['left_view']['quad']!=ellipse
+
+    def source(meta, start, count, fps, window, guard):
+        for i in range(count):
+            yield i/fps, np.full((window[3],window[2],3), 160, np.uint8)
+    task = dict(meta=meta, start=0, seconds=.3, preview=True)
+    with patch.object(closeup, 'frames', source), patch.object(closeup, '_check_display') as check:
+        for plan in [dict(method='manual_quad'), dict(method='manual_region'),
+                     dict(method='button_rings',fit='guided_arcs',ratio=1.325),
+                     dict(method='button_rings',clipped=True,ratio=1.325)]:
+            q = [-.1,0,.9,0,-.1,1,.9,1]
+            tiles = list(closeup.stream(task,q,30,{},lambda:None,plan,as_array=True))
+            assert len(tiles)==1
+            if plan.get('clipped'):
+                assert not tiles[0][:,:60].any()
+        check.assert_not_called()
+
+
+def check_closeup_motion():
+    """Track the same screws across changing lights, a real step and an occlusion."""
+    from unittest.mock import patch
+    try:
+        import cv2, closeup, button_rim as br
+    except ImportError:
+        return
+    side = 400
+    camera = np.float64([[108,3,198],[3,122,204],[0,0,1]]) @ np.float64(
+        [[1,0,0],[0,1,0],[.065,-.025,1]])
+    y,x = np.mgrid[:side,:side]
+    poses = [0]*6 + [11]*10 + [0]*6
+    def source():
+        for i, dx in enumerate(poses):
+            p = br.project(np.linalg.inv(camera), np.stack((x-dx,y),axis=-1))
+            r = np.linalg.norm(p,axis=2)
+            theta = np.arctan2(*p.transpose(2,0,1))
+            gray = np.where(r<1., 65+20*np.sin(7*theta+i), np.where(r<1.33,138,202))
+            lit = (np.cos(2*theta+i)>0)
+            gray[lit & ((abs(r-1.)<.024) | (abs(r-1.33)<.024))] = 235
+            for pos in br.RAYS[10::20]*1.16:
+                gray[np.linalg.norm(p-pos,axis=2)<.031] = 28
+            if 9<=i<13:
+                gray[:] = 144
+            yield i/30, cv2.cvtColor(np.uint8(gray), cv2.COLOR_GRAY2RGB)
+    stats = dict(frames=0, locked=0, moving=False, method='button_rings')
+    initial = camera @ np.diag([2*closeup.view._RADIUS*br.MARGIN]*2+[1.])
+    with patch.object(closeup,'warp',side_effect=lambda rgb,matrix,**kw:matrix):
+        results = list(closeup.stabilise(source(), initial, 1.33, 30, stats))
+    assert len(results)==stats['frames']==len(poses) and stats['moving']
+    for dx, fitted in zip(poses, results):
+        step = fitted @ np.linalg.inv(initial)
+        assert np.linalg.norm(step[:2,2]-[dx,0])<.45, step
+        assert np.max(abs(step[:2,:2]-np.eye(2))) < .002
+
+
 if __name__=='__main__':
     run()
+    check_display_geometry()
+    check_closeup_motion()
     check_button_rings()
     check_arc_recovery()
     check_full_bezel_sampling()

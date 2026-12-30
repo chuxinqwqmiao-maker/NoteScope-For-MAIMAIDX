@@ -736,6 +736,12 @@ def layout(meta,args):
         if max(abs(corners[0]-corners[4]),abs(corners[1]-corners[3]))>.002:quad=corners
     display=(physical if physical and not args.get('quad') and not cap else
              display_view(meta,scene,ring,args.get('quad'),bool(fitted)))
+    # Retain the observed tilt of a well-covered physical rim even when
+    # the second boundary is missing. This remains a fixed view, independent
+    # of the judgement markers, with the original padding from rim_shape.
+    if (display and display['method']=='fixed_region' and fitted.get('rim_quad')
+            and fitted.get('rim_coverage',0)>=.75 and fitted.get('rim_error',1.)<=.016):
+        display=dict(display,quad=list(fitted['rim_quad']))
     if (not (quad or cap or physical or args.get('centers') or args.get('hand_ring') or args.get('ring'))
             and display and display.get('method')=='button_rings'):
         _,plane=_button_geometry(meta,focus)

@@ -3,7 +3,7 @@ name: ns
 description: 分析手元、手元复盘、舞萌 DX 视频分析、看掉分或定位失误。收到“分析手元”“帮我复盘这段舞萌视频”“看看这把掉在哪”“用 NoteScope 分析”等请求，无需写插件名或指令，和 /ns、$ns 一样默认用 /ns test。也可查谱故障或恢复原任务。
 ---
 
-# NoteScope · 公开版 v1.0.3.2
+# NoteScope · 公开版 v1.0.3.3
 
 新分析首次调用 notescope_ready 时，把用户指定的本机绝对目录或已知工作区作为 output_dir。未知时省略。预览按 render_args 调用，正式导出沿用预览最新返回的 output_dir。收到 output_notice 时告知实际位置。遇到 NS_OUTPUT_UNAVAILABLE 则保留任务编号和已有复核结果，改用可写目录恢复导出。
 

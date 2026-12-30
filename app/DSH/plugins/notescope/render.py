@@ -331,7 +331,7 @@ def compose():
    raise ValueError('动态手元轨道需要与原片等长、与渲染帧率一致且分辨率为 844 × 844')
   track=['-ss',str(start),'-protocol_whitelist','file','-i',str(focus)]
  filt=['-filter_complex',graph(),'-map','[out]']
- tiles=closing(detail.stream(task,left_quad,fps,detail_stats,guard,left_view,as_array=not preview)) if detail else nullcontext()
+ tiles=closing(detail.stream(task,left_quad,fps,detail_stats,guard,left_view,as_array=not preview,run=controlled)) if detail else nullcontext()
  if preview:
   with tiles as stream:
    graphic(start,next(stream) if stream is not None else None).save(path/'layout.png')
