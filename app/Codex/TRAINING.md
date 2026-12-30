@@ -1,6 +1,6 @@
 # 用本地视频训练五类判定字检测器
 
-训练的对象是 NoteScope 在本机运行的 YOLO 检测器。训练从本地随机初始化开始，输出可供 Codex 和 DSH 读取的 ONNX。以下命令在解压目录的 `plugins/notescope` 中执行，使用独立 Python 环境。需要 FFmpeg、ffprobe、Pillow 10.1 及以上、NumPy 和 OpenCV。训练和导出另需与本机兼容的 PyTorch、torchvision、ultralytics、onnx 和 onnxruntime。网络仅在另行安装依赖时可能需要。
+训练的对象是 NoteScope 在本机运行的 YOLO 检测器。训练从本地随机初始化开始，输出可供 Codex 和 DSH 读取的 ONNX。以下命令在解压目录的 `plugins/notescope` 中执行，使用独立 Python 环境。训练脚本位于完整开放包的 `training/train_detector.py`；单独插件源码包不包含它。需要 FFmpeg、ffprobe、Pillow 10.1 及以上、NumPy 和 OpenCV。训练和导出另需与本机兼容的 PyTorch、torchvision、ultralytics、onnx 和 onnxruntime。网络仅在另行安装依赖时可能需要。
 
 ## 1. 清点增量素材
 
@@ -64,7 +64,7 @@ python training_media.py sheet "$work\samples\原片的sha256" "$work\review01.p
 ```powershell
 $set = "$work\dataset-01"
 python training_media.py dataset $work "$work\decisions.json" $set
-python studio.py train $set --device auto --epochs 100 --batch 8
+python ..\..\..\..\training\train_detector.py $set --device auto --epochs 100 --batch 8
 $model = "$set\runs\notescope\weights\best.onnx"
 python training_media.py evaluate $set $model "$work\val-01.json" --split val
 python training_media.py evaluate $set $model "$work\test-01.json" --split test

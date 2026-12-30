@@ -463,7 +463,7 @@ flowchart TD
 
 最后一阶段的 3,759 张检测样本中，五类按顺序各有 1,597、1,352、252、48、42 张，另有 468 张背景。仅按原比例抽样，训练主要看到前两类。该阶段将五类和背景按 `1, 1, 2, 5, 7, 1` 倍采样，每轮 4,455 次，16 轮共 71,280 次呈现。**同一张图反复出现不会增加独立样本数。** 训练时通过亮度、色偏、旋转、平移、局部反光、模糊和噪声增强，减少对某种机位和亮度的依赖。稀少的 MISS 仍需更多不同来源。
 
-这套检测器基于之前的权重分阶段继续训练，最近三段分别为 48、22、16 轮。最后一段使用 AdamW、批量 32、配置学习率 0.000135，合并了先前参与训练和验证的记录。它的训练回放只能检查已见素材。源码工具 `studio.py train` 提供从随机初始化训练单检测器的路径，不能仅凭设置 16 轮就重建发布权重。
+这套检测器基于之前的权重分阶段继续训练，最近三段分别为 48、22、16 轮。最后一段使用 AdamW、批量 32、配置学习率 0.000135，合并了先前参与训练和验证的记录。它的训练回放只能检查已见素材。源码工具 `training/train_detector.py` 提供从随机初始化训练单检测器的路径，不能仅凭设置 16 轮就重建发布权重。
 
 **多帧网络。** 时序分支通常先用二维卷积提取每帧的局部特征，再用一维时间卷积比较前后变化。部分网络额外输入相对时间、前后同键间隔或区域标记。训练时同时约束整段结果和帧级证据，可以减少“字看对了却分给上一颗”的错误。以 `sequence` 的训练循环为例，损失由三项交叉熵组成。
 
@@ -516,7 +516,7 @@ $set = Join-Path $HOME 'NoteScopeWork\dataset-01'
 python studio.py stats
 python studio.py export $set
 python -m pip install torch torchvision ultralytics onnx onnxruntime
-python studio.py train $set --device auto --epochs 60 --batch 8
+python ..\..\..\..\training\train_detector.py $set --device auto --epochs 60 --batch 8
 ```
 
 - 目标目录必须是新目录。导出阶段至少要有两个独立来源才能划分训练和验证。还要事先隔离不进入该导出流程的最终测试视频。查看 `coverage.json` 与 `manifest.jsonl`，检查每类有多少来源，少数类是否只来自一个机位。清单含私人来源信息。
@@ -537,7 +537,7 @@ python studio.py train $set --device auto --epochs 60 --batch 8
 | [music_source.py](Codex/plugins/notescope/music_source.py)、[audio_mix.py](Codex/plugins/notescope/audio_mix.py) | 音源检索与核验、音频匹配、速率校正和混音 |
 | [neural.py](Codex/plugins/notescope/neural.py)、[sequence_review.py](Codex/plugins/notescope/sequence_review.py)、[dx_net.py](Codex/plugins/notescope/dx_net.py) | 独立推理、连续帧归属和 DX 特征分类 |
 | [score_review.py](Codex/plugins/notescope/score_review.py)、[gauge_fusion.py](Codex/plugins/notescope/gauge_fusion.py)、[focused.py](Codex/plugins/notescope/focused.py) | 区间核分、计数与达成率、局部复核 |
-| [practice_db.py](Codex/plugins/notescope/practice_db.py)、[studio.py](Codex/plugins/notescope/studio.py)、[training_media.py](Codex/plugins/notescope/training_media.py) | 采集库、撤销与修订、来源分组、检测器训练和评估 |
+| [practice_db.py](Codex/plugins/notescope/practice_db.py)、[studio.py](Codex/plugins/notescope/studio.py)、[training_media.py](Codex/plugins/notescope/training_media.py) | 采集库、撤销与修订、来源分组、数据导出和评估；训练见 [train_detector.py](../training/train_detector.py) |
 | [render.py](Codex/plugins/notescope/render.py)、[recap.py](Codex/plugins/notescope/recap.py)、[usage_stages.py](Codex/plugins/notescope/usage_stages.py) | 视频合成、复盘摘要、按步骤统计耗时和用量 |
 
 表中算法链接以 Codex 源码为例。DSH 在 [DSH/plugins/notescope](DSH/plugins/notescope) 有独立副本。修改通用算法后需要分别验证两端。更完整的命令和参数见 [Codex 指南](Codex/README.md) 与 [DSH 指南](DSH/README.md)。
@@ -589,7 +589,7 @@ Codex 优先使用这次工具请求携带的对话编号，只认当前轮次�
 
 ## 隐私与许可
 
-NoteScope 应用代码和本文档按 [MIT](LICENSE) 提供。独立下载的完整开放包按 GNU AGPL v3 提供，应用原有 MIT 和字体许可保留。模型、训练框架和用户自行准备的资源按各自条款使用。参阅 [Ultralytics 许可说明](https://www.ultralytics.com/license)。
+NoteScope 应用代码和本文档按 [MIT](LICENSE) 提供。使用 Ultralytics 的训练工具位于完整开放包的 `training/`，不属于本 MIT 应用，按 AGPL-3.0-only 提供。独立下载的完整开放包按 GNU AGPL v3 提供，应用原有 MIT 和字体许可保留。模型、训练框架和用户自行准备的资源按各自条款使用。参阅 [Ultralytics 许可说明](https://www.ultralytics.com/license)。
 
 - 原始手元、音轨、截图、现实成绩、逐局标注、采集数据库、对话记录与日志、密钥、私人路径均不随公开包提供。公开复现问题请优先使用合成输入。撤销一批采集不会删除库中全部历史影像。
 - 公开的数值模型不包含供人逐条浏览的样本表。模型参数仍由私人样本学习得到，无法仅凭文件扫描证明完全没有记忆风险。请勿将本机库、工作目录或旧 Git 历史连同发行件一起分享。

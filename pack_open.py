@@ -42,7 +42,8 @@ def verified_files():
         check(sha256(raw).hexdigest() == digest, 'Unexpected bytes in '+name)
         items[name] = raw
     check(all(n in items for n in ['app/quickcheck.py', 'app/LICENSE', 'LICENSE', 'README.md',
-                                   'README.html', 'training/parameters.py', 'models/judge.onnx',
+                                   'README.html', 'training/parameters.py', 'training/train_detector.py',
+                                   'models/judge.onnx',
                                    'models/judge.bundle.json', 'models/dx-simple.npz']),
           'Required item missing')
     check(sum(n.startswith('models/') and n.endswith('.onnx') for n in items) == 14,
