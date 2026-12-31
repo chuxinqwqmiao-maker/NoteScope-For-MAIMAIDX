@@ -4,7 +4,8 @@
 
 | 内容 | 来源与适用说明 |
 | --- | --- |
-| [app/](app/) | NoteScope 双端应用源码保留 [MIT](app/LICENSE)。应用原有声明见 [app/NOTICE.md](app/NOTICE.md) |
+| [app/](app/) | NoteScope 双端应用源码保留 [MIT](app/LICENSE)。应用只做 ONNX Runtime 推理和数据处理。应用原有声明见 [app/NOTICE.md](app/NOTICE.md) |
+| [training/](training/) | 使用 Ultralytics 的训练、导出和重建工具按 AGPL-3.0-only 提供；由其训练的模型同样按 AGPL-3.0-only 提供 |
 | `models/judge.onnx` 及对应数值参数 | 使用 Ultralytics YOLO11n 结构训练的五类模型。保留上游作者和许可信息，发布时重写部署元数据。[Ultralytics 许可说明](https://www.ultralytics.com/license)与[上游训练框架源码](https://github.com/ultralytics/ultralytics) |
 | [R16 画面复查](supplements/r16/) | 10 个运行网络和 4 个读数研究网络，以包含数值权重和结构的 ONNX 文件、输入说明、校验清单与验证程序提供，采用 AGPL-3.0-only。应用内推理代码采用 MIT。未附私有样本或该轮训练工程 |
 | [R8 G11](supplements/r8/) | 10 个多帧判定字网络，包含 ONNX、数值参数、对应的 PyTorch 结构及验证工具，采用 AGPL-3.0-only。应用内推理代码采用 MIT。没有附带原始手元、判定字截图或逐颗私有记录 |

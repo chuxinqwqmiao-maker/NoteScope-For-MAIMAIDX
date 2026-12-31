@@ -17,6 +17,9 @@ SOURCES = {
 
 
 def contents(sources):
+    missing = [name for name in (NAME, *SOURCES) if not (sources / name).is_file()]
+    if missing:
+        raise ValueError('Missing Cards source files: ' + ', '.join(missing))
     data = {'NoteScope-LICENSE': (HERE.parents[1]/'LICENSE').read_bytes()}
     if not verified(sources / NAME):
         raise ValueError('Expected the verified PP-OCRv5 multilingual mobile ONNX')

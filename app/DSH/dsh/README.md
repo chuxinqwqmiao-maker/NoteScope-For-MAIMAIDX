@@ -154,12 +154,12 @@ DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，�
 
 ## 从样本库训练和部署
 
-在 plugins/notescope 目录下执行。先检查样本质量、少数类和覆盖场景，确认需要训练后再安装训练依赖。默认 --device auto 自检 CUDA，也可指定 --device cpu 或 --device 0。进度见每个运行目录中的 progress.json。依赖下载可能需要联网。权重和框架的发布授权请自行核对。
+在 plugins/notescope 目录下执行。`training/train_detector.py` 位于完整开放包的 `training/`，单独插件源码包不包含该训练脚本。先检查样本质量、少数类和覆盖场景，确认需要训练后再安装训练依赖。默认 --device auto 自检 CUDA，也可指定 --device cpu 或 --device 0。进度见每个运行目录中的 progress.json。依赖下载可能需要联网。权重和框架的发布授权请自行核对。
 
     python studio.py stats
     python studio.py export ".\work\batch01"
     python -m pip install ultralytics onnx onnxruntime
-    python studio.py train ".\work\batch01" --device auto --epochs 60 --batch 8
+    python ..\..\..\..\training\train_detector.py ".\work\batch01" --device auto --epochs 60 --batch 8
 
 数据集需使用新目录。训练集和验证集按原片分组，至少要有两个独立来源才能分组。这是分组下限，样本数量本身不能保证识别质量。导出包含五类 YOLO 格式标签、data.yaml 和 manifest.jsonl，可追溯来源、帧摘要、Note 编号及标注方。另留未参与训练和验证的原视频作最终测试。旧版的校验目录也可以手动构建数据集，每轮复核只选最新修订。
 

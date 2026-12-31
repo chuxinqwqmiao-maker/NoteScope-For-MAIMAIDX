@@ -56,7 +56,8 @@ def windows_update(base, target):
     prefix = 'NoteScope-v1.0.3.6/'
     files = {prefix+key:value for key,value in pack_open.verified_files().items()
              if key.startswith(('supplements/r8/', 'supplements/r16/models/'))
-             or key in ('supplements/r16/README.md', 'supplements/r16/networks.json')}
+             or key in ('supplements/r16/README.md', 'supplements/r16/networks.json',
+                        'supplements/r16/LICENSE')}
     with ZipFile(base) as src, ZipFile(target,'x') as dst:
         pack_open.check(not files.keys() & set(src.namelist()),'Duplicate update payload')
         for info in src.infolist():

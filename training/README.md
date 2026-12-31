@@ -2,7 +2,7 @@
 
 [返回项目首页](../README.md) · [样例和数据说明](../data/README.md) · [应用训练指南](../app/Codex/TRAINING.md) · [开放内容与许可](../OPEN-NOTICE.md)
 
-这一目录给需要查看训练细节、检查模型转换或用自有样本继续训练的人。只想在另一台电脑分析手元，可直接回到根目录执行 `python manage_models.py check`。不需要部署训练环境或下载真实数据。
+这一目录给需要查看训练细节、检查模型转换或用自有样本继续训练的人。使用 Ultralytics 的训练脚本按 AGPL-3.0-only 提供。只想在另一台电脑分析手元，可直接回到根目录执行 `python manage_models.py check`。不需要部署训练环境或下载真实数据。
 
 ## 先确定目标
 
@@ -12,7 +12,7 @@
 | 检查参数能否还原网络 | [parameters.py](parameters.py) | 否 | 14 个 PyTorch 网络和 ONNX 的样例输出误差 |
 | 重建整套 ONNX | [export_onnx.py](export_onnx.py) | 否 | 新目录中的 14 个 ONNX、绑定清单与 DX 文件 |
 | 从五类检测器现有参数继续训练 | [adapt_detector.py](adapt_detector.py) | 真正训练需要 | 单独的检测器候选、数值权重、训练日志 |
-| 从随机初始化训练单检测器 | [studio.py](../app/Codex/plugins/notescope/studio.py) | 是 | 训练目录和独立 best.onnx |
+| 从随机初始化训练单检测器 | [train_detector.py](train_detector.py)（AGPL-3.0-only） | 是 | 训练目录和独立 best.onnx |
 | 研究时序分支的训练 | [architecture.py](architecture.py) 与 [recipes/](recipes) | 训练需要按分支准备的张量与已审标签 | 参考循环、局部模型和自有实验结果 |
 | 重训 DX 网络 | [train_dx.py](../app/Codex/plugins/notescope/train_dx.py) | 需要颜色、快慢、数字标注 | 独立 NPZ 文件 |
 
