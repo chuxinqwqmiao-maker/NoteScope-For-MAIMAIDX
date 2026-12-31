@@ -207,7 +207,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 </tbody>
 </table></div>
 <p><strong>隐私和用量。</strong> 待核占比不超过 8% 且启用复核时，会把待核音符附近的小图交给当前聊天服务，可能消耗更多输入和输出 token。插件不另接第三方 API。仅看见 FAST 或 LATE、画面重复、两颗共用同一处反馈或看不清等级时，保留待核。复核不改变已判音符，不按结算总分猜判，不进入训练库。旧成片不会自动重算。</p>
-<p><strong>如何升级。</strong> 首次使用请下载对应系统完整版并启用模型。装过基础模型的 Windows 玩家可直接用本版 Windows 程序更新包。保留解压后的目录结构，运行 Codex 或 DSH 安装入口，R8 和 R16 分别装到用户目录下的 <code>.notescope/r8-g11</code> 与 <code>.notescope/r16-optical</code>。原有 <code>.notescope/models</code> 中的 14 个基础网络和 DX 参数保留。使用 DSHA 或其他客户端时，请用新版 <code>setup.py models</code> 重新导入 v1.0.3.6 完整包。</p>
+<p><strong>如何升级。</strong> 首次使用请下载对应系统完整版并启用模型。装过基础模型的 Windows 玩家可直接用本版 Windows 程序更新包。保留解压后的目录结构，运行 Codex 或 DSH 安装入口，R8 和 R16 分别装到 NoteScope 数据目录的 <code>r8-g11</code> 与 <code>r16-optical</code>。原有 NoteScope 数据目录下 <code>models</code> 中的 14 个基础网络和 DX 参数保留。使用 DSHA 或其他客户端时，请用新版 <code>setup.py models</code> 重新导入 v1.0.3.6 完整包。</p>
 <p><strong>如何确认生效。</strong> 更新后重启客户端并新建会话，查看 <code>notescope_info</code>。应显示 <code>version=1.0.3.6</code>、<code>ai_review_limit_percent=8</code>、<code>r8.state=ready</code> 和 <code>r16.state=ready</code>。分析视频时，<code>notescope_ready</code> 中 <code>model_profile.r16.tested=10</code> 表示 10 个 R16 网络通过运行自检。自定义基础模型不会混用这两组补判网络。设置 <code>NOTESCOPE_R16_MODELS=off</code> 可单独停用 R16。</p>
 <h3 id="训练和复测分别说明了什么">训练和复测分别说明了什么</h3>
 <ul>
@@ -226,7 +226,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 <p><strong>查谱例子</strong>　《Latent Kingdom》DX EXPERT 的首份文本解析到 529 颗 TAP，总计 781 颗，和曲库不一致。新版对相同 ID 11612 另取公开谱面文本，读出 TAP 530、HOLD 99、SLIDE 39、TOUCH 46、BREAK 68，共 782 颗。通过分项检查后仍要确认校时。查谱未通过时，逐颗判定还没有开始。</p>
 <p><strong>遇到同名或地区差异</strong>　例如《Link》有两张标准紫谱。请对照曲师、BPM 和物量确认编号，查谱时再传 <code>chart_id</code>。无标题曲可用已核实的国服谱面 ID 配合谱种和难度。确认玩的是日服可以指定 <code>chart_region=jp</code>，国服指定 <code>chart_region=cn</code>。不同编号或指定地区的谱面分别缓存。出现冲突时不会自动切换地区来凑数。</p>
 <p><strong>遇到认歌问题</strong>　可以把原图里的完整曲名、谱种和难度告诉助手，继续当前这轮。准备编号闲置 30 分钟会过期。仅分享版本、模型自检摘要、错误码和谱面分项即可，不必公开原片、游戏账号或本机路径。独立查谱自检工具能在没有手元的情况下验证三张指定谱面并检查缓存。</p>
-<p><strong>日文、单字和混合曲名</strong>　请确认 <code>song_lookup.card_reader_revision=2</code>。<a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Cards.zip">多语言读字包 Cards</a> 需要单独下载，Windows-Cards 组合包已附带。完整解压后，Windows 打开 <code>Cards/Enable-Cards.cmd</code>。macOS 和 Linux 使用插件实际运行的 Python。使用本版自带安装器的玩家可在解压目录运行 <code>~/.notescope/runtime/v1.0.3.6/bin/python -B Cards/enable_cards.py --enable --prompt-deps</code>。已安装 RapidOCR 时可离线启用。没有安装时会先询问，确认后才会用 pip 安装到当前环境。不要在一个 Python 环境混装不同的 OpenCV 或 ONNX Runtime 发行包。</p>
+<p><strong>日文、单字和混合曲名</strong>　请确认 <code>song_lookup.card_reader_revision=2</code>。<a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Cards.zip">多语言读字包 Cards</a> 需要单独下载，Windows-Cards 组合包已附带。完整解压后，Windows 打开 <code>Cards/Enable-Cards.cmd</code>。macOS 和 Linux 使用插件实际运行的 Python。使用本版自带安装器的玩家可在解压目录运行 <code>$NOTESCOPE_HOME/engine/runtime/v1.0.3.6/bin/python -B Cards/enable_cards.py --enable --prompt-deps</code>。已安装 RapidOCR 时可离线启用。没有安装时会先询问，确认后才会用 pip 安装到当前环境。不要在一个 Python 环境混装不同的 OpenCV 或 ONNX Runtime 发行包。</p>
 <p>查看 <code>song_lookup.card_reader_installed=true</code> 和 <code>multilingual_weights=verified</code>。前者说明可找到读字依赖，后者说明本机的多语言权重与指定文件一致。缺少附加权重时仍可使用 RapidOCR 自带识别器。缺少依赖、30 秒超时或手元没有完整曲名卡时，请补看原画或提供部分曲名。两个汉字或假名也可以查候选。相似假名或缺字只用于提示，确认前不能用来选谱或判分。此读字组件单独提供，不计入 39 个判定与研究网络。</p>
 <p><strong>如何继续认曲</strong>　沿用原视频和 <code>test_id</code> 调用 <code>notescope_chart</code>。传 <code>replay=title</code> 补看曲名卡。另一次传 <code>identify=true</code> 查候选，可附部分 <code>title</code>。省略曲名时仅在本机试读曲名卡，缺少 RapidOCR 仍能补图和按文字查曲。回传的 <code>card_hints</code> 仅是画面提示，曲名、谱种和难度都需确认。选好后省略 <code>identify</code> 和 <code>replay</code>，传完整曲名、谱种、难度和机位查谱校时。更换谱面后使用最新的 <code>test_args</code>。</p>
 <h2 id="星星尾出现-too-late-为什么还在待核">星星尾出现 TOO LATE，为什么还在待核？</h2>
@@ -463,7 +463,7 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 <li>想两端都装，把 <code>codex</code> 或 <code>dsh</code> 换成 <code>both</code>。只装插件、继续用自己的模型时去掉 <code>--models</code>。不要用 <code>sudo</code> 启动 NoteScope。安装器首次联网下载 Python 依赖，随后用合成样例自检，再注册插件。指定解释器时可设置 <code>NOTESCOPE_PYTHON</code> 为 Python 的绝对路径。</li>
 <li>DSH 默认安装到 <code>web</code>。这套命令适合在当前电脑运行的 DSH Web，远程服务器的 DSH 无法直接读取你电脑里的视频。已安装且初始化 DSH 桌面版时，先退出桌面版，使用它提供的命令行，加 <code>--profile desktop</code>。已有的 <code>tui</code> 配置可选 <code>--profile tui</code>。检查和卸载时要选择同一个配置。</li>
 <li>重启客户端并新建对话，选能看图的模型。附上视频说「分析手元」，或在 DSH 发送 <code>/ns test</code>。</li>
-<li>安装器只启用经过清单验证的公开模型。在 <code>~/.notescope/models</code> 找到另一套文件时会保留并停止。已有 <code>NOTESCOPE_JUDGE_MODEL</code> 或 <code>NOTESCOPE_DX_MODEL</code> 时这些变量优先。各插件安装到 <code>~/.notescope/plugins</code>，独立 Python 环境在 <code>~/.notescope/runtime/v1.0.3.6</code>。安装器不更改系统 Python。</li>
+<li>安装器只启用经过清单验证的公开模型。在 NoteScope 数据目录的 <code>models</code> 找到另一套文件时会保留并停止。已有 <code>NOTESCOPE_JUDGE_MODEL</code> 或 <code>NOTESCOPE_DX_MODEL</code> 时这些变量优先。各插件安装到 NoteScope 数据目录的 <code>plugins</code>，独立 Python 环境在 <code>$NOTESCOPE_HOME/engine/runtime/v1.0.3.6</code>。安装器不更改系统 Python。</li>
 </ul>
 <h3 id="检查和卸载">检查和卸载</h3>
 <div class="tablewrap"><table>
@@ -497,7 +497,7 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 </tr>
 </tbody>
 </table></div>
-<p>只移除一端时把 <code>both</code> 改为 <code>codex</code> 或 <code>dsh</code>。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。安装器已包含本地判定和辅助读字所需的 ONNX Runtime、OpenCV 与 RapidOCR。需要其他可选组件时，使用 <code>~/.notescope/runtime/v1.0.3.6/bin/python -m pip</code> 管理同一个环境。</p>
+<p>只移除一端时把 <code>both</code> 改为 <code>codex</code> 或 <code>dsh</code>。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。安装器已包含本地判定和辅助读字所需的 ONNX Runtime、OpenCV 与 RapidOCR。需要其他可选组件时，使用 <code>$NOTESCOPE_HOME/engine/runtime/v1.0.3.6/bin/python -m pip</code> 管理同一个环境。</p>
 <p><strong>从源码使用</strong>　可用 <code>sh ports/install.sh</code> 打开同一菜单。macOS 和 Linux 完整包还在顶层提供各自的安装入口。旧版仍可到 <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.0">v1.0.0 发布页</a> 获取。</p>
 <h2 id="windows-安装">Windows 安装</h2>
 <h3 id="准备环境">准备环境</h3>
@@ -515,7 +515,7 @@ python -m pip install -r .\app\Codex\requirements.txt
 python -B -X utf8 .\app\quickcheck.py
 </code></pre>
 <p>上面只装 Pillow 和 NumPy。自检会合成一秒带声音的视频，检查编码、读回与两端工具。还可以双击 <code>Check-Windows.cmd</code>。继续安装本地识别、画面校正与可选检索依赖。</p>
-<pre><code class="language-powershell">python -m pip install -r .\app\Codex\plugins\notescope\requirements-c.txt yt-dlp
+<pre><code class="language-powershell">python -m pip install -r .\engine\requirements-c.txt yt-dlp
 python -B -X utf8 .\manage_models.py check
 </code></pre>
 <h3 id="验证与启用本地模型">验证与启用本地模型</h3>
@@ -527,7 +527,7 @@ python -B -X utf8 .\manage_models.py check
 $env:NOTESCOPE_DX_MODEL = (Resolve-Path .\models\dx-simple.npz).Path
 </code></pre>
 <ol start="3">
-<li>如决定在本机启用，可运行 <code>python manage_models.py enable</code> 或双击 <code>Enable-Models.cmd</code>。检查通过后输入 <code>Y</code> 才会向 <code>%USERPROFILE%\.notescope\models</code> 复制文件。已有不同内容会停止并保留原目录。旧模型仍需使用时，请选独立路径。显式环境变量优先。</li>
+<li>如决定在本机启用，可运行 <code>python manage_models.py enable</code> 或双击 <code>Enable-Models.cmd</code>。检查通过后输入 <code>Y</code> 才会向 NoteScope 数据目录的 <code>models</code> 复制文件。已有不同内容会停止并保留原目录。旧模型仍需使用时，请选独立路径。显式环境变量优先。</li>
 <li><code>judge.bundle.json</code> 把主检测器和 13 个辅助 ONNX 绑定为一套。<code>dx-simple.npz</code> 供 DX 辅助分析单独加载。无需导入旧库，也无需将 <code>training/parameters</code> 复制到模型目录。</li>
 </ol>
 <h3 id="安装客户端">安装客户端</h3>
@@ -658,9 +658,9 @@ $env:NOTESCOPE_DX_MODEL = (Resolve-Path .\models\dx-simple.npz).Path
 <li><strong>自动查谱和校时。</strong> AI 直接看 <code>notescope_ready</code> 的内嵌样帧。核实曲名、谱种、难度和取景后，给 <code>notescope_chart</code> 传 <code>video</code>、<code>title</code>、<code>chart_type</code>（<code>dx</code> 或 <code>standard</code>）和 <code>difficulty</code>。同一轮还要传 <code>test_id</code>、<code>scene</code>。省略 <code>chart</code> 就会自动联网查谱，沿用返回的 <code>chart</code> 和 <code>level</code>。先找音源时 <code>notescope_music_search</code> 也能自动查谱。指定本机谱面则跳过自动下载。
 <ul>
 <li><strong>先查国服，缺谱再查日服。</strong> <a href="https://maimai.lxns.net/">落雪曲库</a> 没有这首歌、这个谱种或指定难度时，插件会核对<a href="https://maimai.sega.jp/song/">日服官方曲目</a>及 <a href="https://arcade-songs.zetaraku.dev/maimai/">arcade-songs</a> 中的曲名、作者、谱种、难度、等级和分项物量。例如 <code>LAMIA</code> 的 DX MASTER 走国服，<code>ヤミナベ!!!!</code> 的 DX MASTER 可以转到日服。国服连接失败、同名冲突或画面物量不符时会明确提示。无需输入服务器参数。</li>
-<li>插件按谱种读取 Simai 的 <a href="https://w.atwiki.jp/simai/pages/808.html">DX 目录</a> 或 <a href="https://w.atwiki.jp/simai/pages/32.html">标准谱目录</a>，只从同站数字编号页面提取指定难度。目录已列出歌名的页面也可能还没填谱。只有本机解析无警告，且 TAP、HOLD、SLIDE、TOUCH、BREAK 和总数全部对上才缓存。仍可核对视频旁和 <code>~/.notescope/charts</code> 下的本机候选。</li>
+<li>插件按谱种读取 Simai 的 <a href="https://w.atwiki.jp/simai/pages/808.html">DX 目录</a> 或 <a href="https://w.atwiki.jp/simai/pages/32.html">标准谱目录</a>，只从同站数字编号页面提取指定难度。目录已列出歌名的页面也可能还没填谱。只有本机解析无警告，且 TAP、HOLD、SLIDE、TOUCH、BREAK 和总数全部对上才缓存。仍可核对视频旁和 NoteScope 数据目录下 <code>charts</code> 中的本机候选。</li>
 <li>在 <code>notescope_info</code> 里看到 <code>chart_regions</code> 为 <code>[&quot;cn&quot;,&quot;jp&quot;]</code> 即已加载此功能。查谱结果的 <code>region</code> 表示核验所用的曲库，无法据此判断玩家在哪个服务器游玩。日服独有曲目没有可靠编号时，复盘中 ID 显示为 <code>—</code>。定数以谱面资料为准。</li>
-<li>核验通过的谱面放在 <code>~/.notescope/charts/online-v1</code>。命中后复查内容和物量，七天内复用。可传 <code>refresh_chart=true</code> 重新获取。网络不可用时可复用通过检查的旧缓存。音源还需另行对齐，<code>--original</code> 只关闭补音。</li>
+<li>核验通过的谱面放在 NoteScope 数据目录的 <code>charts/online-v1</code> 下。命中后复查内容和物量，七天内复用。可传 <code>refresh_chart=true</code> 重新获取。网络不可用时可复用通过检查的旧缓存。音源还需另行对齐，<code>--original</code> 只关闭补音。</li>
 <li>取景和校时图随工具返回。图未显示时用同一 <code>video</code>、<code>test_id</code> 调 <code>notescope_chart</code> 并传 <code>replay=overview</code> 或 <code>replay=sync</code>。仅重发当前测试已有图像，不需要 <code>read_image</code>、目录遍历或脚本下载。</li>
 <li><strong>同一把手元只需对一次时间。</strong> 开头、中间、结尾都对上后，电脑会记住这局的谱面、镜像和整条时间轴。判定、预览、正式成片都沿用这次校时。若换了手元、改了谱面或校时编号已失效，需要重新核对。<code>/ns test</code> 会自动传递编号，玩家不用抄时间或填参数。</li>
 </ul>
@@ -694,7 +694,7 @@ $env:NOTESCOPE_DX_MODEL = (Resolve-Path .\models\dx-simple.npz).Path
 </ol>
 <p>可选圆屏计数网络需要单独准备 <code>dx-simple.counter.onnx</code>，完整开放包也未附这项可选模型。可用实读检查点辅助。根据计数和总分推算的候选不能直接变成单颗训练标签。独立测试跳过上述成绩核对。</p>
 <h2 id="如何计算达成率">如何计算达成率</h2>
-<p>这里解释 <a href="app/Codex/plugins/notescope/core.py">core.py</a> 的计分实现。界面以 <code>%</code> 显示达成率差值。举例说，101.0000% 变成 100.8925%，记作损失 0.1075%。这是两次读数相减的结果，不再除以原成绩。</p>
+<p>这里解释 <a href="engine/core.py">core.py</a> 的计分实现。界面以 <code>%</code> 显示达成率差值。举例说，101.0000% 变成 100.8925%，记作损失 0.1075%。这是两次读数相减的结果，不再除以原成绩。</p>
 <p>设五类总物量依次为 <code>T, H, S, X, B</code>，其中 <code>X</code> 是 TOUCH，<code>B</code> 是 BREAK。基础总权重 <code>W = T + 2H + 3S + X + 5B</code>，一个权重单位值 <code>u = 100 / W</code>。有绝赞的整曲通常以 101.0000% 为上限。普通音符权重 <code>w</code> 分别为 1、2、3、1。以下各项都是损失数值，绝赞列只在 <code>B &gt; 0</code> 时使用。</p>
 <div class="tablewrap"><table>
 <thead>
@@ -933,7 +933,7 @@ $env:NOTESCOPE_DX_MODEL = (Resolve-Path .\models\dx-simple.npz).Path
 <pre><code class="language-text">总损失 = 整段等级损失 + 0.50 × 逐帧字类损失 + 0.42 × 逐帧归属损失
 </code></pre>
 <p>这一分支使用 0.015 标签平滑、AdamW、OneCycleLR 和梯度裁剪。每个批次先预测，再用标签求损失，反向传播得到各参数的梯度，最后由优化器更新参数。其他任务的损失权重、忽略标签和增强策略各自独立。有的分支允许放弃判断，推理时脚本还会拒绝时间上不可信的高分输出。历史训练中曾修订 <code>strike</code> 的 11,641 个方向目标中的 4,632 个旧目标，方向标签也需要逐项质检。</p>
-<p><strong>DX 简约反馈。</strong> 此外还有一个独立的 <code>dx-simple.npz</code>，保存三个 NumPy 小网络。颜色为 <code>38 → 32 → 4</code>，快慢为 <code>108 → 32 → 3</code>，数字为 <code>150 → 32 → 10</code>。它们使用提取出的特征、tanh 隐层和 softmax 分类，训练按类别频数反向加权。颜色与快慢各用 230 步，数字用 520 步。训练脚本为 <a href="app/Codex/plugins/notescope/train_dx.py">train_dx.py</a>。这组参数与上表独立，未将其他候选 DX 模型的样本量归给它。</p>
+<p><strong>DX 简约反馈。</strong> 此外还有一个独立的 <code>dx-simple.npz</code>，保存三个 NumPy 小网络。颜色为 <code>38 → 32 → 4</code>，快慢为 <code>108 → 32 → 3</code>，数字为 <code>150 → 32 → 10</code>。它们使用提取出的特征、tanh 隐层和 softmax 分类，训练按类别频数反向加权。颜色与快慢各用 230 步，数字用 520 步。训练脚本为 <a href="engine/train_dx.py">train_dx.py</a>。这组参数与上表独立，未将其他候选 DX 模型的样本量归给它。</p>
 <p>逐网络的更多资料见<a href="training/README.md">训练说明</a>、<a href="data/README.md">数据与评测说明</a>、<a href="data/network-io.json">网络输入输出</a>、<a href="data/training.csv">训练配置与数量</a>、<a href="data/label-counts.csv">类别分布</a>和<a href="data/evaluation.csv">历史评测原表</a>。</p>
 <h2 id="如何看待模型成绩">如何看待模型成绩</h2>
 <p><strong>历史结果支持“报出的掉分多数能复核”，还不能证明新手元逐颗准确率达到 98%。</strong> 下表是已有实验的汇总，供了解模型强项与盲点。公开版打包自检只验证文件、转换和运行，未用私人手元重新测精度。</p>
@@ -1007,8 +1007,8 @@ $env:NOTESCOPE_DX_MODEL = (Resolve-Path .\models\dx-simple.npz).Path
 <li>已有审核工程可在 <code>audit.html</code> 复核，导出 <code>decisions.json</code>。用 <code>studio.py apply</code> 校验原片并另存修订，不要把工程目录、真实手元或截图放进公开仓库。</li>
 </ul>
 <h3 id="b-从审核库训练一个五类检测器">B　从审核库训练一个五类检测器</h3>
-<p>以下是有真实授权样本后<strong>主动启动训练</strong>的示例。先创建独立环境，确保磁盘空间足够，保留有效样本库和已有权重备份。选择与本机相符的 PyTorch 和 torchvision。以下路径从当前 README 所在的目录开始。DSH 可用对应的 <code>DSH/plugins/notescope</code>。</p>
-<pre><code class="language-powershell">Set-Location .\app\Codex\plugins\notescope
+<p>以下是有真实授权样本后<strong>主动启动训练</strong>的示例。先创建独立环境，确保磁盘空间足够，保留有效样本库和已有权重备份。选择与本机相符的 PyTorch 和 torchvision。以下路径从当前 README 所在的目录开始。DSH 使用同一份 <code>engine/</code> 源码。</p>
+<pre><code class="language-powershell">Set-Location .\engine
 $set = Join-Path $HOME 'NoteScopeWork\dataset-01'
 python studio.py stats
 python studio.py export $set
@@ -1042,44 +1042,44 @@ python -B -X utf8 .\app\quickcheck.py --models $out
 </thead>
 <tbody>
 <tr>
-<td><a href="app/Codex/plugins/notescope/codex_server.py">Codex 入口</a>、<a href="app/Codex/plugins/notescope/skills/ns/SKILL.md">技能</a>、<a href="app/DSH/dsh/command.mjs">DSH 命令</a>、<a href="app/DSH/dsh/dsh_server.py">DSH 服务</a></td>
+<td><a href="plugins/Codex/codex_server.py">Codex 入口</a>、<a href="plugins/Codex/skills/ns/SKILL.md">技能</a>、<a href="plugins/DSH/command.mjs">DSH 命令</a>、<a href="plugins/DSH/dsh_server.py">DSH 服务</a></td>
 <td>连接 Codex 或 DeepSeek，接收指令并调用本机工具</td>
 </tr>
 <tr>
-<td><a href="app/Codex/plugins/notescope/workflow.py">workflow.py</a>、<a href="app/Codex/plugins/notescope/session_store.py">session_store.py</a></td>
+<td><a href="engine/workflow.py">workflow.py</a>、<a href="engine/session_store.py">session_store.py</a></td>
 <td>组织任务和复核状态，保存恢复所需的信息</td>
 </tr>
 <tr>
-<td><a href="app/Codex/plugins/notescope/core.py">core.py</a>、<a href="app/Codex/plugins/notescope/rhythm_alignment.py">rhythm_alignment.py</a>、<a href="app/Codex/plugins/notescope/rim_alignment.py">rim_alignment.py</a></td>
+<td><a href="engine/core.py">core.py</a>、<a href="engine/rhythm_alignment.py">rhythm_alignment.py</a>、<a href="engine/rim_alignment.py">rim_alignment.py</a></td>
 <td>谱面展开、时间轴、计分、按键与圆屏对齐</td>
 </tr>
 <tr>
-<td><a href="app/Codex/plugins/notescope/chart_source.py">chart_source.py</a></td>
+<td><a href="engine/chart_source.py">chart_source.py</a></td>
 <td>先查国服，缺谱再查日服，检索公开 Simai、核对分项物量并缓存</td>
 </tr>
 <tr>
-<td><a href="app/Codex/plugins/notescope/music_source.py">music_source.py</a>、<a href="app/Codex/plugins/notescope/audio_mix.py">audio_mix.py</a></td>
+<td><a href="engine/music_source.py">music_source.py</a>、<a href="engine/audio_mix.py">audio_mix.py</a></td>
 <td>音源检索与核验、音频匹配、速率校正和混音</td>
 </tr>
 <tr>
-<td><a href="app/Codex/plugins/notescope/neural.py">neural.py</a>、<a href="app/Codex/plugins/notescope/sequence_review.py">sequence_review.py</a>、<a href="app/Codex/plugins/notescope/dx_net.py">dx_net.py</a></td>
+<td><a href="engine/neural.py">neural.py</a>、<a href="engine/sequence_review.py">sequence_review.py</a>、<a href="engine/dx_net.py">dx_net.py</a></td>
 <td>独立推理、连续帧归属和 DX 特征分类</td>
 </tr>
 <tr>
-<td><a href="app/Codex/plugins/notescope/score_review.py">score_review.py</a>、<a href="app/Codex/plugins/notescope/gauge_fusion.py">gauge_fusion.py</a>、<a href="app/Codex/plugins/notescope/focused.py">focused.py</a></td>
+<td><a href="engine/score_review.py">score_review.py</a>、<a href="engine/gauge_fusion.py">gauge_fusion.py</a>、<a href="engine/focused.py">focused.py</a></td>
 <td>区间核分、计数与达成率、局部复核</td>
 </tr>
 <tr>
-<td><a href="app/Codex/plugins/notescope/practice_db.py">practice_db.py</a>、<a href="app/Codex/plugins/notescope/studio.py">studio.py</a>、<a href="app/Codex/plugins/notescope/training_media.py">training_media.py</a></td>
+<td><a href="engine/practice_db.py">practice_db.py</a>、<a href="engine/studio.py">studio.py</a>、<a href="plugins/Codex/training_media.py">training_media.py</a></td>
 <td>采集库、撤销与修订、来源分组、检测器训练和评估</td>
 </tr>
 <tr>
-<td><a href="app/Codex/plugins/notescope/render.py">render.py</a>、<a href="app/Codex/plugins/notescope/recap.py">recap.py</a>、<a href="app/Codex/plugins/notescope/usage_stages.py">usage_stages.py</a></td>
+<td><a href="engine/render.py">render.py</a>、<a href="engine/recap.py">recap.py</a>、<a href="engine/usage_stages.py">usage_stages.py</a></td>
 <td>视频合成、复盘摘要、按步骤统计耗时和用量</td>
 </tr>
 </tbody>
 </table></div>
-<p>表中算法链接以 Codex 源码为例。DSH 在 <a href="app/DSH/plugins/notescope">DSH/plugins/notescope</a> 有独立副本。修改通用算法后需要分别验证两端。更完整的命令和参数见 <a href="app/Codex/README.md">Codex 指南</a> 与 <a href="app/DSH/README.md">DSH 指南</a>。</p>
+<p>表中算法链接指向两端共享的 <code>engine/</code> 源码。修改通用算法后需要分别验证两端。更完整的命令和参数见 <a href="app/Codex/README.md">Codex 指南</a> 与 <a href="app/DSH/README.md">DSH 指南</a>。</p>
 <h3 id="本机构建和回归">本机构建和回归</h3>
 <p>macOS 和 Linux 的源码与入口位于 <a href="ports/">ports</a>。从主分支根目录运行 <code>python3 ports/pack.py 新目录</code> 可以构建两份完整包，打包只读取 <code>MANIFEST.sha256</code> 校验通过的文件。<code>python3 ports/check_unix.py</code> 在 macOS 或 Linux 的临时用户目录中测试当前平台的解压、真实命令行注册、中文渲染、模型推理、视频导出和卸载。需要两端命令行，测试期间会联网安装 Python 运行依赖，不登录 AI 账户。</p>
 <p>Windows 上可在完整开放包的 <code>app/</code> 目录运行以下命令。测试使用临时目录隔离任务、训练库、模型路径与两个客户端的配置。<code>pack_release.py</code> 从清单构建<strong>纯源码</strong>发行件，不收集模型、私人数据或本机工程。</p>
@@ -1114,7 +1114,7 @@ python -B -X utf8 pack_release.py
 </tr>
 <tr>
 <td><code>NOTESCOPE_CHARTS</code></td>
-<td>本机谱面候选和下载缓存的父目录。未设置时使用 <code>~/.notescope/charts</code>，测试环境设置 <code>NOTESCOPE_TASK_HOME</code> 时使用该目录下的 <code>charts</code></td>
+<td>本机谱面候选和下载缓存的父目录。未设置时使用 NoteScope 数据目录的 <code>charts</code>，测试环境设置 <code>NOTESCOPE_TASK_HOME</code> 时使用该目录下的 <code>charts</code></td>
 </tr>
 <tr>
 <td><code>NOTESCOPE_STATIC</code></td>

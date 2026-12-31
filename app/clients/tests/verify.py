@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 TESTS = Path(__file__).resolve().parent
-ROOT = TESTS.parents[1]
+ROOT = TESTS.parents[2]
 PYTHON = [sys.executable, "-B", "-X", "utf8"]
 
 
@@ -23,13 +23,14 @@ def isolated(root):
                XDG_CONFIG_HOME=str(root/"config"), XDG_DATA_HOME=str(root/"data"),
                XDG_CACHE_HOME=str(root/".cache"), GEMINI_CLI_HOME=str(root/".gemini"),
                AGY_CONFIG_DIR=str(root/".agy"), NOTESCOPE_PYTHON=sys.executable,
+               NOTESCOPE_HOME=str(root/"notescope"),
                NOTESCOPE_LIBRARY=str(root/"private.db"), NOTESCOPE_STATIC=str(root/"no-art.zip"),
                NOTESCOPE_CHARTS=str(root/"charts"), NOTESCOPE_TASK_HOME=str(root/"tasks"),
-               NOTESCOPE_JUDGE_MODEL=str(root/".notescope/models/judge.onnx"),
-               NOTESCOPE_DX_MODEL=str(root/".notescope/models/dx-simple.npz"),
-               NOTESCOPE_R8_MODELS=str(root/".notescope/r8-g11"),
-               NOTESCOPE_R16_MODELS=str(root/".notescope/r16-optical"),
-               NOTESCOPE_R61_MODELS=str(root/".notescope/r6.1"), PYTHONDONTWRITEBYTECODE="1",
+               NOTESCOPE_JUDGE_MODEL=str(root/"notescope/models/judge.onnx"),
+               NOTESCOPE_DX_MODEL=str(root/"notescope/models/dx-simple.npz"),
+               NOTESCOPE_R8_MODELS=str(root/"notescope/r8-g11"),
+               NOTESCOPE_R16_MODELS=str(root/"notescope/r16-optical"),
+               NOTESCOPE_R61_MODELS=str(root/"notescope/r6.1"), PYTHONDONTWRITEBYTECODE="1",
                PYTHONUTF8="1", DO_NOT_TRACK="1")
     for key in ["APPDATA", "LOCALAPPDATA"]:
         Path(env[key]).mkdir()
@@ -148,8 +149,9 @@ def smoke(env, client, command, weights, network):
 
 
 def verify(root, opts):
-    for directory in ("", "dsha", "antigravity", "check"):
-        check_doc_links(TESTS.parent/directory, ROOT)
+    for directory in (TESTS.parent, ROOT/"plugins"/"DSHA", ROOT/"plugins"/"Antigravity",
+                      TESTS.parent/"check"):
+        check_doc_links(directory, ROOT)
     env = isolated(root/"isolated")
     build = root/"build"
     pin = (["--open-zip",opts.models] if opts.models and opts.models.is_file()

@@ -5,7 +5,7 @@ from unittest.mock import patch
 from test_model import call, blocked, review as mr
 import session_store as store,dx_scan as dx,run_usage,server,core,sight,music_source
 
-HOST=mr.HOST
+HOST=server.HOST
 VIEW=dict(scene='handcam',ring=[0,0,1,1],capture=None,cabinet=[0,0,1,1],quad=None)
 
 
@@ -107,7 +107,7 @@ def cycle(folder):
         assert store.status(HOST,task)['consumed']==1010 and before<1010
         # Only the new user command's meter can set a DSH limit, not an inferred tool argument.
         key=str(uuid.uuid4())
-        meter=Path.home()/'.notescope/usage'/(key+'.json')
+        meter=Path(os.environ['NOTESCOPE_HOME'])/'usage'/(key+'.json')
         meter.parent.mkdir(parents=True,exist_ok=True)
         meter.write_text(json.dumps(dict(status='running',mode='continue',task_id=task,
                                          token_budget=3000,total_tokens=0)),'utf8')
@@ -157,5 +157,5 @@ if __name__=='__main__':
         with tempfile.TemporaryDirectory(prefix='NS-task-') as temp:
             with patch.dict(os.environ,NOTESCOPE_TASK_HOME=temp+'/tasks',NOTESCOPE_DX_MODEL=temp+'/none.npz',
                             NOTESCOPE_LIBRARY=temp+'/library.db',CODEX_THREAD_ID='invalid',DSH_HOME=temp+'/dsh',
-                            HOME=temp+'/home',USERPROFILE=temp+'/home'):
+                            NOTESCOPE_HOME=temp+'/notescope',HOME=temp+'/home',USERPROFILE=temp+'/home'):
                 cycle(Path(temp))

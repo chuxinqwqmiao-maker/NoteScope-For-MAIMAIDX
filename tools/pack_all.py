@@ -13,12 +13,14 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pack_open
+import engine_build
 from ports import pack
 from app.clients import build as clients
 from tools.dual_check import build_check as dual_check
 import manage_models
 
-MODEL_DIR = "NoteScope-v1.0.3.6-Models-R6.1"
+VERSION = "NoteScope-v" + engine_build.version()
+MODEL_DIR = VERSION + "-Models-R6.1"
 
 
 def model_zip(dest):
@@ -53,7 +55,7 @@ def model_zip(dest):
 def windows_update(base, target):
     # The update carries R8 and runtime R16. Experimental digit models stay in Open.
     # Existing base networks and any locally trained models are left intact.
-    prefix = 'NoteScope-v1.0.3.6/'
+    prefix = VERSION + '/'
     files = {prefix+key:value for key,value in pack_open.verified_files().items()
              if key.startswith(('supplements/r8/', 'supplements/r16/models/'))
              or key in ('supplements/r16/README.md', 'supplements/r16/networks.json')}
@@ -73,7 +75,7 @@ def windows_update(base, target):
 
 def card_packages(stage, sources):
     """Build only from verified upstream OCR files and the current program archives."""
-    version = "NoteScope-v1.0.3.6"
+    version = VERSION
     cards = ROOT / "app/clients/cards"
     addon = stage / (version + "-Cards.zip")
     sp.run(
@@ -145,7 +147,7 @@ def build(output, cards_from=None):
             ],
             check=True,
         )
-        name = "NoteScope-v1.0.3.6-Windows.zip"
+        name = VERSION + "-Windows.zip"
         windows_update(root / "app" / name, stage / name)
         pack_open.write(root / "windows")
         shutil.copyfile(root / "windows" / pack_open.NAME, stage / pack_open.NAME)

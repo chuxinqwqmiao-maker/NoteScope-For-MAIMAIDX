@@ -4,7 +4,7 @@ import json
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).parent / "plugins" / "notescope"))
+sys.path.insert(0, str(Path(__file__).parent.parent.parent / "engine"))
 import core
 import recap
 
@@ -222,7 +222,7 @@ def check_local_assets():
                    appearance.enabled, appearance.subset):
             fn.cache_clear()
 
-    with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, NOTESCOPE_TASK_HOME=temp):
+    with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, NOTESCOPE_HOME=temp):
         root = Path(temp)
         archive = root / "皮肤 1.zip"
         pointer = root / "static.path"

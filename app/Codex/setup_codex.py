@@ -1,8 +1,16 @@
 """Install the local NoteScope Codex adapter, without touching the DSH profile."""
 from pathlib import Path
-import os,sys,shutil,json,subprocess as sp
+import hashlib,os,re,sys,shutil,json,subprocess as sp
 ROOT=Path(__file__).resolve().parent
-VERSION=json.loads((ROOT/'plugins/notescope/.codex-plugin/plugin.json').read_text('utf-8-sig'))['version']
+PLUGIN=ROOT/'plugins'/'notescope'
+for _loader in (PLUGIN, ROOT, ROOT.parent.parent/'engine'):
+    if (_loader/'engine_loader.py').is_file():
+        sys.path.insert(0,str(_loader));break
+from engine_loader import for_folder,locate
+_repo=ROOT.parent.parent/'engine'
+_candidates=((_repo,) if ROOT.parent.name=='app' else ())+(PLUGIN,PLUGIN/'engine')
+ENGINE,VERSION,IDENT=locate(pointer_roots=(PLUGIN,),candidates=_candidates,
+                            message='未找到 NoteScope engine。请重新安装插件或设置 NOTESCOPE_ENGINE。',use_env=True)
 CLI=shutil.which('codex') or str(Path(os.environ.get('LOCALAPPDATA') or Path.home())/'Programs/OpenAI/Codex/bin/codex.exe')
 def call(*args):
     return sp.check_output([CLI,*args],cwd=ROOT,timeout=120).decode('utf8','replace')
@@ -15,13 +23,15 @@ def verify(expected_python='python'):
     item=next((m for m in json.loads(call('mcp','list','--json')) if m['name']=='notescope' and m['enabled']),None)
     if not item:raise ValueError('未能找到已启用的 NoteScope。')
     cfg=item['transport'];folder=Path(cfg['cwd'])
+    engine,engine_version,_=for_folder(folder,'插件目录缺少 engine.json：')
+    if engine_version!=VERSION:raise ValueError('NoteScope engine 版本与插件不一致，请重新安装。')
     if cfg['args']!=['-B','-X','utf8','codex_server.py'] or cfg['command']!=expected_python:raise ValueError('未找到 NoteScope 公开版入口。')
     tasks=[('tools/list',{}),('tools/call',dict(name='notescope_info',arguments={})),('tools/call',dict(name='notescope_vision',arguments={}))]
     request=''.join(json.dumps(dict(jsonrpc='2.0',id=i+1,method=k,params=q))+'\n' for i,(k,q) in enumerate(tasks))
     data=sp.check_output([cfg['command'],*cfg['args']],input=request.encode(),cwd=folder,timeout=45)
     names,state,pic=[json.loads(line)['result'] for line in data.splitlines()]
     info=json.loads(state['content'][0]['text'])
-    if info.get('tail_feedback',{}).get('revision')!=1 or not (Path(folder)/'tail_feedback.py').is_file():
+    if info.get('tail_feedback',{}).get('revision')!=1 or not (engine/'tail_feedback.py').is_file():
         raise ValueError('未加载星星尾判定条复查，请检查插件实际加载目录。')
     if not info['tail_feedback'].get('opencv'):
         print('星星尾判定条复查需要 OpenCV。可按安装说明补齐视频分析依赖。')
@@ -40,8 +50,8 @@ def verify(expected_python='python'):
     chart=next(t['inputSchema'] for t in names['tools'] if t['name']=='notescope_chart')
     if ('chart' in chart['required'] or not {'chart_type','refresh_chart','replay','identify'}<=chart['properties'].keys()
             or 'title' not in chart['properties']['replay'].get('enum',[])
-            or not (Path(folder)/'song_match.py').is_file()
-            or not (Path(folder)/'chart_source.py').is_file()):
+            or not (engine/'song_match.py').is_file()
+            or not (engine/'chart_source.py').is_file()):
         raise ValueError('未加载自动查谱、缓存和内嵌图重看功能，请检查插件实际加载目录。')
     if 'checkpoint' not in schemas.get('notescope_reconcile',{}) or any(
         schemas.get('notescope_'+key,{}).get('review_scope',{}).get('default')!='focused'
@@ -61,7 +71,7 @@ def verify(expected_python='python'):
         sample=dict(csv=False,text='&inote_5=(120){4}1,E\n&inote_6=(120){4}1,2,3,4,E',level=6)
         node=shutil.which('node.exe' if os.name=='nt' else 'node',path=env['PATH'])
         if not node:raise ValueError('校验 Simai 需要可用的 Node.js。')
-        probe=sp.run([str(Path(node).resolve()),str(Path(folder)/'chart-reader.cjs')],input=json.dumps(sample).encode(),
+        probe=sp.run([str(Path(node).resolve()),str(engine/'chart-reader.cjs')],input=json.dumps(sample).encode(),
                      stdout=sp.PIPE,stderr=sp.PIPE,cwd=folder,env=env,timeout=12)
         if probe.returncode!=0:raise ValueError('安装目录内 Simai 读取失败，请核对 Node.js 及安装包。')
         parsed=json.loads(probe.stdout)
@@ -70,7 +80,7 @@ def verify(expected_python='python'):
     print(f'Codex · NoteScope v{VERSION} 已通过工具清单、局部复核入口和图片输出检查，已检查可用的谱面读取器。更新后请重启 Codex 并新建会话。')
 def install_r8():
     import importlib.util
-    plugin=ROOT/'plugins/notescope/r8_review.py'
+    plugin=ENGINE/'r8_review.py'
     base=ROOT.parent
     if base.name=='app' and (base.parent/'manage_models.py').is_file():
         base=base.parent
@@ -80,12 +90,17 @@ def install_r8():
         return
     spec=importlib.util.spec_from_file_location('r8_review',plugin)
     module=importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # The full kit loads the R8 module by filename, outside the plugin import path.
+    sys.path.insert(0, str(ENGINE))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.pop(0)
     print('R8 G11',module.deploy(source),flush=True)
 
 def install_r16():
     import importlib.util
-    plugin=ROOT/'plugins/notescope/r16_review.py'
+    plugin=ENGINE/'r16_review.py'
     base=ROOT.parent
     if base.name=='app' and (base.parent/'manage_models.py').is_file():
         base=base.parent
@@ -95,7 +110,11 @@ def install_r16():
         return
     spec=importlib.util.spec_from_file_location('r16_review',plugin)
     module=importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.path.insert(0, str(ENGINE))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.pop(0)
     print('R16 光学网络',module.deploy(source),flush=True)
 
 

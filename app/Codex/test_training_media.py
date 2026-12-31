@@ -12,7 +12,8 @@ from unittest.mock import patch
 from PIL import Image
 import numpy as np
 
-sys.path.insert(0,str(Path(__file__).parent/'plugins'/'notescope'))
+base=Path(__file__).resolve().parents[2]
+sys.path[:0]=[str(base/'engine'),str(base/'plugins'/'Codex')]
 
 
 @contextmanager
@@ -171,7 +172,7 @@ def run(root):
 if __name__=='__main__':
     with TemporaryDirectory() as tmp:
         base = Path(tmp)
-        isolated = {key:str(base/key) for key in ('NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY',
+        isolated = {key:str(base/key) for key in ('NOTESCOPE_HOME','NOTESCOPE_TASK_HOME','NOTESCOPE_LIBRARY',
                      'NOTESCOPE_JUDGE_MODEL','NOTESCOPE_DX_MODEL','DSH_HOME','CODEX_HOME')}
         with patch.dict(os.environ,isolated):
             run(base)

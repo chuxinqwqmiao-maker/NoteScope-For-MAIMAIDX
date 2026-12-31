@@ -2,7 +2,7 @@
 import sys,struct,tempfile,json,subprocess as sp
 from pathlib import Path
 root=Path(__file__).resolve().parent
-sys.path[:0]=[str(root/'plugins'/'notescope'),str(root/'dsh')]
+sys.path[:0]=[str(root.parent.parent/'engine'),str(root.parent.parent/'plugins'/'DSH')]
 import numpy as np
 import detector,calibrate,studio,server,model_review as mr
 import test_model

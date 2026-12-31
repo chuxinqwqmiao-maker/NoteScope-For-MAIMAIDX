@@ -13,8 +13,28 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT/'app'), str(ROOT/'training')]
-from quickcheck import isolated
+from quickcheck import isolated, VERSION
 import manage_models as manager
+
+
+def layout():
+    """The kit ships one shared engine; plugin sources stay adapter-only."""
+    engine = ROOT/'engine'
+    names = {p.name for p in engine.iterdir() if p.is_file()}
+    assert 'notescope_version.py' in names
+    # engine_build.py is a build-time helper and engine.json is install-time
+    # state with a machine-local absolute path: neither belongs in engine/.
+    assert (ROOT/'engine_build.py').is_file() and not (engine/'engine_build.py').exists()
+    assert not any(p.name == 'engine.json' for p in ROOT.rglob('engine.json'))
+    for folder in ('plugins/Codex', 'plugins/DSH', 'plugins/DSHA', 'plugins/Antigravity'):
+        copy = {p.name for p in (ROOT/folder).rglob('*') if p.is_file()}
+        assert not copy & names, folder + ' must not copy engine files'
+    home = Path(os.environ.get('NOTESCOPE_HOME') or '').expanduser()
+    prefix = Path(sys.prefix)
+    if home.is_absolute() and prefix.is_relative_to(home):
+        # Installed kit: the interpreter lives in the shared engine runtime.
+        assert prefix == home/'engine'/'runtime'/('v'+VERSION), prefix
+    print('Shared engine layout, adapter-only sources and runtime location checked.')
 
 
 def child(program, args, cwd, env, answer=b'', expect=0, timeout=180):
@@ -77,15 +97,13 @@ def example_checks(folder, env):
                 assert ImageChops.difference(left, right).getbbox() is None
         elif p.name != 'manifest.jsonl':
             assert p.read_bytes() == q.read_bytes()
-    for t in ('Codex', 'DSH'):
-        plugin = ROOT/'app'/t/'plugins/notescope'
-        child('-c', ["from pathlib import Path;import sys;sys.path.insert(0,sys.argv[1]);"
-                     "import studio;studio.check_split(Path.cwd())", plugin], bundled, env)
-    print('Synthetic pixels, labels, checksums and train/val groups checked for both clients.')
+    child('-c', ["from pathlib import Path;import sys;sys.path.insert(0,sys.argv[1]);"
+                 "import studio;studio.check_split(Path.cwd())", ROOT/'engine'], bundled, env)
+    print('Synthetic pixels, labels, checksums and train/val groups checked.')
 
 
 def activation(folder, env):
-    where = folder/'.notescope/models'
+    where = folder/'notescope/models'
     assert Path(env['USERPROFILE']) == Path(env['HOME']) == folder
     # Validate the home returned by the same interpreter before allowing the test to write.
     child('-c', ['from pathlib import Path;import sys;assert Path.home().resolve()==Path(sys.argv[1])',
@@ -95,13 +113,13 @@ def activation(folder, env):
     assert not where.exists()
     child(script, ['enable'], folder, env, b'Y\n')
     manager.verify(where)
-    r8 = folder/'.notescope/r8-g11'
+    r8 = folder/'notescope/r8-g11'
     group = manager.r8_runtime()
     assert {p.name for p in r8.iterdir()} == set(group.WEIGHTS)
     for name in group.WEIGHTS:
         group.payload(r8,name)
     before8 = {p.name:p.stat().st_mtime_ns for p in r8.iterdir()}
-    r16 = folder/'.notescope/r16-optical'
+    r16 = folder/'notescope/r16-optical'
     opt = manager.r16_runtime()
     assert {p.name for p in r16.iterdir()} == set(opt.WEIGHTS)
     for name in opt.WEIGHTS:
@@ -112,7 +130,7 @@ def activation(folder, env):
     assert before == {p.name: p.stat().st_mtime_ns for p in where.iterdir()}
     assert before8 == {p.name:p.stat().st_mtime_ns for p in r8.iterdir()}
     assert before16 == {p.name:p.stat().st_mtime_ns for p in r16.iterdir()}
-    word = folder/'.notescope/r6.1'
+    word = folder/'notescope/r6.1'
     child(script, ['enable-r61'], folder, env, b'n\n')
     assert not word.exists()
     child(script, ['enable-r61'], folder, env, b'Y\n')
@@ -141,6 +159,7 @@ def main():
     args = p.parse_args()
     if not __debug__:
         sys.exit('Run without -O to check all assertions.')
+    layout()
     manager.verify(ROOT/'models')
     manager.verify_supplement()
     tables()
@@ -149,7 +168,7 @@ def main():
         env = isolated(home, ROOT/'models')
         env.update(YOLO_CONFIG_DIR=str(home/'yolo'), YOLO_OFFLINE='true', YOLO_AUTOINSTALL='false',
                    WANDB_MODE='disabled', TORCH_HOME=str(home/'torch'), CUDA_VISIBLE_DEVICES='')
-        env['NOTESCOPE_R61_MODELS']=str(home/'.notescope/r6.1')
+        env['NOTESCOPE_R61_MODELS']=str(home/'notescope/r6.1')
         example_checks(home, env)
         activation(home, env)
         child(ROOT/'supplements/r8/verify.py', [], home, env)

@@ -14,14 +14,16 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 APP = ROOT / 'app'
-VERSION = '1.0.3.6'
-USER = Path.home().resolve() / '.notescope'
-PY_ENV = USER / 'runtime' / ('v' + VERSION)
+SELECTOR = 'notescope@notescope-local'
+sys.path[:0] = [str(ROOT/'engine'), str(ROOT), str(APP/'Codex'), str(APP/'DSH/dsh')]
+import notescope_paths
+from notescope_version import VERSION
+import engine_build
+USER = notescope_paths.home()
+PY_ENV = USER / 'engine' / 'runtime' / ('v' + VERSION)
 PYTHON = PY_ENV / 'bin/python'
 PLUGINS = USER / 'plugins'
 CODEX = PLUGINS / 'Codex'
-SELECTOR = 'notescope@notescope-local'
-sys.path[:0] = [str(ROOT), str(APP/'Codex'), str(APP/'DSH/dsh')]
 
 
 def require(condition, message):
@@ -37,9 +39,18 @@ def verify_files():
     manage_models.verify_supplement()
     require(all(name in files for name in (
         'ports/install.py', 'ports/requirements.txt', 'app/Codex/setup_codex.py',
-        'app/DSH/dsh/setup_dsh.py', 'app/DSH/dsh/command.mjs',
-        'app/Codex/plugins/notescope/.mcp.json')), '安装目录不完整，请重新解压完整版。')
+        'app/DSH/dsh/setup_dsh.py', 'plugins/DSH/command.mjs',
+        'plugins/Codex/.mcp.json', 'engine/notescope_paths.py',
+        'engine/notescope_version.py', 'engine/engine_loader.py', 'engine_build.py')),
+        '安装目录不完整，请重新解压完整版。')
     return files
+
+
+def engine_files(files):
+    result = {name[len('engine/'):]: data for name, data in files.items()
+              if name.startswith('engine/')}
+    require(result, '安装目录缺少共享 engine 文件。')
+    return result
 
 
 def tool_paths(client):
@@ -85,12 +96,16 @@ def runtime(args):
                            *(['--r61'] if args.r61 else [])])
 
 
-def materialize(files, paths):
+def materialize(files, paths, engine):
     # Keep only reviewed plugin files. No user settings, samples, or media.
     prefix = 'app/Codex/'
     mapping = {p[len(prefix):]: b for p, b in files.items()
-               if p.startswith(prefix + 'plugins/notescope/') or
-               p in (prefix + '.agents/plugins/marketplace.json', prefix + 'LICENSE')}
+               if p in (prefix + '.agents/plugins/marketplace.json', prefix + 'LICENSE')}
+    for name, data in files.items():
+        if name.startswith('plugins/Codex/'):
+            mapping['plugins/notescope/' + name[len('plugins/Codex/'):]] = data
+    mapping['plugins/notescope/engine_loader.py'] = files['engine/engine_loader.py']
+    mapping['plugins/notescope/engine.json'] = engine_build.pointer(engine, engine_files(files))
     config = 'plugins/notescope/.mcp.json'
     data = json.loads(mapping[config])
     data['mcpServers']['notescope']['command'] = str(PYTHON)
@@ -117,7 +132,7 @@ def materialize(files, paths):
     return dest
 
 
-def codex_run(action, files, paths):
+def codex_run(action, files, paths, engine):
     import setup_codex as codex
     require(codex.VERSION == VERSION, 'Codex 插件版本不符。')
     current = codex.market()
@@ -135,7 +150,7 @@ def codex_run(action, files, paths):
     if action == 'check':
         require(current, '尚未注册 Codex 插件。')
         return codex.verify(str(PYTHON))
-    dest = materialize(files, paths)
+    dest = materialize(files, paths, engine)
     if current == dest:
         codex.call('plugin', 'add', SELECTOR, '--json')
         return codex.verify(str(PYTHON))
@@ -154,7 +169,7 @@ def codex_run(action, files, paths):
 
 
 def menu():
-    print('NoteScope v1.0.3.6  |  macOS · Linux\n'
+    print(f'NoteScope v{VERSION}  |  macOS · Linux\n'
           '1  安装 Codex     2  安装 DSH Web     3  两端都安装\n'
           '4  安装 DSH 桌面版（已有桌面环境）      0  退出')
     choice = input('请选择数字，直接回车退出  ').strip()
@@ -205,6 +220,7 @@ def main():
     if args.client in ('codex', 'both'):
         require(shutil.which('codex'), '未找到 codex 命令，请先安装 Codex CLI。')
     paths = []
+    engine = None
     if args.action != 'remove':
         paths = tool_paths(args.client)
         if args.models:
@@ -221,6 +237,13 @@ def main():
             runtime(args)
         require(Path(sys.prefix).resolve() == PY_ENV and Path(sys.executable) == PYTHON,
                 '未进入预期的独立 Python 环境。')
+        shared = engine_files(files)
+        if args.action == 'install':
+            engine = engine_build.install(USER, shared)
+            print('共享 engine 已就绪：' + str(engine), flush=True)
+        elif args.action == 'check':
+            engine = engine_build.destination(USER, shared)
+            engine_build.verify(engine, shared)
         manage_models.preflight()
         if args.models:
             print(manage_models.deploy(), flush=True)
@@ -234,8 +257,10 @@ def main():
         elif not (USER/'models/judge.onnx').is_file():
             print('未启用默认权重。独立判定需要模型，可用 install 加 --models 启用。')
     if args.client in ('codex', 'both'):
-        codex_run(args.action, files, paths)
+        codex_run(args.action, files, paths, engine)
     if args.client in ('dsh', 'both'):
+        if engine is not None:
+            setup_dsh.set_engine(engine)
         setup_dsh.run(args.action, args.profile)
     if args.action == 'install':
         print('请重新启动对应客户端，新建对话并附上手元。独立判定用 /ns test。')

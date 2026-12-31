@@ -4,9 +4,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT=Path(__file__).parent
+BASE=ROOT.parents[1]
 HOST='DSH' if (ROOT/'dsh').is_dir() else 'Codex'
-sys.path.insert(0,str(ROOT/'plugins'/'notescope'))
-if HOST=='DSH':sys.path.insert(0,str(ROOT/'dsh'))
+sys.path[:0]=[str(BASE/'engine'),str(BASE/'plugins'/HOST)]
 import session_store,music_source
 
 class TaskStoreTests(unittest.TestCase):
@@ -54,33 +54,34 @@ class TaskStoreTests(unittest.TestCase):
             finally:
                 os.environ.pop('NOTESCOPE_TASK_HOME',None)
 
-    def test_recent_skips_old_snapshots_and_checks_duplicate_roots(self):
+    def test_recent_skips_invalid_snapshots_and_respects_limit(self):
         import uuid
         with tempfile.TemporaryDirectory() as temp:
-            roots=[Path(temp)/'current',Path(temp)/'old']
-            def entry(index,stamp,root=0,broken=False):
-                key=str(uuid.UUID(int=index))
-                path=roots[root]/key/'task.json'
-                data=dict(schema=session_store.SCHEMA,task_id=key,mode='test',host=HOST,state='paused')
-                session_store.save(path,None if broken else data)
-                os.utime(path,(1700000000+stamp,)*2)
-                return key
-            for i in range(1,31):entry(i,i)
-            with patch.object(session_store.legacy_migration,'task_roots',return_value=roots), \
-                 patch.object(session_store,'read',wraps=session_store.read) as read:
-                self.assertEqual(len(session_store.list_recent(HOST)),8)
-                self.assertEqual(read.call_count,8)
-                # The newer duplicate in the old root cannot displace a valid canonical record.
-                entry(3,70,1)
-                entry(50,80,broken=True)
-                fallback=entry(50,40,1)
-                entry(60,60,broken=True)
-                winner=entry(51,50)
-                latest=session_store.list_recent(HOST,2)
-                self.assertEqual([x['task_id'] for x in latest],[winner,fallback])
-                self.assertEqual(Path(latest[1]['folder']).parent,roots[1])
-                self.assertEqual(len(session_store.list_recent(HOST,100)),20)
-                self.assertEqual(len(session_store.list_recent(HOST,0)),1)
+            os.environ['NOTESCOPE_TASK_HOME']=temp
+            try:
+                base=session_store.root(HOST)
+                base.mkdir(parents=True)
+                def entry(index,stamp,broken=False):
+                    key=str(uuid.UUID(int=index))
+                    path=base/key/'task.json'
+                    data=dict(schema=session_store.SCHEMA,task_id=key,mode='test',host=HOST,state='paused')
+                    session_store.save(path,None if broken else data)
+                    os.utime(path,(1700000000+stamp,)*2)
+                    return key
+                for i in range(1,31):entry(i,i)
+                with patch.object(session_store,'read',wraps=session_store.read) as read:
+                    self.assertEqual(len(session_store.list_recent(HOST)),8)
+                    self.assertEqual(read.call_count,8)
+                    entry(50,80,broken=True)
+                    entry(60,60,broken=True)
+                    newest=entry(51,50)
+                    latest=session_store.list_recent(HOST,2)
+                    self.assertEqual(latest[0]['task_id'],newest)
+                    self.assertEqual(latest[1]['task_id'],str(uuid.UUID(int=30)))
+                    self.assertEqual(len(session_store.list_recent(HOST,100)),20)
+                    self.assertEqual(len(session_store.list_recent(HOST,0)),1)
+            finally:
+                os.environ.pop('NOTESCOPE_TASK_HOME',None)
 
     def test_uuid_and_path_safety(self):
         with self.assertRaises(ValueError):session_store.uid('../escape')

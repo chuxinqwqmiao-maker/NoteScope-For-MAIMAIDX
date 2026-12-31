@@ -1,6 +1,6 @@
 # 用本地视频训练五类判定字检测器
 
-训练的对象是 NoteScope 在本机运行的 YOLO 检测器。训练从本地随机初始化开始，输出可供 Codex 和 DSH 读取的 ONNX。以下命令在解压目录的 `plugins/notescope` 中执行，使用独立 Python 环境。需要 FFmpeg、ffprobe、Pillow 10.1 及以上、NumPy 和 OpenCV。训练和导出另需与本机兼容的 PyTorch、torchvision、ultralytics、onnx 和 onnxruntime。网络仅在另行安装依赖时可能需要。
+训练的对象是 NoteScope 在本机运行的 YOLO 检测器。训练从本地随机初始化开始，输出可供 Codex 和 DSH 读取的 ONNX。以下命令在已合并的插件目录（`engine/` 与 `plugins/Codex/` 的脚本位于同一目录，如源码构建或安装后的插件目录）中执行，使用独立 Python 环境。需要 FFmpeg、ffprobe、Pillow 10.1 及以上、NumPy 和 OpenCV。训练和导出另需与本机兼容的 PyTorch、torchvision、ultralytics、onnx 和 onnxruntime。网络仅在另行安装依赖时可能需要。
 
 ## 1. 清点增量素材
 

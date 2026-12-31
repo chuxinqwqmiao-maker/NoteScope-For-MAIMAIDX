@@ -22,7 +22,7 @@ CONFIG = json.loads((ROOT/'data/detector-stages.json').read_text('utf8'))
 
 def entries(data):
     data = Path(data).resolve(strict=True)
-    sys.path.insert(0, str(ROOT/'app/Codex/plugins/notescope'))
+    sys.path.insert(0, str(ROOT/'engine'))
     try:
         import studio
         studio.check_split(data)

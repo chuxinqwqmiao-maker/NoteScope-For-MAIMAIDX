@@ -1,7 +1,8 @@
 """Offline protocol regression tests. No API requests or OCR."""
 import sys,tempfile,subprocess as sp,os,json
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parent/'dsh'))
+ROOT=Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT.parent.parent/'plugins'/'DSH'))
 import dsh_server as ds
 ds.server.serve=lambda name:None
 ds.main()
@@ -27,7 +28,7 @@ def blocked(n,**x):
 def test():
     info,_=call('info')
     assert info['default_token_budget'] is None and info['token_budget_enabled'] is False
-    manifest=json.loads((Path(__file__).resolve().parent/'dsh'/'package.json').read_text('utf-8-sig'))
+    manifest=json.loads((ROOT.parent.parent/'plugins'/'DSH'/'package.json').read_text('utf-8-sig'))
     version=manifest.get('notescopeVersion',manifest['version'])
     assert manifest['version'].replace('+','.')==version
     assert info['version']==info['workflow']==ds.server.SERVICE_VERSION==version

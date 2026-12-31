@@ -9,7 +9,7 @@
 - `networks.json` 记录每个网络的阶段、成员、种子、轮数、两个文件的 SHA-256 和导出核验时的最大数值偏差。文件级校验见 `MANIFEST.sha256`。
 - 在此目录运行 `python verify.py`，用 NumPy 和 ONNX Runtime 在两段生成的数据上验证全部网络。装有 PyTorch 时可加 `--compare` 对照原结构的三个输出。
 - 正式插件的 `r8_review.py` 负责校验和合并。`r61_review.py` 提供共用的几何校正、采样和局部判读函数，使用 R8 不需要启用 R6.1 权重。
-- 安装位置为用户主目录的 `.notescope/r8-g11/`，与 `.notescope/models/` 分开。可将 `NOTESCOPE_R8_MODELS` 指向这 10 个 ONNX 所在的目录，或设为 `off` 关闭。文件不全、校验失败、基础网络不匹配、解码失败时保留首轮结果，检查 `inference.json` 的 `r8.state`。
+- 安装位置为 NoteScope 数据目录下的 `r8-g11/`，与 `models/` 分开。可将 `NOTESCOPE_R8_MODELS` 指向这 10 个 ONNX 所在的目录，或设为 `off` 关闭。文件不全、校验失败、基础网络不匹配、解码失败时保留首轮结果，检查 `inference.json` 的 `r8.state`。
 
 ## 模型的输入和输出
 

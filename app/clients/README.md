@@ -15,9 +15,9 @@
 | 使用场景 | 构建产物 | 第一步 |
 | --- | --- | --- |
 | Codex 查谱卡住 | [NoteScope-v1.0.3.6-Codex-Chart-Check.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Codex-Chart-Check.zip) | 解压后双击 Check-Codex.cmd，其他系统见[说明](check/README.md) |
-| DSHA 安卓版 | [NoteScope-v1.0.3.6-DSHA-preview.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-DSHA-preview.zip) | 在 DSHA 插件管理里导入 ZIP，重启 Web，发送 `/ns doctor`。详见[手机端说明](dsha/README.md) |
-| Google Antigravity | [NoteScope-v1.0.3.6-Antigravity-preview.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Antigravity-preview.zip) | 解压后先按[桌面端说明](antigravity/README.md)准备依赖，再运行 `agy plugin install .` |
-| Claude Code、Cursor、GitHub Copilot、TRAE | 复用上述 Antigravity 包 | 解压到固定目录。用 `python setup.py config` 加客户端名生成 JSON，按[配置表](antigravity/README.md)添加到原有配置 |
+| DSHA 安卓版 | [NoteScope-v1.0.3.6-DSHA-preview.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-DSHA-preview.zip) | 在 DSHA 插件管理里导入 ZIP，重启 Web，发送 `/ns doctor`。详见[手机端说明](../../plugins/DSHA/README.md) |
+| Google Antigravity | [NoteScope-v1.0.3.6-Antigravity-preview.zip](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Antigravity-preview.zip) | 解压后先按[桌面端说明](../../plugins/Antigravity/README.md)准备依赖，再运行 `agy plugin install .` |
+| Claude Code、Cursor、GitHub Copilot、TRAE | 复用上述 Antigravity 包 | 解压到固定目录。用 `python setup.py config` 加客户端名生成 JSON，按[配置表](../../plugins/Antigravity/README.md)添加到原有配置 |
 
 这些客户端都调用本地工具。云端对话需要能看图片和调用工具，模型可能接收采样帧。本地判定后，待核率超过 8% 时直接导出。待核率不超过 8% 才可交给当前对话复核。手机端和通用 MCP 预览版默认保留原声，使用其他音频需由用户提供本地文件。详见包内 NOTICE.md。
 
@@ -69,4 +69,4 @@
 - 两个入口均通过独立模型推理、校时绑定、预览、MP4、HTML、ZIP 和 R6.1 辅助结果核验。安装 Playwright 和可运行浏览器后可自动保存 PNG。基本依赖环境仍可从 HTML 手动保存总结图。合成数据仅验证程序流程，不是玩家手元的识别精度评测。
 - Claude Code、Cursor、GitHub Copilot 与 TRAE 均验证了由脚本输出的启动命令、工具列表、图片返回及 ONNX 自检，未分别实测编辑器界面。验证过程未调用云端判定模型。
 
-客户端规范见 [DSHA 插件机制](https://github.com/DSH-APP/DSHA/blob/main/docs/plugins.md)、[DSHA 运行环境](https://github.com/DSH-APP/DSHA)、[Google 插件格式](https://antigravity.google/docs/build-plugins/) 和[其他桌面客户端的配置参考](antigravity/README.md)。
+客户端规范见 [DSHA 插件机制](https://github.com/DSH-APP/DSHA/blob/main/docs/plugins.md)、[DSHA 运行环境](https://github.com/DSH-APP/DSHA)、[Google 插件格式](https://antigravity.google/docs/build-plugins/) 和[其他桌面客户端的配置参考](../../plugins/Antigravity/README.md)。

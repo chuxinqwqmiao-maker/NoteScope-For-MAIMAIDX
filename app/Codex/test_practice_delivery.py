@@ -300,7 +300,8 @@ if __name__=='__main__':
         root=Path(tmp)
         with patch.dict(os.environ,NOTESCOPE_LIBRARY=str(root/'library.db'),NOTESCOPE_TASK_HOME=str(root/'tasks'),
                         NOTESCOPE_DX_MODEL=str(root/'missing.npz'),CODEX_HOME=str(root/'codex'),
-                        NOTESCOPE_JUDGE_MODEL=str(root/'missing.onnx'),DSH_HOME=str(root/'home')):
+                        NOTESCOPE_JUDGE_MODEL=str(root/'missing.onnx'),DSH_HOME=str(root/'home'),
+                        NOTESCOPE_HOME=str(root/'notescope')):
             skip_checks()
             with patch.dict(os.environ,NOTESCOPE_LIBRARY=str(root/'glyphs.db')):text_evidence(root)
             with patch.object(sight,'layout',return_value=dict(scene='handcam',ring=[0,0,1,1],capture=None,cabinet=[0,0,1,1])):

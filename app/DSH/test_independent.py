@@ -2,9 +2,10 @@
 from pathlib import Path
 from unittest.mock import patch
 from importlib.util import find_spec
-import os,json,shutil,tempfile,unittest,uuid
+import os,json,shutil,sys,tempfile,unittest,uuid
 import numpy as np
 from PIL import Image
+sys.path.insert(0,str(Path(__file__).resolve().parent/'dsh'))
 from test_model import call,blocked
 import core,server,sight,neural,run_usage,test_prep as prep
 
@@ -13,8 +14,8 @@ class Preparation(unittest.TestCase):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name)
-        env=patch.dict(os.environ,NOTESCOPE_CHARTS=str(self.root/'shelf'),HOME=str(self.root),
-                       USERPROFILE=str(self.root),DSH_HOME=str(self.root/'home'),
+        env=patch.dict(os.environ,NOTESCOPE_CHARTS=str(self.root/'shelf'),NOTESCOPE_HOME=str(self.root/'home'),
+                       HOME=str(self.root),USERPROFILE=str(self.root),DSH_HOME=str(self.root/'dsh'),
                        NOTESCOPE_TASK_HOME=str(self.root/'tasks'))
         env.start()
         self.addCleanup(env.stop)
@@ -472,7 +473,7 @@ class Preparation(unittest.TestCase):
 
     def test_multilingual_card_weights_are_local_and_verified(self):
         import song_match,hashlib
-        dest=self.root/'tasks'/'card-reader'/song_match.CARD_FILE
+        dest=Path(os.environ['NOTESCOPE_HOME'])/'card-reader'/song_match.CARD_FILE
         self.assertEqual(song_match._card_model(),(None,'absent'))
         dest.parent.mkdir(exist_ok=True,parents=True)
         dest.write_bytes(b'broken')
@@ -1242,7 +1243,7 @@ class Preparation(unittest.TestCase):
 
     def test_local_budget_preference(self):
         import session_store as store
-        base=Path.home()/'.notescope'
+        base=Path(os.environ['NOTESCOPE_HOME'])
         usage=base/'usage'
         usage.mkdir(parents=True)
         opt=base/'settings.json'
@@ -1280,7 +1281,7 @@ class Preparation(unittest.TestCase):
 
     def test_preparation_budget(self):
         key=str(uuid.uuid4())
-        f=Path.home()/'.notescope/usage'/(key+'.json')
+        f=Path(os.environ['NOTESCOPE_HOME'])/'usage'/(key+'.json')
         f.parent.mkdir(parents=True)
         meta=dict(status='running',task_id=key,mode='test',token_budget=1200,total_tokens=1200)
         f.write_text(json.dumps(meta),'utf8')

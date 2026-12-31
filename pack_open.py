@@ -43,7 +43,10 @@ def verified_files():
         items[name] = raw
     check(all(n in items for n in ['app/quickcheck.py', 'app/LICENSE', 'LICENSE', 'README.md',
                                    'README.html', 'training/parameters.py', 'models/judge.onnx',
-                                   'models/judge.bundle.json', 'models/dx-simple.npz']),
+                                   'models/judge.bundle.json', 'models/dx-simple.npz',
+                                   'engine/notescope_version.py', 'engine/notescope_paths.py',
+                                   'engine/studio.py', 'app/Codex/.agents/plugins/marketplace.json',
+                                   'plugins/DSH/package.json', 'plugins/Codex/.codex-plugin/plugin.json']),
           'Required item missing')
     check(sum(n.startswith('models/') and n.endswith('.onnx') for n in items) == 14,
           'Expected 14 base ONNX files')
@@ -70,14 +73,34 @@ def verified_files():
     check(all(index+n in items for n in ('README.md', 'networks.json', 'MANIFEST.sha256',
           'test_r61.py', 'word_review.py', 'APP-LICENSE', 'LICENSE', 'r61.py', 'adapt.py')),
           'Incomplete R6.1 release')
-    check(items['app/Codex/plugins/notescope/r61_review.py'] ==
-          items['app/DSH/plugins/notescope/r61_review.py'] == items[index+'word_review.py'],
+    check(items['engine/r61_review.py'] == items[index+'word_review.py'],
           'R6.1 runtime mismatch')
+    check(all(items[n] == items['notescope_paths.py'] for n in (
+              'engine/notescope_paths.py',
+              'supplements/r6.1/notescope_paths.py',
+              'app/clients/runtime/notescope_paths.py',
+              'app/clients/cards/notescope_paths.py')),
+          'Inconsistent Python path resolver copy')
+    check(items['plugins/DSH/paths.mjs'] == items['app/clients/runtime/paths.mjs'],
+          'Inconsistent JS path resolver copy')
     check(sum(n.startswith('training/parameters/') and n.endswith('.npz') for n in items) == 14,
           'Expected 14 parameter files')
-    for path in ('button_rim.py', 'rim_alignment.py', 'sight.py', 'closeup.py', 'song_match.py', 'test_prep.py', 'chart_source.py', 'dual_review.py', 'r61_review.py', 'r8_review.py', 'r16_review.py', 'optical_evidence.py', 'pending_review.py', 'tail_feedback.py', 'sequence_review.py', 'slide_review.py', 'neural.py'):
-        check(items['app/Codex/plugins/notescope/'+path] == items['app/DSH/plugins/notescope/'+path],
-              'Inconsistent dual review module '+path)
+    engine_modules = ('button_rim.py', 'rim_alignment.py', 'sight.py', 'closeup.py', 'song_match.py', 'test_prep.py', 'chart_source.py', 'dual_review.py', 'r61_review.py', 'r8_review.py', 'r16_review.py', 'optical_evidence.py', 'export_dir.py', 'pending_review.py', 'tail_feedback.py', 'sequence_review.py', 'slide_review.py', 'neural.py')
+    check(all('engine/'+path in items for path in engine_modules),
+          'Missing shared engine module')
+    check(all(sorted(n for n in items if n.rsplit('/', 1)[-1] == path) == ['engine/'+path]
+              for path in engine_modules), 'Duplicate engine module outside engine')
+    # Phase 2: one shared engine, adapter-only plugin sources, no machine state.
+    engine_names = {n.rsplit('/', 1)[-1] for n in items if n.startswith('engine/')}
+    adapters = tuple('plugins/'+name+'/' for name in ('Codex', 'DSH', 'DSHA', 'Antigravity'))
+    check(not [n for n in items if n.startswith(adapters) and n.rsplit('/', 1)[-1] in engine_names],
+          'Adapter source duplicates an engine file')
+    check(not any(PurePosixPath(n).name == 'engine.json' for n in items),
+          'Install-time engine.json must not ship')
+    check(sorted(n for n in items if n.rsplit('/', 1)[-1] == 'engine_build.py') == ['engine_build.py'],
+          'Build-time engine helper must stay at the repository root')
+    check(not any(n.startswith('engine/__pycache__/') for n in items),
+          'engine must not ship __pycache__')
     check(all('tools/dual_check/'+n in items for n in (
             'build_check.py','check.py','Check.cmd','README.md','NoteScope-Check-Review.html'))
           and 'tests/verify_dual_synthetic.py' in items and 'tests/verify_tail_synthetic.py' in items, 'Missing dual review checks')

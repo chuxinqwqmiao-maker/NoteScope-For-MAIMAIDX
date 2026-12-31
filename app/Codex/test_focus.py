@@ -181,8 +181,8 @@ def exercise(home):
 def usage_checks(home):
     import run_usage, uuid, time
     key=str(uuid.uuid4()); now=round(time.time()*1000)
-    with patch.dict(os.environ,HOME=str(home),USERPROFILE=str(home)):
-        folder=home/'.notescope'/'usage';folder.mkdir(parents=True)
+    with patch.dict(os.environ,NOTESCOPE_HOME=str(home)):
+        folder=home/'usage';folder.mkdir(parents=True)
         path=folder/(key+'.json')
         path.write_text(json.dumps(dict(input_tokens=250,cached_input_tokens=190,output_tokens=22,
                     cache_write_input_tokens=5,total_tokens=272,status='running',started_at_ms=now-3000)),'utf8')
@@ -198,7 +198,7 @@ def usage_checks(home):
         assert saved['usage']['cached_input_tokens']==190 and saved['usage']['total_tokens']==272
         assert core.load_json(home/'usage.json')==saved['usage']
         assert run_usage.snapshot(run_usage.begin('DSH',dict(usage_id='../invalid')))['input_tokens'] is None
-    if (Path(__file__).parent/'plugins'/'notescope'/'codex_usage.py').exists():
+    if (Path(__file__).resolve().parents[2]/'plugins'/'Codex'/'codex_usage.py').exists():
         import codex_usage
         tmp=home/'sessions'/'2026'/'12'/'01';tmp.mkdir(parents=True)
         log=tmp/f'rollout-time-{key}.jsonl'

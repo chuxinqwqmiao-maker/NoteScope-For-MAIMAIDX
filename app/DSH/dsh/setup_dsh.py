@@ -1,17 +1,36 @@
 """Build a machine-local Cordis bundle and let DSH register it in the selected profile."""
-import hashlib,json,os,shutil,subprocess as sp,sys
+import hashlib,json,os,re,shutil,subprocess as sp,sys
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent
-PLUGIN=ROOT/'plugins'/'notescope'
+if (HERE/'dsh_server.py').is_file():
+    ADAPTER=HERE
+    REPO=None
+else:
+    REPO=HERE.parent.parent.parent
+    ADAPTER=REPO/'plugins'/'DSH'
+_loader_dirs=[HERE]
+if REPO is not None:_loader_dirs.append(REPO/'engine')
+for _loader in _loader_dirs:
+    if (_loader/'engine_loader.py').is_file():
+        sys.path.insert(0,str(_loader));break
+from engine_loader import check,for_folder,locate
+ENGINE,VERSION,IDENT=locate(
+    pointer_roots=(HERE,),
+    candidates=tuple(x for x in ((REPO/'engine') if REPO is not None else None,
+                                 HERE,HERE/'engine',ROOT/'plugins'/'notescope') if x),
+    message='未找到 NoteScope engine。请重新安装插件或设置 NOTESCOPE_ENGINE。',use_env=True)
+sys.path.insert(0,str(ENGINE))
+import notescope_paths
 NAME='dsh-notescope'
-_manifest=json.loads((HERE/'package.json').read_text('utf-8-sig'))
-VERSION=_manifest.get('notescopeVersion',_manifest['version'])
-SOURCES=['legacy_migration.py','practice_delivery.py','practice_db.py','neural.py','dual_review.py','sequence_review.py','tail_feedback.py','motion_review.py','native_review.py','strike_review.py','timeline_frames.py','closeup.py','button_rim.py','rim_alignment.py','rhythm_alignment.py','test_prep.py','song_match.py','chart_source.py','detector.py','hit_effect.py','dx_net.py','train_dx.py','dx_scan.py','local_review.py','score_local.py','slide_review.py','miss_review.py','rim_counter.py','gauge_review.py','gauge_fusion.py','gauge_view.py','score_glare.py','gauge_estimate.py','gauge.html','score_review.py','focused.py','handoff.py','session_store.py','run_usage.py','usage_stages.py','workflow.py', 'calibrate.py', 'audit.html', 'studio.py', 'requirements-c.txt']+['server.py','core.py','audio_mix.py','music_source.py','sight.py','render.py','arcade.py','appearance.py','Nunito.b64','Nunito-OFL.txt','Orbit.b64','Orbit-OFL.txt','player.html','recap.py','r61_review.py','r8_review.py','r16_review.py','optical_evidence.py','pending_review.py','export_dir.py','recap.js','model_review.py','chart-reader.cjs','chart.js','scoring.js']
 PROFILES=['desktop','web','tui']
 HOME=Path(os.environ.get('DSH_HOME') or Path.home()/'.dsh').expanduser().resolve()
-APP=(Path(os.environ.get('LOCALAPPDATA') or Path.home())/'NoteScope'/'DSH' if os.name=='nt'
-     else Path.home().resolve()/'.notescope'/'plugins'/'DSH')
+APP=notescope_paths.home()/'plugins'/'DSH'
+
+def set_engine(path):
+    global ENGINE,VERSION,IDENT
+    ENGINE,VERSION,IDENT=check(path)
+    sys.path.insert(0,str(ENGINE))
 
 def cli():
     dsh=(shutil.which('dsh.cmd') if os.name=='nt' else None) or shutil.which('dsh')
@@ -61,11 +80,16 @@ def check_dependencies(dsh):
     return list(dict.fromkeys(paths))
 
 def build(bins):
-    files={n:((HERE if n=='model_review.py' else PLUGIN)/n).read_bytes() for n in SOURCES}
-    for n in ('dsh_server.py','package.json','command.mjs','workers.mjs','legacy_migration.mjs'):files[n]=(HERE/n).read_bytes()
+    files={'engine.json':json.dumps({'path':str(ENGINE.resolve()),'version':VERSION,'id':IDENT},ensure_ascii=False,indent=2).encode('utf8')}
+    for n in ('dsh_server.py','package.json','command.mjs','workers.mjs','paths.mjs'):files[n]=(ADAPTER/n).read_bytes()
+    loader=ADAPTER/'engine_loader.py'
+    if not loader.is_file():
+        if REPO is None:raise ValueError('缺少 engine_loader.py')
+        loader=REPO/'engine'/'engine_loader.py'
+    files['engine_loader.py']=loader.read_bytes()
     files['LICENSE']=(ROOT/'LICENSE').read_bytes()
     files['runtime.json']=json.dumps(dict(bins=bins),ensure_ascii=False).encode()
-    template=(HERE/'cordis.patch.yml').read_text('utf8')
+    template=(ADAPTER/'cordis.patch.yml').read_text('utf8')
     content=b''.join(files.values())+template.encode()+sys.executable.encode()
     ident=hashlib.sha256(content).hexdigest()[:12]
     dest=(APP/(VERSION+'-'+ident)/'bundle').resolve()
@@ -97,6 +121,8 @@ def verify(dest):
     cfg={k.strip():v.strip() for k,v in (line.split(':',1) for line in conf.splitlines() if ':' in line)}
     cmd=[json.loads(cfg['command']),*json.loads(cfg['args'])]
     folder=json.loads(cfg['cwd'])
+    engine,engine_version,_=for_folder(folder,'DSH 插件缺少 engine.json：')
+    if engine_version!=VERSION:raise ValueError('NoteScope engine 版本与插件不一致，请重新安装。')
     if Path(folder).resolve()!=dest.resolve() or Path(cmd[-1]).resolve()!=(dest/'dsh_server.py').resolve():
         raise ValueError('插件启动路径不一致，请重新安装。')
     # Two POSIX venvs can have the same symlink target but different packages.
@@ -125,8 +151,8 @@ def verify(dest):
     chart=next(t['inputSchema'] for t in results[1]['tools'] if t['name']=='notescope_chart')
     if ('chart' in chart['required'] or not {'chart_type','refresh_chart','replay','identify'}<=chart['properties'].keys()
             or 'title' not in chart['properties']['replay'].get('enum',[])
-            or not (Path(folder)/'song_match.py').is_file()
-            or not (Path(folder)/'chart_source.py').is_file()):
+            or not (engine/'song_match.py').is_file()
+            or not (engine/'chart_source.py').is_file()):
         raise ValueError('未加载自动查谱、缓存和内嵌图重看功能，请检查插件实际加载目录。')
     if 'checkpoint' not in schemas.get('notescope_reconcile',{}) or any(
         schemas.get('notescope_'+key,{}).get('review_scope',{}).get('default')!='focused'
@@ -136,7 +162,7 @@ def verify(dest):
     if results[3].get('isError'):raise ValueError(results[3]['content'][0]['text'])
     if results[3]['content'][-1].get('mimeType')!='image/jpeg':raise ValueError('截图检查失败。')
     info=json.loads(results[2]['content'][0]['text'])
-    if info.get('tail_feedback',{}).get('revision')!=1 or not (Path(folder)/'tail_feedback.py').is_file():
+    if info.get('tail_feedback',{}).get('revision')!=1 or not (engine/'tail_feedback.py').is_file():
         raise ValueError('未加载星星尾判定条复查，请检查插件实际加载目录。')
     if not info['tail_feedback'].get('opencv'):
         print('星星尾判定条复查需要 OpenCV。可按安装说明补齐视频分析依赖。')
@@ -144,7 +170,7 @@ def verify(dest):
         raise ValueError('尚未加载国服与日服自动查谱，请检查插件实际加载目录。')
     if info.get('default_workflow')!='test' or info.get('modes')!={'test':'onnx_then_review'}:
         raise ValueError('请更新 DSH 插件，公开版分析应默认使用 /ns test。')
-    if info['version']!=VERSION or not info['local_judgement'] or not all((dest/n).is_file() for n in ('command.mjs','workers.mjs','legacy_migration.mjs')) or 'name: dsh-notescope' not in conf:
+    if info['version']!=VERSION or not info['local_judgement'] or not all((dest/n).is_file() for n in ('command.mjs','workers.mjs','paths.mjs')) or 'name: dsh-notescope' not in conf:
         raise ValueError('公开版版本或指令缺失')
     if not all(info['binaries'][n] for n in ('ffmpeg','ffprobe')):raise ValueError('媒体工具不可用。')
     if (info.get('default_token_budget',False) is not None or info.get('token_budget_enabled') is not False
@@ -160,7 +186,7 @@ def verify(dest):
         sample=dict(csv=False,text='&inote_5=(120){4}1,E\n&inote_6=(120){4}1,2,3,4,E',level=6)
         node=runtime_node(bins)
         print('校验 Simai 谱面读取器，使用 '+node,flush=True)
-        probe=sp.run([node,str(Path(folder)/'chart-reader.cjs')],input=json.dumps(sample).encode(),
+        probe=sp.run([node,str(engine/'chart-reader.cjs')],input=json.dumps(sample).encode(),
                      stdout=sp.PIPE,stderr=sp.PIPE,cwd=folder,env=env,timeout=12)
         if probe.returncode!=0:raise ValueError('安装目录内 Simai 读取失败，请核对 Node.js 及安装包。')
         parsed=json.loads(probe.stdout)
@@ -173,19 +199,20 @@ def registered_path(profile):
     dep=manifest(profile)['dependencies'][NAME]
     if not dep.startswith('file:'):raise ValueError('此同名插件由其他来源安装，当前安装器不会替换它。')
     dest=(HOME/'profiles'/profile/dep[5:]).resolve()
-    if not dest.is_relative_to(APP.resolve()):raise ValueError('同名包来自另一目录，请先在 DSH 检查来源。')
+    if not dest.is_relative_to(APP.resolve()):
+        raise ValueError('同名包来自另一目录，请先在 DSH 检查来源。')
     return dest
 
 def verify_registration(profile,dest):
     # The CLI resolves commands from node_modules, and the MCP server from the bundle.
     target=HOME/'profiles'/profile/'node_modules'/NAME
-    for name in ('cordis.patch.yml','command.mjs','workers.mjs','legacy_migration.mjs'):
+    for name in ('cordis.patch.yml','command.mjs','workers.mjs','paths.mjs','engine.json'):
         if not (target/name).is_file() or (target/name).read_bytes()!=(dest/name).read_bytes():
             raise ValueError('DSH 已注册的 '+name+' 与本机版本不一致，请重新安装。')
 
 def install_r8():
     import importlib.util
-    plugin=ROOT/'plugins/notescope/r8_review.py'
+    plugin=ENGINE/'r8_review.py'
     base=ROOT.parent
     if base.name=='app' and (base.parent/'manage_models.py').is_file():
         base=base.parent
@@ -200,7 +227,7 @@ def install_r8():
 
 def install_r16():
     import importlib.util
-    plugin=ROOT/'plugins/notescope/r16_review.py'
+    plugin=ENGINE/'r16_review.py'
     base=ROOT.parent
     if base.name=='app' and (base.parent/'manage_models.py').is_file():
         base=base.parent

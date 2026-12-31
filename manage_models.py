@@ -10,6 +10,8 @@ import shutil
 import sys
 import tempfile
 
+import notescope_paths
+
 ROOT = Path(__file__).resolve().parent
 MODELS = ROOT / 'models'
 HEADS = ('sequence', 'strip', 'feedback', 'timing', 'glyph', 'impact', 'arrival',
@@ -61,7 +63,7 @@ def r61_index():
 
 def r8_runtime():
     import importlib.util
-    spec = importlib.util.spec_from_file_location('r8_review',ROOT/'app/Codex/plugins/notescope/r8_review.py')
+    spec = importlib.util.spec_from_file_location('r8_review',ROOT/'engine/r8_review.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -90,9 +92,13 @@ R16 = ROOT/'supplements/r16'
 
 def r16_runtime():
     import importlib.util
-    spec = importlib.util.spec_from_file_location('r16_review',ROOT/'app/Codex/plugins/notescope/r16_review.py')
+    spec = importlib.util.spec_from_file_location('r16_review',ROOT/'engine/r16_review.py')
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.path.insert(0, str(ROOT/'engine'))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.pop(0)
     return module
 
 
@@ -129,7 +135,7 @@ def verify_supplement():
 
 
 def r61_destination():
-    return Path.home().resolve() / '.notescope' / 'r6.1'
+    return notescope_paths.home() / 'r6.1'
 
 
 def verify_words(folder):
@@ -184,12 +190,11 @@ def preflight(full=False):
 
 
 def destination():
-    return Path.home().resolve() / '.notescope' / 'models'
+    return notescope_paths.home() / 'models'
 
 
 def check_location(target):
-    home = Path.home().resolve()
-    require(target == home/'.notescope'/'models' and target.resolve() == target,
+    require(target == notescope_paths.home()/'models' and target.resolve() == target,
             '请使用本机用户目录。目标不允许符号链接或目录联接。')
 
 

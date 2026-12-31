@@ -3,8 +3,8 @@
 ## 随程序提供
 
 - NoteScope 项目代码和文档见 [MIT 许可](LICENSE)。
-- Nunito 字体来自 [Nunito Project](https://github.com/googlefonts/nunito)，版权归原作者，采用 SIL Open Font License 1.1。详见 [Codex 许可文本](Codex/plugins/notescope/Nunito-OFL.txt) 与 [DSH 许可文本](DSH/plugins/notescope/Nunito-OFL.txt)。
-- NS Orbit Display 为 [Dela Gothic](https://github.com/syakuzen/DelaGothic) 的拉丁字符子集，已改名，采用 SIL Open Font License 1.1。详见 [Codex 许可文本](Codex/plugins/notescope/Orbit-OFL.txt) 与 [DSH 许可文本](DSH/plugins/notescope/Orbit-OFL.txt)。
+- Nunito 字体来自 [Nunito Project](https://github.com/googlefonts/nunito)，版权归原作者，采用 SIL Open Font License 1.1。详见 [Nunito 许可文本](../engine/Nunito-OFL.txt)。
+- NS Orbit Display 为 [Dela Gothic](https://github.com/syakuzen/DelaGothic) 的拉丁字符子集，已改名，采用 SIL Open Font License 1.1。详见 [Orbit 许可文本](../engine/Orbit-OFL.txt)。
 
 ## 另行安装或提供
 
