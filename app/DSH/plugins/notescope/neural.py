@@ -230,6 +230,9 @@ def _evaluate(j,x,net,mr,fps):
 
 def guard_clipped(job,view):
     """A reconstructed screen has geometry outside the video, never grade evidence there."""
+    fit=(view or {}).get('marker_fit') or {}
+    if fit.get('method')=='oblique_dots':
+        job.setdefault('sampling',{})['marker_fit']=dict(fit)
     left=(view or {}).get('left_view') or {}
     if left.get('fit') in ('arcs','guided_arcs'):
         fields=('fit','center','radii','inner','outer','ratio','votes','residual','clipped',

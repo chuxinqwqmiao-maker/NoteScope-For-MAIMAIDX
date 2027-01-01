@@ -555,6 +555,85 @@ try {
   assert.equal(read(uncapped.id).token_budget,null)
   assert.equal(read(uncapped.id).stop_reason,undefined)
   assert.equal(read(uncapped.id).status,'unavailable') // No host token counters.
+  // A mistyped ticket is denied before dispatch. Never forward an ID
+  // from a different video, turn, session or an unrelated tool response.
+  {
+    const video='D:/records/song.mp4', correct='a'.repeat(32), wrong='a'.repeat(31)+'b'
+    const chart='mcp__notescope__notescope_chart'
+    const start=async (agent,turn)=>{
+      const event=(type,data)=>emit(type,{turn,...data},9550,agent.session)
+      const id='fee1285a-266c-47b9-9e98-'+String(turn).padStart(12,'0')
+      event('turn/start',{})
+      const msg={...user('/ns test "'+video+'"'),id}
+      event('user/message',(await enter(agent,turn,1,[msg])).messages[0])
+      const call=(name,args,id)=>event('assistant/message',{message:{content:[{...ready,name,id,arguments:args}]}})
+      const reply=(toolCallId,data,isError=false,sourceTurn=turn)=>event('tool/result',{turn:sourceTurn,
+        message:{toolCallId,isError,content:[{type:'text',text:(isError?'Error: ':'')+JSON.stringify(data)}]}})
+      const end=()=>event('turn/end',{reason:{kind:'completed'}})
+      call(ready.name,ready.arguments,'issue')
+      return {id,call,reply,end}
+    }
+    const a={session:{}},b={session:{}}
+    const first=await start(a,120),second=await start(b,121)
+    first.reply('issue',{test_id:wrong},false,119)
+    const pending=await tool(chart,a,{video,test_id:wrong})
+    assert.equal(pending.kind,'deny')
+    assert(!pending.reason.includes(wrong))
+    const resolved='D:\\records\\song.mp4'
+    first.reply('issue',{test_id:correct,state:'ring_review',ring_args:{video:resolved,test_id:correct}})
+    second.reply('issue',{test_id:wrong})
+    const args=Object.freeze({video,test_id:wrong,replay:'overview'})
+    first.call(chart,args,'typo')
+    const refused=await tool(chart,a,args)
+    assert.equal(refused.kind,'deny')
+    assert(refused.reason.includes(JSON.stringify({test_id:correct})))
+    assert(!refused.reason.includes(video))
+    assert.equal(args.test_id,wrong)
+    assert.equal(JSON.parse(readFileSync(join(directory,'refs','test_id-'+wrong+'.json'),'utf8')).usage_id,second.id)
+    assert.equal((await tool(chart,b,args)).kind,'allow')
+    first.reply('typo',{message:refused.reason},true)
+    for(const test_id of [undefined,correct.slice(1),wrong]){
+      const denied=await tool('notescope_chart',a,{video,test_id})
+      assert.equal(denied.kind,'deny')
+      assert(denied.reason.includes(correct))
+    }
+    const other=await tool(chart,a,{video:'D:/other/song.mp4',test_id:wrong})
+    assert.equal(other.kind,'deny')
+    assert(!other.reason.includes(correct))
+    assert.equal((await tool(ready.name,a,{video})).kind,'deny')
+    assert.equal((await tool(chart,a,{...args,test_id:correct})).kind,'allow')
+    assert.equal((await tool(chart,a,{video:resolved,test_id:correct,hand_ring:[.2,.2,.6,.6]})).kind,'allow')
+    assert(!JSON.stringify(read(first.id)).includes(video))
+    first.end()
+    const next=await start(a,122)
+    const stale=await tool(chart,a,{video,test_id:correct})
+    assert.equal(stale.kind,'deny')
+    assert(!stale.reason.includes(correct))
+    next.reply('issue',{test_id:'d'.repeat(32)})
+    next.call(chart,{video,test_id:'d'.repeat(32)},'expired')
+    next.reply('expired',{code:'NS_TEST_EXPIRED'},true)
+    assert.equal(read(next.id).stage,'failed')
+    for(const name of [chart,ready.name,'notescope_test'])assert.equal((await tool(name,a,{video})).kind,'deny')
+    assert.equal((await tool(chart,b,args)).kind,'allow')
+    next.end()
+    second.end()
+    const malformed=await start(a,123)
+    malformed.reply('issue',{test_id:'bad-ticket'})
+    const invalid=await tool(chart,a,{video,test_id:correct})
+    assert.equal(invalid.kind,'deny')
+    assert(!invalid.reason.includes('bad-ticket'))
+    malformed.end()
+    const failed=await start(a,124)
+    failed.reply('issue',{test_id:correct},true)
+    assert.equal((await tool(chart,a,{video,test_id:correct})).kind,'deny')
+    failed.end()
+    const collision=await start(a,125)
+    collision.call('notescope_ready',{video},'other-ready')
+    collision.reply('issue',{test_id:correct})
+    collision.reply('other-ready',{test_id:wrong})
+    assert.equal(read(collision.id).stage,'failed')
+    collision.end()
+  }
   // Totals alone enforce the budget without fabricating a split.
   local('turn/start',{turn:9},9400)
   const aggregate={...user('/ns test "D:/records/song.mp4" BUDGET： 1000'),id:'33634956-77d4-44dd-9024-80a944d5fe90'}

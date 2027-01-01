@@ -1,4 +1,4 @@
-# NoteScope v1.0.3.6 · DSH
+# NoteScope v1.0.3.7 · DSH
 
 游戏开左右反、上下反或全反时，告诉助手谱面方向。原片中的文字也被翻转时，再单独注明录像方向。已在 v1.0.3 启用 R16 的玩家可以继续使用同一套模型。
 
@@ -8,17 +8,17 @@
 
 **外圈没拍全时**，直接附上原片说「分析手元」。本机会用多帧圆弧检查取景。拿不准时，当前对话可根据三张完整画面指出圆屏位置，本机再验证机台边缘和手部动作。画外看不到的判定仍会待核。提交前请注意遮挡背景中的人脸与昵称。
 
-**竖拍认歌**　更新后重启客户端并新建会话，确认 `notescope_info` 的 `song_lookup.revision` 为 `1`，`card_reader_revision` 为 `2`。开场保留顶屏和完整圆屏。看不清时可沿用本轮编号补图，也能输入部分曲名查候选。确定曲目后，首份谱面缺失或物量不符时会尝试核验同一 ID 的 WMC 文本。两份都不合格就停在查谱阶段。`notescope_ready` 的 `model_profile.matches_public=true` 表示实际加载了本版公开的 14 个基础网络。日文歌名可另取 [中日英曲名卡组件](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Cards.zip)，使用插件实际运行的 Python 启用。
+**竖拍认歌**　更新后重启客户端并新建会话，确认 `notescope_info` 的 `song_lookup.revision` 为 `1`，`card_reader_revision` 为 `2`。开场保留顶屏和完整圆屏。看不清时可沿用本轮编号补图，也能输入部分曲名查候选。确定曲目后，首份谱面缺失或物量不符时会尝试核验同一 ID 的 WMC 文本。两份都不合格就停在查谱阶段。`notescope_ready` 的 `model_profile.matches_public=true` 表示实际加载了本版公开的 14 个基础网络。日文歌名可另取 [中日英曲名卡组件](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Cards.zip)，使用插件实际运行的 Python 启用。
 
 **如何继续认曲**　沿用原视频和 `test_id` 调用 `notescope_chart`。传 `replay=title` 补看曲名卡。另一次传 `identify=true` 查候选，可附部分 `title`。省略曲名时仅在本机试读曲名卡，缺少 RapidOCR 仍能补图和按文字查曲。回传的 `card_hints` 仅是画面提示，曲名、谱种和难度都需确认。选好后省略 `identify` 和 `replay`，传完整曲名、谱种、难度和机位查谱校时。更换谱面后使用最新的 `test_args`。
 
 **星星尾复查**　更新后用原视频重新运行 `/ns test`。灰色 `TOO LATE` 经多帧确认后记为 MISS，不标快慢。红蓝条需要看清等级小字，粉绿条需要快慢字和两种取景的模型结果互相印证。普通星星和 WiFi 星星都能复查。叠星归属不清、只读到快慢或证据冲突时保留待核。已有的完整公开模型可继续使用，旧复盘不会自动改分。
 
-> **macOS 和 Linux 用户**　请从[发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.3.6)选择对应系统的完整包。在解压根目录中使用 `sh install.command`（macOS）或 `sh install.sh`（Linux）。安装步骤以完整包根目录的 `README.html` 为准。下文的 `.cmd` 文件和 PowerShell 命令仅用于 Windows。
+> **macOS 和 Linux 用户**　请从[发布页](https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.3.7)选择对应系统的完整包。在解压根目录中使用 `sh install.command`（macOS）或 `sh install.sh`（Linux）。安装步骤以完整包根目录的 `README.html` 为准。下文的 `.cmd` 文件和 PowerShell 命令仅用于 Windows。
 
 ## 使用范围与隐私
 
-在支持看图的新对话里附上手元，AI 会帮你认歌，确认是 DX 谱还是标准谱，再核对难度。本地脚本负责自动获取并缓存公开谱面、核实音源、校时、推理、混音和导出。帮助和安装检查中应显示 v1.0.3.6。
+在支持看图的新对话里附上手元，AI 会帮你认歌，确认是 DX 谱还是标准谱，再核对难度。本地脚本负责自动获取并缓存公开谱面、核实音源、校时、推理、混音和导出。帮助和安装检查中应显示 v1.0.3.7。
 
 双画面内录大量缺字时，程序会核对两路同步，再从实体手元补查。至少一半音符仍待核时，优先显示覆盖率和待核数。旧工程不会自动重算，请保留原文件并用原视频重新运行 `/ns test`。
 
@@ -29,7 +29,7 @@
 
 ## 获取同版公开权重
 
-要在本机运行独立判定，可另取 `NoteScope-v1.0.3.6-Open-Windows.zip`。在该包根目录执行 `python manage_models.py verify` 检查 16 个基础文件及 R6.1、R8 和 R16 补充模型。安装依赖后，`python manage_models.py check` 用合成音画和两个客户端验证推理。需要时才执行 `python manage_models.py enable`，确认后复制到默认位置。目标目录已有其他权重时会保留原状。也可让 `NOTESCOPE_JUDGE_MODEL` 和 `NOTESCOPE_DX_MODEL` 分别指向包内 `models/judge.onnx` 与 `models/dx-simple.npz`。请保持同目录清单与辅助网络完整。
+要在本机运行独立判定，可另取 `NoteScope-v1.0.3.7-Open-Windows.zip`。在该包根目录执行 `python manage_models.py verify` 检查 16 个基础文件及 R6.1、R8 和 R16 补充模型。安装依赖后，`python manage_models.py check` 用合成音画和两个客户端验证推理。需要时才执行 `python manage_models.py enable`，确认后复制到默认位置。目标目录已有其他权重时会保留原状。也可让 `NOTESCOPE_JUDGE_MODEL` 和 `NOTESCOPE_DX_MODEL` 分别指向包内 `models/judge.onnx` 与 `models/dx-simple.npz`。请保持同目录清单与辅助网络完整。
 
 完整开放包的根目录 README 有复盘和训练流程图、计分示例、14 个基础网络和 15 个 R6.1 辅助网络的训练记录、评测与限制。`training/README.md` 说明如何从数值权重重建网络，`data/README.md` 记录数据口径。完整开放包采用 GNU AGPL v3，应用自身的 MIT 与字体许可保留。真实图片与逐局标注保留在私有环境中。
 
@@ -171,7 +171,7 @@ DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，�
 
 **等成片时不用反复问 AI。** 视频由你的电脑生成。独立测试查进度时，插件会在本机等一会儿，完成或停止后立即返回。DSH 单次最多等 120 秒，Codex 默认最多等 20 秒。这个时间只影响多久更新一次进度，不会中断导出。查询等待和视频编码会同时发生，看报告时不用把两段时间相加。
 
-独立测试正式导出后，先看 `曲名-review` 文件夹。视频和网页同名，挪位置时一起移动。`曲名-review.zip` 只装这两个文件，方便发给朋友。安装了 Python 的 Playwright 和可用的 Chromium、Edge 或 Chrome 时，还会尝试在本机保存 `曲名-review.png`。没有自动出图时，打开网页点“保存总结图”即可，也可以先筛选判定再保存。
+独立测试正式导出后，先看 `曲名-review` 文件夹。视频和网页同名，挪位置时一起移动。`曲名-review.zip` 只装这两个文件，方便发给朋友。程序还会用 Pillow 在本机保存 `曲名-review.png`，无需另装浏览器。没有自动出图时，打开网页点“保存总结图”即可，也可以先筛选判定再保存。
 
 如果查谱和对音已经成功，判定工具会接着核对谱种和总物量。只有 `NS_TEST_ARGUMENTS` 表示还没启动模型，可以在这一轮更正参数。若是谱面不匹配、模型报错或手动暂停，请按提示处理。
 
@@ -192,6 +192,6 @@ DX 参数的默认位置为 `%USERPROFILE%\.notescope\models\dx-simple.npz`，�
 
 ## R6.1 待核建议
 
-v1.0.3.6 可选启用两套本地判定字模型。在整曲、双画面或片段的 `/ns test` 中，原片、谱面与时间范围核对通过时，模型只为待核音符提供回看建议。打开交互网页，展开「R6.1 待核建议」并点选时间。建议不会修改原判、达成率、连击或训练数据。完整包另含 13 个研究网络和全部可编辑参数。
+v1.0.3.7 可选启用两套本地判定字模型。在整曲、双画面或片段的 `/ns test` 中，原片、谱面与时间范围核对通过时，模型只为待核音符提供回看建议。打开交互网页，展开「R6.1 待核建议」并点选时间。建议不会修改原判、达成率、连击或训练数据。完整包另含 13 个研究网络和全部可编辑参数。
 
 安装时先启用随包基础模型，再用 Windows 的 `Enable-R61.cmd`，或在 macOS、Linux 安装命令的 `--models` 后加 `--r61`。`notescope_info` 中的 `r61.state` 为 `enabled` 表示权重校验通过。`NOTESCOPE_R61_MODELS=off` 可临时关闭。`r61.suggestions` 仅表示建议数，不从待核里扣除。

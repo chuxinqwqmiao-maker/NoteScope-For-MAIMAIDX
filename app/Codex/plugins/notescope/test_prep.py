@@ -304,7 +304,15 @@ def motion_peak(meta,view,notes,at):
     yy,xx=np.mgrid[0:h,0:w]
     l,top,width,height=view.get('capture') or view['ring']
     x,y=(xx/w-l)/width-.5,(yy/h-top)/height-.5
-    if view.get('quad'):
+    if (view.get('marker_fit') or {}).get('method')=='oblique_dots':
+        # An affine shortcut moves the far buttons into neighbouring sectors.
+        import cv2
+        q=np.float32(view['quad']).reshape(4,2)
+        square=np.float32([[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5]])
+        xy=np.float32(np.stack([xx/w,yy/h],axis=-1))
+        xy=cv2.perspectiveTransform(xy,cv2.getPerspectiveTransform(q,square))
+        x,y=xy[:,:,0],xy[:,:,1]
+    elif view.get('quad'):
         q=np.array(view['quad']).reshape(4,2)
         xy=np.stack([xx/w-q[:,0].mean(),yy/h-q[:,1].mean()]).reshape(2,-1)
         transform=np.array([q[1]-q[0],q[2]-q[0]]).T
@@ -417,7 +425,7 @@ def ticket(meta,x):
         tickets.pop(key)
         item=None
     if not item or item['source']!=music_source.sig(meta):
-        raise sight.Reject('NS_TEST_EXPIRED','测试准备编号已失效或视频不匹配。')
+        raise sight.Reject('NS_TEST_EXPIRED','未找到匹配的准备记录。请核对本轮 ready 原样返回的 test_id 和同一原片。仅错抄时更正后沿用本轮。原号仍无效或视频已变更就停止，不猜号、不借用其他轮次。')
     # Expire idle previews. Active testing has no fixed duration or call count.
     item['at']=time.monotonic()
     tickets.move_to_end(key)
@@ -513,6 +521,9 @@ def check(server,meta,a,view,hint,test_id):
     times=[i['video_s']+dt for i in a['sync_checks'] for dt in (-.08,0,.08)]
     video_mirror=a.get('video_mirror','none')
     a.setdefault('mirror','none')
+    fit=view.get('marker_fit') or {}
+    if fit.get('method')=='oblique_dots':
+        hint=dict(hint,marker_fit=dict(fit))
     a.update(timing_hint=dict(hint,mirror=a['mirror'],video_mirror=video_mirror),
              sync_instructions='直接看本结果内嵌的校时图，不调用 read_image。若图未显示可用同一 video 和 test_id 调 notescope_chart，传 replay=sync。首、中、尾各一行，左中右为判定前 80 ms、候选时刻、后 80 ms。仅核实时间与键位，禁止补判。确认一致后把 test_args（video 和 sync_id）与 audio_args、本轮计量和任务编号合并传给 notescope_test。画面已按 video_mirror 校正，sync_checks 是游戏镜像后的键位。核对两者是否一致。谱面、两个方向和时间轴已经保存，勿另加 anchors、offset、mirror、video_mirror 或 test_id。看不清、错位或证据冲突请停止。')
     oriented=dict(video_mirror=video_mirror) if video_mirror!='none' else {}

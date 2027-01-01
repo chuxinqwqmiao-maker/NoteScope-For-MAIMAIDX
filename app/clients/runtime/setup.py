@@ -20,6 +20,7 @@ CLIENTS = {"cursor": "Cursor", "claude": "ClaudeCode", "copilot": "Copilot",
 # A locally rebuilt adapter pins its matching full bundle in release.json.
 # Keep verified earlier public downloads usable as model sources too.
 PUBLIC_ARCHIVES = {
+    "25a803542a1b691f440020a2e739e5c75792049de5285b17e6abe09649c1c796": "NoteScope-v1.0.3.6-Open/",
     "6dc225916e31535e4d027064b53a6849ffd356b966c4c8876112f03170ce036a": "NoteScope-v1.0.3.5-Open/",
     "1a47cb0ba23b6988b1d3ce36db982b5905fb30b4df35d96f2c4308a3e01e6a48": "NoteScope-v1.0.3.4-Open/",
     "b79bd1b86ee4b6a2c2e715ff3101ecda6bed16dadbc8668e56918a2e73067e13": "NoteScope-v1.0.3.3-Open/",
@@ -113,11 +114,11 @@ def load_models(source, use_r61):
     # Only legacy ZIPs whose complete bytes are pinned can omit the new models.
     if zipped and prefix in PUBLIC_ARCHIVES.values() and prefix not in (
             "NoteScope-v1.0.3-Open/", "NoteScope-v1.0.3.1-Open/", "NoteScope-v1.0.3.2-Open/",
-            "NoteScope-v1.0.3.3-Open/", "NoteScope-v1.0.3.4-Open/", "NoteScope-v1.0.3.5-Open/"):
+            "NoteScope-v1.0.3.3-Open/", "NoteScope-v1.0.3.4-Open/", "NoteScope-v1.0.3.5-Open/", "NoteScope-v1.0.3.6-Open/"):
         del expected["r16-optical"]
         if prefix not in ("NoteScope-v1.0.2-Open/", "NoteScope-v1.0.2.1-Open/", "NoteScope-v1.0.2.2-Open/"):
             del expected["r8-g11"]
-        print("旧版模型包不包含 R16。需要新网络时请再导入 v1.0.3.6 完整包。")
+        print("旧版模型包不包含 R16。需要新网络时请再导入 v1.0.3.7 完整包。")
     safe_directory(HOME)
     HOME.mkdir(exist_ok=True)
     pending = []

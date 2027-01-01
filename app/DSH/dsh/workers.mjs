@@ -156,6 +156,16 @@ export function registerWorkers(ctx,tracker,children,timeout=90000) {
           return {kind:'deny',reason:'请先完成 notescope_pending。无法看图可用 finish 保留待核。'}
         if(!r.preparing && !['notescope_pending','notescope_render','notescope_status','notescope_info','notescope_task'].includes(key))
           return {kind:'deny',reason:'本机推理已完成。仅可用原编号导出或报告现有结果。'}
+        if(r.preparing && key==='notescope_ready' && r.readyTicket && exec.arguments?.video)
+          return {kind:'deny',reason:'本轮已收到 ready。请沿用本轮原片和 test_id 调 notescope_chart，勿重开 ready。'}
+        if(r.preparing && key==='notescope_chart' && (exec.arguments?.video || exec.arguments?.test_id)){
+          const {video,test_id}=exec.arguments, ticket=r.readyTicket
+          // Do not infer a ticket from a path, older turns or usage references.
+          if(!ticket || typeof video!=='string' || !video || (video!==ticket.video && video!==ticket.resolved))
+            return {kind:'deny',reason:'无法匹配本轮 ready 与原片。请核对本轮成功返回及原 video，勿猜编号或重开 ready。'}
+          if(test_id!==ticket.id)
+            return {kind:'deny',reason:'本轮 test_id 不一致，尚未调用查谱。保留原 video 和其他参数，仅改为 '+JSON.stringify({test_id:ticket.id})+' 后再调 notescope_chart。勿重开 ready。'}
+        }
         if(r.preparing && key==='notescope_render')
           return {kind:'deny',reason:'测试尚未完成，不可导出。'}
         if(key==='notescope_task'&&!['status','stop','list'].includes(exec.arguments?.action))

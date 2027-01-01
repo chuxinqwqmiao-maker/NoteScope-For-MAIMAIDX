@@ -482,36 +482,234 @@ def write_review_zip(folder, title, output):
     return archive
 
 
+def _poster_totals(events):
+    """The unfiltered recap.js sum, including provable bounds for partial BREAK pools."""
+    lo = hi = 0.
+    pending = unknown = 0
+    layers = Counter()
+    pools = Counter()
+    for event in events:
+        if event["pending"]:
+            pending += 1
+        elif not event["bounds"]:
+            unknown += 1
+        else:
+            low, high = event["bounds"]
+            lo += low
+            hi += high
+            layers[event["grade"]] += low
+            if event.get("pool"):
+                pools[(*event["pool"], high - low)] += 1
+    for (_, size, p2, width), seen in pools.items():
+        extra = max(0, p2 - (size - seen)) * width
+        lo += extra
+        layers["PERFECT"] += extra
+        hi -= max(0, seen - p2) * width
+    if abs(hi - lo) < 1e-10:
+        hi = lo
+    return dict(events=events, pending=pending, drops=len(events)-pending, unknown=unknown,
+                lo=lo, hi=hi, layers=layers)
+
+
+def _poster_groups(data):
+    """Match the viewer's default five-second window and non-pending exposure."""
+    from math import ceil
+    events, timeline = data["events"], data["timeline"]
+    duration = timeline["duration"]
+    if not isfinite(duration) or duration <= 0:
+        raise ValueError("总结图时长无效")
+    step = max(5, ceil(duration / 480))
+    windows = [[] for _ in range(ceil(duration / step))]
+    grouped = {}
+    for event in events:
+        windows[min(len(windows)-1, int(event["t"] / step))].append(event)
+        grouped.setdefault(event["cfg"], []).append(event)
+    bins = [dict(_poster_totals(rows), a=n*step, b=min(duration, (n+1)*step))
+            for n, rows in enumerate(windows)]
+    weak = []
+    for cfg, count in timeline["counts"].items():
+        row = _poster_totals(grouped.get(cfg, []))
+        seen = max(0, count - row["pending"])
+        if seen >= 12 and row["drops"] >= 3:
+            weak.append(dict(row, cfg=cfg, seen=seen, ratio=row["drops"]/seen))
+    def loss_key(row):
+        return row["lo"], row["hi"], row["drops"]
+    top = sorted((b for b in bins if b["lo"] > 1e-10), key=loss_key, reverse=True)
+    weak.sort(key=lambda row: (row["ratio"], loss_key(row)), reverse=True)
+    return _poster_totals(events), step, bins, top[:3], weak[:3]
+
 
 def _save_summary(page_html, output):
-    """Use the same canvas as the interactive viewer, without loading a video or external URLs."""
-    import base64
-    from playwright.sync_api import sync_playwright
-    with sync_playwright() as engine:
-        for channel in (None, "msedge", "chrome"):
-            try:
-                browser = engine.chromium.launch(channel=channel, headless=True, timeout=10000)
-                break
-            except Exception:
-                if channel == "chrome":
-                    raise
-        try:
-            context = browser.new_context(offline=True, service_workers="block")
-            context.route("**/*", lambda route: route.abort())
-            page = context.new_page()
-            page.set_default_timeout(12000)
-            page.set_content(page_html.replace('src="NoteScope.mp4"', 'preload="none"', 1))
-            page.wait_for_function("document.querySelector('#poster').getAttribute('aria-label')?.includes('待核')")
-            image = page.evaluate("""async () => {
-                await document.fonts.ready;
-                await Promise.all([...document.images].map(i => i.decode().catch(()=>{})));
-                await new Promise(resolve => requestAnimationFrame(resolve));
-                return document.querySelector('#poster').toDataURL('image/png').split(',')[1];
-            }""")
-            with output.open("xb") as stream:
-                stream.write(base64.b64decode(image, validate=True))
-        finally:
-            browser.close()
+    """Render the default test poster offline. Read only the embedded JSON, never run the page."""
+    from math import ceil
+    from PIL import ImageDraw
+    import arcade
+    import appearance
+
+    data, _ = json.JSONDecoder().raw_decode(page_html.partition("\nconst data=")[2])
+    total, step, bins, top, weak = _poster_groups(data)
+    review, chart = data.get("review") or {}, data["chart"]
+    sparse = review.get("mode") == "test" and review.get("low_coverage")
+    duration = data["timeline"]["duration"]
+    ink, muted, pink, purple = "#241654", "#625985", "#b5226b", "#6852ce"
+    palette = dict(PERFECT="#f09622", GREAT="#f34299", GOOD="#1bb787", MISS="#8b8fa7")
+    page = arcade.gradient((1680, 1210), "#fce5f3", "#e4dffc")
+    draw = ImageDraw.Draw(page)
+
+    def box(x, y, w, h, radius=20, fill="white"):
+        draw.rounded_rectangle((x, y, x+w-1, y+h-1), radius=radius, fill=fill)
+
+    def text(x, y, value, size, color=ink, width=None, align="lm"):
+        arcade.txt(draw, x, y, value, size, color, align, width)
+
+    def clock(t):
+        seconds = int(t + 1e-7)
+        return f"{seconds//60:02}:{seconds%60:02}"
+
+    def span(row):
+        return clock(row["a"]) + "–" + clock(ceil(row["b"] - 1e-7))
+
+    def loss(row):
+        if sparse and not row["drops"]:
+            return "待核，损失未知" if row["pending"] else "未检出"
+        if row["unknown"] and not row["hi"]:
+            return "扣分未知"
+        value = f'{row["lo"]:.4f}%'
+        if row["hi"] - row["lo"] > 1e-10:
+            value += f'–{row["hi"]:.4f}%'
+        return value + (" + 未知" if row["unknown"] else "")
+
+    box(0, 0, 1680, 179, 0, ink)
+    song = chart.get("song_id")
+    jacket = (type(song) is int and 0 < song < 10000 and appearance.enabled()
+              and appearance.paste(page, song, (36, 24, 131, 131)))
+    left = 197 if jacket else 56
+    for r, fill in ((24, "#28d6df"), (17, ink), (10, "#ff59a6")):
+        draw.ellipse((left+24-r, 55-r, left+24+r, 55+r), fill=fill)
+    text(left+67, 55, "NoteScope   /   手元复盘", 31, "white", 400)
+    text(left, 120, data["title"], 49, "white", 826-left)
+    badge = data.get("mirrorBadge")
+    x = 686 if jacket else 561
+    text(x, 31 if badge else 55, "全部判定", 26, "#96f2f0")
+    if badge:
+        box(x, 51, 206, 36, 11, "#baf8f1")
+        text(x+103, 69, badge["label"], 22, "#075864", 190, "mm")
+    status = "模型独立测试 · 未核分" if review.get("mode") == "test" else "总分未核实"
+    text(1620, 55, status, 27, "#ffdf76", 475, "rm")
+    kind = {"dx": "DX", "standard": "标准"}.get(chart["chart_type"], "—")
+    value = chart["level_value"] or ("Lv." + str(chart["level"]) if chart["level"] else "—")
+    notes = str(chart["note_total"])
+    if chart["visible"] != chart["note_total"]:
+        notes = f'{chart["visible"]} / {notes}'
+    for label, value, x, width in (
+        ("谱面类型", kind, 910, 110),
+        ("难度 · 定数" if chart["level_value"] else "难度 · 等级",
+         (chart["difficulty"] or "—") + " " + value, 1115, 268),
+        ("谱面 ID", chart["chart_id"] or "—", 1345, 140), ("NOTE 数", notes, 1532, 188)
+    ):
+        text(x, 102, label, 19, "#ccbfec", width, "mm")
+        text(x, 137, value, 27, "white", width, "mm")
+
+    achievement = data["hud"].get("achievement")
+    score = f"{achievement:.4f}%" if achievement is not None else "—"
+    metrics = [
+        ("判定覆盖率，达成率未知", f'{review["coverage"]:.1%}', ink) if sparse else ("Achievement", score, ink),
+        ("达成率损失", loss(total), pink), ("记录到的掉分", f'{total["drops"]} 颗', ink),
+        ("本局待核 · 另列", f'{data["stats"]["pending"]} 颗', purple)
+    ]
+    for i, (label, value, color) in enumerate(metrics):
+        x = 56 + i*396
+        box(x, 205, 380, 118)
+        text(x+24, 237, label, 22, muted, 331)
+        text(x+24, 283, value, 38, color, 331)
+
+    box(56, 346, 1568, 320)
+    text(85, 387, "分段损失", 32)
+    text(253, 390, f"每 {step} 秒一柱", 22, muted)
+    for i, (name, color) in enumerate(zip(
+            ("绝赞落", "GREAT", "GOOD", "MISS", "区间上限", "待核"),
+            (*palette.values(), "#aa9ada", "#7359bb"), strict=True)):
+        x = 690 + i*155
+        box(x, 379, 20, 20, 10 if i == 5 else 4, color)
+        text(x+29, 389, name, 21, muted)
+    maximum = max(b["hi"] for b in bins) or 1
+    for j in range(3):
+        y = round(599 - 155*j/2)
+        draw.line((204, y, 1578, y), "#e6dffa", width=2)
+        label = f"{maximum*j/2:.4f}%" if total["hi"] else ("" if j else "0")
+        text(184, y, label, 19, muted, 115, "rm")
+    for row in bins:
+        width = 1374 * (row["b"] - row["a"]) / duration
+        cx = 204 + 1374 * row["a"] / duration + width/2
+        radius = min(35, .39*width)
+        left, right = round(cx-radius), round(cx+radius)
+        y = 599
+        for grade, color in palette.items():
+            h = row["layers"][grade] * 155 / maximum
+            if h > 0:
+                draw.rectangle((left, round(y-h), right, round(y)), color)
+                y -= h
+        # Keep the interval above the known minimum visually distinct.
+        h = row["hi"] - row["lo"]
+        if h > 1e-10:
+            start, end = round(y - h*155/maximum), round(y)
+            draw.rectangle((left, start, right, end), "#e7defb")
+            for z in range(left+start, right+end+1, 9):
+                a, b = max(left, z-end), min(right, z-start)
+                draw.line((a, z-a, b, z-b), "#8c79c8", width=2)
+        if row["pending"]:
+            r = min(5, .42*width)
+            draw.ellipse((cx-r, 429-r, cx+r, 429+r), fill="#7359bb")
+    ticks = max(1, min(6, int(duration)))
+    for j in range(ticks+1):
+        text(204+1374*j/ticks, 632, clock(duration*j/ticks), 20, muted, 120, "mm")
+
+    for i, (name, note, rows) in enumerate((
+        ("掉分集中段", "按每段达成率损失的下限排列", top),
+        ("本局易错配置", "按掉分占比排列，非待核至少 12 颗且掉分至少 3 颗", weak)
+    )):
+        x = 56 + i*796
+        accent = purple if i else pink
+        box(x, 688, 772, 386)
+        text(x+28, 729, name, 32)
+        text(x+28, 771, note, 21, muted, 716)
+        if not rows:
+            empty = "暂未达到配置分析门槛" if i else "没有可计损失的片段"
+            text(x+30, 875, "可用证据不足，暂不排名" if sparse else empty, 27, muted)
+        for j, row in enumerate(rows):
+            y = 818 + j*85
+            box(x+28, y-18, 42, 36, 9, "#eee9ff" if i else "#ffe6f1")
+            text(x+49, y, f"{j+1:02}", 21, accent, 38, "mm")
+            if i:
+                label, value = row["cfg"], f'{row["ratio"]:.1%}'
+                directions = Counter(e["dir"] for e in row["events"] if not e["pending"])
+                line = (f'{row["drops"]} / {row["seen"]} 颗掉分   ·   损失 {loss(row)}'
+                        f'   ·   FAST {directions["FAST"]}   LATE {directions["LATE"]}')
+            else:
+                label, value = span(row), loss(row)
+                line = f'{row["drops"]} 颗掉分   ·   待核 {row["pending"]} 颗'
+            text(x+89, y, label, 26, ink, 340)
+            text(x+740, y, value, 29, accent, 305, "rm")
+            text(x+89, y+35, line, 21, muted, 648)
+            if j+1 < len(rows):
+                draw.line((x+28, y+59, x+744, y+59), "#e8e2f7")
+
+    if sparse:
+        cue = "至少一半音符待核，仅列出已检出的掉分。请结合原片复查。"
+    elif top:
+        cue = f"先回看 {span(top[0])} 的集中掉分段。"
+    elif total["drops"]:
+        cue = "可按时间回看判定原帧。"
+    else:
+        cue = "当前范围仍有待核项。" if total["pending"] else "当前范围没有检出的掉分。"
+    origin = data["timeline"]["start"]
+    offset = f"视频起点对应原片 {clock(origin)}。" if origin > .001 else ""
+    gross = f'有 {total["unknown"]} 颗缺少扣分依据。' if total["unknown"] else ""
+    text(61, 1119, cue, 28, ink, 1550)
+    text(61, 1167, offset + gross + "实色表示已知损失下限，斜纹补到上限。仅统计本次检出的判定，待核项另列。",
+         22, muted, 1550)
+    with output.open("xb") as stream:
+        page.save(stream, format="PNG")
 
 
 def checked_test_viewer(folder, title):
@@ -571,7 +769,7 @@ def write_test_viewer(folder, title):
         result["zip_warning"] = "观看包未生成，仍可使用同目录视频与网页。" + type(error).__name__
     try:
         summary = folder / (stem + ".png")
-        _save_summary((folder / "review.html").read_text("utf8"), summary)
+        _save_summary(page, summary)
         result["summary"] = str(summary)
     except Exception as error:
         result["summary_warning"] = "未自动保存 PNG，可在网页点「保存总结图」。" + type(error).__name__

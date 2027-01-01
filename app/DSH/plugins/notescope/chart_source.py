@@ -42,8 +42,16 @@ NETWORK_SECONDS = 24
 _connections = threading.BoundedSemaphore(3)
 
 
+def _timed_out(exc):
+    # urllib wraps connect timeouts in URLError but exposes read timeouts directly.
+    return isinstance(exc, TimeoutError) or isinstance(getattr(exc, 'reason', None), TimeoutError)
+
+
 class Lookup:
-    def __init__(self, progress, *, isolated=False):
+    def __init__(self, progress, *, isolated=False, retry=True, optional_cn=False):
+        self.retry = retry
+        self.optional_cn = optional_cn
+        self.jp_rating = None
         self.until = time.monotonic() + NETWORK_SECONDS
         self.progress = progress
         self.indexes = {} if isolated else _indexes
@@ -66,7 +74,22 @@ class Lookup:
         else:
             self.stage = 'Simai 谱面页 w.atwiki.jp'
         self.progress('正在读取 ' + self.stage)
-        if self.until <= time.monotonic():
+        # For JP by name only, an optional ID cross-check must leave time for
+        # SEGA, independent counts and the chart. Late bytes cannot update caches.
+        if self.optional_cn and url == music.CAT:
+            return self._read(url, limit, min(self.until, time.monotonic() + NETWORK_SECONDS / 4))
+        try:
+            return self._read(url, limit, self.until)
+        except OSError as exc:
+            if not self.retry or not _timed_out(exc) or time.monotonic() >= self.until:
+                raise
+            self.retry = False  # one retry across the entire lookup, never per source
+            self.progress(self.stage + '超时，在本次查谱时限内重试一次')
+            return self._read(url, limit, self.until)
+
+    @staticmethod
+    def _read(url, limit, deadline):
+        if deadline <= time.monotonic():
             raise TimeoutError
         if not _connections.acquire(blocking=False):
             raise Reject('NS_CHART_UNAVAILABLE', '前次连接仍未结束，请检查网络或改用本机谱面。')
@@ -87,7 +110,7 @@ class Lookup:
             _connections.release()
             raise OSError('无法启动查谱连接') from None
         try:
-            data, error = result.get(timeout=max(0, self.until - time.monotonic()))
+            data, error = result.get(timeout=max(0, deadline - time.monotonic()))
         except queue.Empty:
             raise TimeoutError from None
         if error is not None:
@@ -406,6 +429,7 @@ def jp_catalog_row(songs, key, lookup, refresh, miss, *, number=None):
     if len(official) != 1:
         raise CatalogAmbiguous('日服')
     song = official[0]
+    lookup.jp_rating = song[field]
     artist = normalized(song['artist'])
     family = 'dx' if kind == 'dx' else 'std'
     rank = difficulty.lower().replace(':', '')
@@ -774,6 +798,8 @@ def verified_text(meta, path, data, songs, key, refresh, lookup):
         except Reject:
             raise
         except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError) as exc:
+            if _timed_out(exc) and getattr(primary, 'code', None) == 'NS_CHART_NOT_FOUND':
+                raise
             if isinstance(primary,Reject):
                 raise Reject(primary.code, str(primary).split(' · ',1)[-1] + ' WMC 版本目录暂不可用。') from exc
             raise
@@ -815,7 +841,7 @@ def verified_text(meta, path, data, songs, key, refresh, lookup):
         first = str(primary).split(' · ', 1)[-1] if isinstance(primary, Reject) else 'Simai 目录暂不可用。'
         raise Reject('NS_CHART_MISMATCH', first + ' WMC 核验未通过。' + detail) from secondary
     except (OSError, HTTPException, ValueError) as exc:
-        if reason == 'network':
+        if reason == 'network' or (reason == 'missing' and _timed_out(exc)):
             raise
         # Do not include transport errors, URLs, server content or private paths.
         detail = str(primary).split(' · ', 1)[-1]
@@ -859,7 +885,8 @@ def resolve(meta, x, *, progress=lambda message: None, cache_root=None):
         except OSError:
             cached = None
     data = None
-    lookup = Lookup(progress, isolated=cache_root is not None)
+    lookup = Lookup(progress, isolated=cache_root is not None, retry=not cached,
+                    optional_cn=region == 'jp' and number is None)
     try:
         try:
             songs = music.catalog(lookup.fetch, refresh=refresh, remember=cache_root is None)
@@ -882,6 +909,10 @@ def resolve(meta, x, *, progress=lambda message: None, cache_root=None):
                 if region == 'cn':
                     raise
                 miss = absent
+                if cached and cached.get('region', 'cn') != 'jp':
+                    # The fresh CN catalogue contradicted this expired CN file.
+                    cached = None
+                    lookup.retry = True
         if data is None:
             progress('已指定日服，核对日服曲库' if region == 'jp' else '国服未收录这张谱面，正在查询日服')
             data = jp_catalog_row(songs, key, lookup, refresh, miss, number=number)
@@ -897,11 +928,13 @@ def resolve(meta, x, *, progress=lambda message: None, cache_root=None):
             raise
         # Older CN files have neither a region nor a constant. A new constant
         # alone does not invalidate an otherwise identical offline chart.
+        if cached and lookup.jp_rating is not None and cached['rating'] != lookup.jp_rating:
+            cached = None
         if cached and (not data or (
                 cached.get('region', 'cn') == data.get('region', 'cn')
                 and all(cached.get(k) == v for k, v in data.items() if k != 'level_value'))):
             return result(cached, 'offline')
-        if isinstance(exc, TimeoutError) or isinstance(getattr(exc, 'reason', None), TimeoutError):
+        if _timed_out(exc):
             reason = '连接或读取超时'
         elif type(getattr(exc, 'code', None)) is int:
             reason = '返回 HTTP ' + str(exc.code)
@@ -909,7 +942,11 @@ def resolve(meta, x, *, progress=lambda message: None, cache_root=None):
             reason = '连接失败'
         else:
             reason = '数据暂不可用'
-        raise Reject('NS_CHART_UNAVAILABLE', lookup.stage + reason + '，没有可用的已核验缓存。请检查网络或指定本机谱面，勿原样重试。') from exc
+        guide = '请在网络恢复后再查，或用 chart 指定已核实曲名、谱种和难度的本机 Simai 或 CSV。'
+        if x.get('test_id'):
+            guide += '沿用原 test_id，无需重开准备。'
+        raise Reject('NS_CHART_UNAVAILABLE', lookup.stage + reason + '，没有可用的已核验缓存。'
+                     + guide + '请勿猜谱或连续重试。') from exc
     return result(row, 'downloaded')
 
 

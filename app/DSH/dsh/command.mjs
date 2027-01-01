@@ -522,6 +522,8 @@ function linkUsage(r,obj,time) {
   const dir=join(usageRoot(),'refs')
   for(const field of ['task_id','scan_id','review_id','vision_id','check_id','job','test_id','search_id']) {
     const key=obj[field]
+    // A model-supplied typo must not reassign a different invocation's meter.
+    if(field==='test_id'&&r.independent&&key!==r.readyTicket?.id)continue
     if(!isRef(key))continue
     const path=join(dir,field+'-'+key+'.json'),tmp=path+'.'+randomUUID()+'.tmp'
     try {
@@ -571,6 +573,7 @@ function usageTracker(ctx,children,mobile) {
       dropClaim(state)
     }
     if (type==='turn/start') {
+      if(state.run && state.run.turn!==data.turn)delete state.run.readyTicket
       dropClaim(state)
       state.step=0
       state.turn=data.turn
@@ -589,7 +592,8 @@ function usageTracker(ctx,children,mobile) {
       inlinePictures(state.run)
       saveUsage(state.run,time)
     } else if(type==='tool/result' && state.run?.refs?.has(data.message?.toolCallId)){
-      const owner=state.run,command=owner.refs.get(data.message.toolCallId)
+      if(state.turn!==state.run.turn || (data.turn!==undefined && data.turn!==state.run.turn))return
+      const owner=state.run,{command,video}=owner.refs.get(data.message.toolCallId)
       owner.refs.delete(data.message.toolCallId)
       const raw=data.message?.content?.find(b=>b.type==='text')?.text
       let result
@@ -598,6 +602,20 @@ function usageTracker(ctx,children,mobile) {
         result=JSON.parse(data.message.isError?raw.replace(/^Error:\s*/,''):raw)
       }catch{}
       if(owner.independent){
+        // Keep the exact ready input only in this turn. The server can also
+        // return its own resolved spelling in ring_args for the same ticket.
+        if(command==='notescope_ready' && owner.preparing && !owner.stopped &&
+           !data.message.isError && !result?.code && !result?.stopped && result?.ready!==false &&
+           typeof video==='string' && video && typeof result?.test_id==='string' &&
+           /^[a-f0-9]{32}$/.test(result.test_id)){
+          const id=result.test_id, ring=result.ring_args
+          if(owner.readyTicket && (owner.readyTicket.id!==id || owner.readyTicket.video!==video)){
+            owner.stage='failed' // Two different replies cannot safely select a ticket.
+          }else{
+            const resolved=ring?.test_id===id && result.state==='ring_review' ? ring.video : undefined
+            owner.readyTicket={id,video,resolved}
+          }
+        }
         if(command==='notescope_test'){
           // Only the server's explicit preflight rejection can release an in-flight submission.
           // Never retry on timeouts, a paused task, an ONNX failure or an ambiguous result.
@@ -636,6 +654,7 @@ function usageTracker(ctx,children,mobile) {
         const exportFailed=['notescope_render','notescope_status'].includes(command) &&
           (data.message.isError || result?.state==='failed')
         if(exportFailed || result?.stopped || result?.state==='paused' ||
+           (command==='notescope_chart' && data.message.isError && result?.code==='NS_TEST_EXPIRED') ||
            (data.message.isError && ['notescope_ready','notescope_test'].includes(command))){
           owner.stage='failed'
           owner.viewerPaths=undefined
@@ -676,7 +695,7 @@ function usageTracker(ctx,children,mobile) {
           if(r.mode==='direct'&&!r.task&&validId(args.task_id)){
             r.task=state.lastTask=args.task_id
           }
-          if(call.id)(r.refs??=new Map()).set(call.id,command)
+          if(call.id)(r.refs??=new Map()).set(call.id,{command,video:command==='notescope_ready'?args.video:undefined})
           linkUsage(r,args,time)
         }
         account(r,data,time)

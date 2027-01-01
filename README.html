@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>NoteScope v1.0.3.6 · 使用与训练指南</title>
+<title>NoteScope v1.0.3.7 · 使用与训练指南</title>
 <style>
 :root{--ink:#281d4f;--accent:#5c38ae;--muted:#675f85;--paper:#f7f6fc;--rule:#e3dff0}
 *{box-sizing:border-box}
@@ -43,24 +43,31 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 @media(max-width:690px){body{font-size:15px}header{gap:9px;font-size:19px;padding:14px 4%}header span{font-size:11px}header a{font-size:12px}.ring{width:24px;height:24px;border:4px solid #ff57ae}.wrap{width:96%}main{padding:24px 17px;border-radius:17px}h1{font-size:30px}h1+p{font-size:16px}h2{font-size:22px;margin-top:37px;padding-top:24px}h3{font-size:18px}blockquote{padding:3px 14px}th,td{padding:10px}table{min-width:620px}figure{margin:14px 0;padding:3px 5px}figcaption::after{content:" · 左右滑动查看";font-size:11px;font-weight:500}}
 @media print{.wrap{display:block;width:100%;margin:0}body{font-size:10pt;background:white}header,nav,.to-top{display:none}main,figure{border:0;box-shadow:none;padding:0}h1{font-size:24pt}h2,h3{break-after:avoid}tr,pre,figure{break-inside:avoid}.tablewrap,.map,pre{overflow:visible}pre code{white-space:pre-wrap;color:black}table{min-width:0;font-size:9pt}td,th{padding:5px}th{color:black;white-space:normal}.map svg{min-width:0;max-height:227mm}}
 </style></head><body id="top">
-<header><i class="ring" aria-hidden="true"></i>NoteScope<span>v1.0.3.6</span><a href="models/">模型目录</a><a href="README.md">Markdown</a></header>
-<div class="wrap"><nav aria-label="目录"><p>使用与训练指南</p><a href="#v1-0-3-6-补查同键晚绿-分清相邻星尾"><b>01</b>v1.0.3.6 · 补查同键晚绿，分清相邻星尾</a><a href="#v1-0-3-5-减少顶屏误选-修复-dsh-三附件复盘时的两条报错"><b>02</b>v1.0.3.5 · 减少顶屏误选，修复 DSH 三附件复盘时的两条报错</a><a href="#v1-0-3-4-粉色反馈找准按键-同键星尾分开核对"><b>03</b>v1.0.3.4 · 粉色反馈找准按键，同键星尾分开核对</a><a href="#v1-0-3-3-斜拍手元的左侧圆屏更稳了"><b>04</b>v1.0.3.3 · 斜拍手元的左侧圆屏更稳了</a><a href="#v1-0-3-2-导出前先检查保存位置"><b>05</b>v1.0.3.2 · 导出前先检查保存位置</a><a href="#v1-0-3-1-同键连打-延迟-miss-斜拍和镜像"><b>06</b>v1.0.3.1 · 同键连打、延迟 MISS、斜拍和镜像</a><a href="#待核太多时-直接给你本地复盘"><b>07</b>待核太多时，直接给你本地复盘</a><a href="#v1-0-2-2-竖着拍-斜着拍-外键没拍全怎么办"><b>08</b>v1.0.2.2 · 竖着拍、斜着拍，外键没拍全怎么办？</a><a href="#手元分析与正式导出"><b>09</b>手元分析与正式导出</a><a href="#沿用-v1-0-2-的待核复核"><b>10</b>沿用 v1.0.2 的待核复核</a><a href="#取景-认歌与查谱"><b>11</b>取景、认歌与查谱</a><a href="#星星尾出现-too-late-为什么还在待核"><b>12</b>星星尾出现 TOO LATE，为什么还在待核？</a><a href="#找到了谱-为什么大部分音符还待核"><b>13</b>找到了谱，为什么大部分音符还待核？</a><a href="#自动查谱与更多客户端"><b>14</b>自动查谱与更多客户端</a><a href="#沿用-v1-0-1-的-r6-1-模型"><b>15</b>沿用 v1.0.1 的 R6.1 模型</a><a href="#快速开始"><b>16</b>快速开始</a><a href="#macos-和-linux-安装"><b>17</b>macOS 和 Linux 安装</a><a href="#windows-安装"><b>18</b>Windows 安装</a><a href="#怎样开始复盘"><b>19</b>怎样开始复盘</a><a href="#从视频到复盘"><b>20</b>从视频到复盘</a><a href="#如何计算达成率"><b>21</b>如何计算达成率</a><a href="#如何阅读复盘"><b>22</b>如何阅读复盘</a><a href="#模型是怎么训练的"><b>23</b>模型是怎么训练的</a><a href="#如何看待模型成绩"><b>24</b>如何看待模型成绩</a><a href="#用自己的视频训练"><b>25</b>用自己的视频训练</a><a href="#工程导航"><b>26</b>工程导航</a><a href="#常见问题"><b>27</b>常见问题</a><a href="#隐私与许可"><b>28</b>隐私与许可</a><a href="#构建发行附件"><b>29</b>构建发行附件</a>
+<header><i class="ring" aria-hidden="true"></i>NoteScope<span>v1.0.3.7</span><a href="models/">模型目录</a><a href="README.md">Markdown</a></header>
+<div class="wrap"><nav aria-label="目录"><p>使用与训练指南</p><a href="#v1-0-3-7-斜拍取景-自动总结图与查谱恢复"><b>01</b>v1.0.3.7 · 斜拍取景、自动总结图与查谱恢复</a><a href="#v1-0-3-6-补查同键晚绿-分清相邻星尾"><b>02</b>v1.0.3.6 · 补查同键晚绿，分清相邻星尾</a><a href="#v1-0-3-5-减少顶屏误选-修复-dsh-三附件复盘时的两条报错"><b>03</b>v1.0.3.5 · 减少顶屏误选，修复 DSH 三附件复盘时的两条报错</a><a href="#v1-0-3-4-粉色反馈找准按键-同键星尾分开核对"><b>04</b>v1.0.3.4 · 粉色反馈找准按键，同键星尾分开核对</a><a href="#v1-0-3-3-斜拍手元的左侧圆屏更稳了"><b>05</b>v1.0.3.3 · 斜拍手元的左侧圆屏更稳了</a><a href="#v1-0-3-2-导出前先检查保存位置"><b>06</b>v1.0.3.2 · 导出前先检查保存位置</a><a href="#v1-0-3-1-同键连打-延迟-miss-斜拍和镜像"><b>07</b>v1.0.3.1 · 同键连打、延迟 MISS、斜拍和镜像</a><a href="#待核太多时-直接给你本地复盘"><b>08</b>待核太多时，直接给你本地复盘</a><a href="#v1-0-2-2-竖着拍-斜着拍-外键没拍全怎么办"><b>09</b>v1.0.2.2 · 竖着拍、斜着拍，外键没拍全怎么办？</a><a href="#手元分析与正式导出"><b>10</b>手元分析与正式导出</a><a href="#沿用-v1-0-2-的待核复核"><b>11</b>沿用 v1.0.2 的待核复核</a><a href="#取景-认歌与查谱"><b>12</b>取景、认歌与查谱</a><a href="#星星尾出现-too-late-为什么还在待核"><b>13</b>星星尾出现 TOO LATE，为什么还在待核？</a><a href="#找到了谱-为什么大部分音符还待核"><b>14</b>找到了谱，为什么大部分音符还待核？</a><a href="#自动查谱与更多客户端"><b>15</b>自动查谱与更多客户端</a><a href="#沿用-v1-0-1-的-r6-1-模型"><b>16</b>沿用 v1.0.1 的 R6.1 模型</a><a href="#快速开始"><b>17</b>快速开始</a><a href="#macos-和-linux-安装"><b>18</b>macOS 和 Linux 安装</a><a href="#windows-安装"><b>19</b>Windows 安装</a><a href="#怎样开始复盘"><b>20</b>怎样开始复盘</a><a href="#从视频到复盘"><b>21</b>从视频到复盘</a><a href="#如何计算达成率"><b>22</b>如何计算达成率</a><a href="#如何阅读复盘"><b>23</b>如何阅读复盘</a><a href="#模型是怎么训练的"><b>24</b>模型是怎么训练的</a><a href="#如何看待模型成绩"><b>25</b>如何看待模型成绩</a><a href="#用自己的视频训练"><b>26</b>用自己的视频训练</a><a href="#工程导航"><b>27</b>工程导航</a><a href="#常见问题"><b>28</b>常见问题</a><a href="#隐私与许可"><b>29</b>隐私与许可</a><a href="#构建发行附件"><b>30</b>构建发行附件</a>
 <footer>Windows · macOS · Linux<br>页面和图表可离线阅读。</footer></nav>
-<main><h1>NoteScope v1.0.3.6</h1>
+<main><h1>NoteScope v1.0.3.7</h1>
 <p><strong>这把掉在哪几颗？下一把该练哪段？</strong> NoteScope 可以把一段舞萌 DX 手元做成带判定记录的视频和能点选的时间轴。点掉分最高的那根柱子，就能跳回失误前，看当时打的是子弹、扫键、轴交互，还是哪一条星星。支持 Windows、macOS 和 Linux。这是舞萌玩家制作的非官方工具。</p>
 <p><a href="#%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B">第一次使用</a> · <a href="#macos-%E5%92%8C-linux-%E5%AE%89%E8%A3%85">macOS 和 Linux 安装</a> · <a href="#windows-%E5%AE%89%E8%A3%85">Windows 安装</a> · <a href="#%E6%80%8E%E6%A0%B7%E5%BC%80%E5%A7%8B%E5%A4%8D%E7%9B%98">怎样开始复盘</a> · <a href="#%E4%BB%8E%E8%A7%86%E9%A2%91%E5%88%B0%E5%A4%8D%E7%9B%98">处理流程图</a> · <a href="#%E5%A6%82%E4%BD%95%E8%AE%A1%E7%AE%97%E8%BE%BE%E6%88%90%E7%8E%87">核分示例</a> · <a href="#%E5%A6%82%E4%BD%95%E9%98%85%E8%AF%BB%E5%A4%8D%E7%9B%98">看懂成片</a> · <a href="#%E6%A8%A1%E5%9E%8B%E6%98%AF%E6%80%8E%E4%B9%88%E8%AE%AD%E7%BB%83%E7%9A%84">训练原理</a> · <a href="#%E5%A6%82%E4%BD%95%E7%9C%8B%E5%BE%85%E6%A8%A1%E5%9E%8B%E6%88%90%E7%BB%A9">历史评测</a> · <a href="#%E7%94%A8%E8%87%AA%E5%B7%B1%E7%9A%84%E8%A7%86%E9%A2%91%E8%AE%AD%E7%BB%83">本地训练</a> · <a href="#%E5%B8%B8%E8%A7%81%E9%97%AE%E9%A2%98">排查问题</a> · <a href="#%E9%9A%90%E7%A7%81%E4%B8%8E%E8%AE%B8%E5%8F%AF">隐私与许可</a></p>
 <blockquote>
-<p><strong>先看版本和范围。</strong> 这里是 v1.0.3.6 完整开放版。双端插件、运行模型、可继续训练的数值参数、训练代码、汇总统计与合成标注一起提供。无需原始数据库。<a href="README.html">用浏览器离线阅读本页</a>。</p>
+<p><strong>先看版本和范围。</strong> 这里是 v1.0.3.7 完整开放版。双端插件、运行模型、可继续训练的数值参数、训练代码、汇总统计与合成标注一起提供。无需原始数据库。<a href="README.html">用浏览器离线阅读本页</a>。</p>
 <p><strong>手元中有他人或个人信息时，先做遮挡并检查声音。</strong> 本地模型可以独立给出判定。用 Codex 或 DeepSeek 认歌、看谱或复核时，选出的画面会交给你选的 AI，搜谱和找音源时还会用到曲名、谱种和难度。看详情请读<a href="app/PRIVACY.md">数据与隐私</a>。</p>
 </blockquote>
-<p><strong><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Open-Windows.zip">Windows 完整版</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Open-macOS.zip">macOS 完整版</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Open-Linux.tar.gz">Linux 完整版</a></strong></p>
-<p><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Models-R6.1.zip">另取 R6.1 辅助模型与源码</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Windows.zip">Windows 程序更新包</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/SHA256SUMS.txt">所有附件的 SHA-256</a> · <a href="app/CHANGELOG.md">版本记录</a></p>
+<p><strong><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Open-Windows.zip">Windows 完整版</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Open-macOS.zip">macOS 完整版</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Open-Linux.tar.gz">Linux 完整版</a></strong></p>
+<p><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Models-R6.1.zip">另取 R6.1 辅助模型与源码</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Windows.zip">Windows 程序更新包</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/SHA256SUMS.txt">所有附件的 SHA-256</a> · <a href="app/CHANGELOG.md">版本记录</a></p>
+<h2 id="v1-0-3-7-斜拍取景-自动总结图与查谱恢复">v1.0.3.7 · 斜拍取景、自动总结图与查谱恢复</h2>
+<ul>
+<li><strong>斜拍手元的判定位置更准。</strong> 当圆屏外框与屏内按键偏离时，程序会从多个时刻寻找屏内标记。至少七个位置能稳定对应才修正取样与校时。手动透视和双画面内录沿用原设置。</li>
+<li><strong>导出后直接看总结图。</strong> 本机用 Pillow 生成 PNG，无需另装浏览器。想按判定筛选后再保存，仍可在复盘网页操作。</li>
+<li><strong>暂时查不到谱时保留进度。</strong> 会先检查已核验的缓存。查询还有时间时，遇到短暂的网络故障可额外重试一次。首次查谱仍可能超时，可沿用有效的本轮编号重试。确认地区后也可以指定国服或日服。DSH 会检查查谱时是否抄错本轮编号。</li>
+<li><strong>更新方法。</strong> 已安装的基础模型、R8、R16 和 DX 参数可以继续使用。等手头任务完成后重启客户端，在新对话用 <code>notescope_info</code> 确认 <code>version=1.0.3.7</code>。旧复盘不会自动改判。首轮待核超过 8% 时仍跳过 AI 复核并直接导出。</li>
+</ul>
 <h2 id="v1-0-3-6-补查同键晚绿-分清相邻星尾">v1.0.3.6 · 补查同键晚绿，分清相邻星尾</h2>
 <ul>
 <li><strong>同一个键连打，第二下绿了。</strong> 只开快慢时，前一颗的黄灯有时会盖住后一颗的判定。程序会核对前一颗的归属、两次反馈之间的间隔，以及新出现的绿色和 LATE。至少连续四个独立画面能对上，才给后一颗待核 TAP 补记一次 GOOD LATE。</li>
 <li><strong>两条星星滑到同一个键。</strong> 普通星尾没显示判定字样时，会检查到达、消退和附近另一条星尾的时间。能分清两次到达，且本颗证据完整，才记为「未见掉分」。这不代表读到了具体的 PERFECT 等级。相邻星尾缺证据仍待核，绝赞星尾也不会仅凭消退就定级。</li>
 <li><strong>同一段反馈只用一次。</strong> 有判定字和没有判定字的星尾会一起核对画面。即使时间戳不同，也会拦下重复使用的同一画面。已经确认的判定保持原样。</li>
-<li><strong>更新方法。</strong> 继续使用现有基础模型、R8、R16 和 DX 参数。安装新版后，等手头任务结束再重启客户端，在新对话里检查 <code>notescope_info</code> 的 <code>version=1.0.3.6</code>。旧复盘不会自动改判。首轮待核超过 8% 时仍会跳过 AI 复核并直接导出。</li>
+<li>已确认的判定和旧复盘保持原样。</li>
 </ul>
 <h2 id="v1-0-3-5-减少顶屏误选-修复-dsh-三附件复盘时的两条报错">v1.0.3.5 · 减少顶屏误选，修复 DSH 三附件复盘时的两条报错</h2>
 <ul>
@@ -100,7 +107,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 <li>修复同键连打可能卡在 <code>NS_EVIDENCE_MISMATCH</code> 的一类情况。两次记录挤在同一段判定反馈里，又缺少独立击打证据时，保留连续帧已经读到的那颗，将额外补记的一颗退回待核。其他证据不一致仍会拦截。</li>
 <li>首轮待核超过 8% 仍会直接按本地结果导出。未超限时，出画、画面重复或无法区分归属的待核项会保留原因，减少无效复核。延迟 TOUCH MISS 要有不同位置和不同画面的证据。复用已解码的短片段，减少重复取帧。</li>
 <li>已完成的工程和成片不会自动重算。要用新规则判断以前的手元，请更新后用原片重新分析。</li>
-<li>继续使用 v1.0.3 引入的 R16。已经启用这套模型的玩家只需更新程序，重启客户端并新建会话。运行 <code>notescope_info</code> 应看到 <code>version=1.0.3.6</code> 和 <code>r16.state=ready</code>。</li>
+<li>继续使用 v1.0.3 引入的 R16。已经启用这套模型的玩家只需更新程序，重启客户端并新建会话。运行 <code>notescope_info</code> 应看到 <code>version=1.0.3.7</code> 和 <code>r16.state=ready</code>。</li>
 </ul>
 <h3 id="r16-在哪一步起作用">R16 在哪一步起作用？</h3>
 <p>新版可以同时用到几组模型。先由基础网络读判定，R8 帮忙复查按键，R16 再检查待核的 TOUCH 有没有晚出现的 MISS。连打里晚出现的 TAP MISS 由基础检测器结合连续帧复查。单独看到星星轨迹或颜色只会提示回看。多项独立证据一致时，还能核对粉色反馈的归属和同键星尾。R6.1 是可选的遮挡复核工具，关闭它也可以用 R16。</p>
@@ -162,7 +169,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 <li><strong>仍有地方拍不到。</strong> 判定位置在镜头外的音符保留待核，不按总分猜等级。如果外沿几乎全部出画、镜头晃动或无法分清机台，请把手机后移一点，尽量拍到整圈按键和手，再保持机位固定。</li>
 </ul>
 <p>三张画面可能包含周围的人、昵称和反光。提交前请先检查隐私。选用云端 AI 时，这些画面会进入当前对话。关闭待核复查只影响判定复查步骤。</p>
-<p>本次更新保留原有模型。更新插件后重启客户端并新建会话，可让它调用 <code>notescope_info</code>，确认 <code>version=1.0.3.6</code>、<code>partial_ring_fit=true</code>、<code>assisted_ring_check=true</code>。旧成片不会自动改动，想重新分析请提供原视频。</p>
+<p>本次更新保留原有模型。更新插件后重启客户端并新建会话，可让它调用 <code>notescope_info</code>，确认 <code>version=1.0.3.7</code>、<code>partial_ring_fit=true</code>、<code>assisted_ring_check=true</code>。旧成片不会自动改动，想重新分析请提供原视频。</p>
 <h2 id="手元分析与正式导出">手元分析与正式导出</h2>
 <p>附上视频，说「分析手元」「用 NoteScope 复盘」或「看看这把掉在哪」。公开版的 <code>/ns</code> 和这些说法都走 <code>/ns test</code>。第一步由 NoteScope 接收原片，自动查谱、校时，本机判定后再复核待核音符。询问用法、排查报错、暂停和恢复不会另开一局。</p>
 <ul>
@@ -171,7 +178,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 <li><strong>星头绿了，紧接着星尾粉了？</strong> 两颗分开核对。星尾的判定条可能提前亮起，旧版复核取图过晚会错过它。现在会向前取两帧，区分同键的星头和星尾。TOUCH 则多看手指移开后的画面。只有快慢提示、同一帧重复出现或几颗音符分不清时仍留待核。</li>
 <li><strong>怎样读复盘数字？</strong> 普通复盘显示本机判定和待核复查结果。重点复核的旧流程会分列已确认、待核、未逐颗复核。未逐颗复核的部分不能算作全对。即使结算里少记了一个粉，也要找到能对应具体音符的画面才能写入。</li>
 <li><strong>导出和复查提速。</strong> 同一段手元在复核不同页时复用已经核过的镜头运动轨迹。左侧近景与右侧判定表按需刷新，沿用原分辨率、帧率和编码参数。</li>
-<li><strong>不用重装已有模型。</strong> 沿用 v1.0.2 的基础网络、DX 参数和 R8。旧成片不会自动重算。更新后重启客户端并新建对话，查看 <code>notescope_info</code> 的 <code>version=1.0.3.6</code>、<code>natural_workflow=test</code> 和 <code>delivery_policy=notescope_only</code>。</li>
+<li><strong>不用重装已有模型。</strong> 沿用 v1.0.2 的基础网络、DX 参数和 R8。旧成片不会自动重算。更新后重启客户端并新建对话，查看 <code>notescope_info</code> 的 <code>version=1.0.3.7</code>、<code>natural_workflow=test</code> 和 <code>delivery_policy=notescope_only</code>。</li>
 </ul>
 <h2 id="沿用-v1-0-2-的待核复核">沿用 v1.0.2 的待核复核</h2>
 <p><strong>附上手元说「分析手元」即可。</strong> 首轮由本机完成。本地模型复查后，只有待核率不超过 8% 且开启了复核时，才会给当前对话发送待核局部图。复盘网页列出每轮补判数，点掉分记录能看到来源。视频右下角的小字会标明生成它的版本和 Designed By chuxin。</p>
@@ -207,8 +214,8 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 </tbody>
 </table></div>
 <p><strong>隐私和用量。</strong> 待核占比不超过 8% 且启用复核时，会把待核音符附近的小图交给当前聊天服务，可能消耗更多输入和输出 token。插件不另接第三方 API。仅看见 FAST 或 LATE、画面重复、两颗共用同一处反馈或看不清等级时，保留待核。复核不改变已判音符，不按结算总分猜判，不进入训练库。旧成片不会自动重算。</p>
-<p><strong>如何升级。</strong> 首次使用请下载对应系统完整版并启用模型。装过基础模型的 Windows 玩家可直接用本版 Windows 程序更新包。保留解压后的目录结构，运行 Codex 或 DSH 安装入口，R8 和 R16 分别装到用户目录下的 <code>.notescope/r8-g11</code> 与 <code>.notescope/r16-optical</code>。原有 <code>.notescope/models</code> 中的 14 个基础网络和 DX 参数保留。使用 DSHA 或其他客户端时，请用新版 <code>setup.py models</code> 重新导入 v1.0.3.6 完整包。</p>
-<p><strong>如何确认生效。</strong> 更新后重启客户端并新建会话，查看 <code>notescope_info</code>。应显示 <code>version=1.0.3.6</code>、<code>ai_review_limit_percent=8</code>、<code>r8.state=ready</code> 和 <code>r16.state=ready</code>。分析视频时，<code>notescope_ready</code> 中 <code>model_profile.r16.tested=10</code> 表示 10 个 R16 网络通过运行自检。自定义基础模型不会混用这两组补判网络。设置 <code>NOTESCOPE_R16_MODELS=off</code> 可单独停用 R16。</p>
+<p><strong>如何升级。</strong> 首次使用请下载对应系统完整版并启用模型。装过基础模型的 Windows 玩家可直接用本版 Windows 程序更新包。保留解压后的目录结构，运行 Codex 或 DSH 安装入口，R8 和 R16 分别装到用户目录下的 <code>.notescope/r8-g11</code> 与 <code>.notescope/r16-optical</code>。原有 <code>.notescope/models</code> 中的 14 个基础网络和 DX 参数保留。使用 DSHA 或其他客户端时，请用新版 <code>setup.py models</code> 重新导入 v1.0.3.7 完整包。</p>
+<p><strong>如何确认生效。</strong> 更新后重启客户端并新建会话，查看 <code>notescope_info</code>。应显示 <code>version=1.0.3.7</code>、<code>ai_review_limit_percent=8</code>、<code>r8.state=ready</code> 和 <code>r16.state=ready</code>。分析视频时，<code>notescope_ready</code> 中 <code>model_profile.r16.tested=10</code> 表示 10 个 R16 网络通过运行自检。自定义基础模型不会混用这两组补判网络。设置 <code>NOTESCOPE_R16_MODELS=off</code> 可单独停用 R16。</p>
 <h3 id="训练和复测分别说明了什么">训练和复测分别说明了什么</h3>
 <ul>
 <li><strong>训练选型。</strong> 54 条手元、8,180 颗不同训练音符。R8 按曲目分组复测，从初始阶段 6,852 / 7,179 同级提高到第 11 阶段组合 7,078 / 7,179（98.59%），其中已知 MISS 从 83 / 111 提高到 100 / 111。末阶段多出一处密集段错级，所以选择第 7–11 阶段组合。</li>
@@ -216,7 +223,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 <li><strong>仍需验证。</strong> 上述视频都参与过开发。98.59% 是训练分组结果，两版没有各自在同一批新原片上跑盲测。离线重放没有加入对话 AI 的补判，实际结果还受取景、帧率、遮挡和所用模型影响。见 <a href="supplements/r8/README.md">R8 模型与测量方法</a>。</li>
 </ul>
 <h2 id="取景-认歌与查谱">取景、认歌与查谱</h2>
-<p><strong>已装过判定模型的 Windows 玩家</strong>　推荐下载 <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Windows-Cards.zip">带多语言读字的程序更新包</a>。解压后先看 <code>START-HERE.txt</code>。更新插件、重启客户端并新建会话，请它查看 <code>notescope_info</code>。版本应为 <code>1.0.3.6</code>，<code>song_lookup.revision</code> 为 <code>1</code>，<code>card_reader_revision</code> 为 <code>2</code>。旧复盘不会自动重算。</p>
+<p><strong>已装过判定模型的 Windows 玩家</strong>　推荐下载 <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Windows-Cards.zip">带多语言读字的程序更新包</a>。解压后先看 <code>START-HERE.txt</code>。更新插件、重启客户端并新建会话，请它查看 <code>notescope_info</code>。版本应为 <code>1.0.3.7</code>，<code>song_lookup.revision</code> 为 <code>1</code>，<code>card_reader_revision</code> 为 <code>2</code>。旧复盘不会自动重算。</p>
 <ol>
 <li><strong>开场保留曲名卡所在的圆屏。</strong> 竖拍时同一张图保留顶屏、圆屏和下方留边。定位不可靠会保留整帧。开场摆过手机时，同一轮可以补看开场和结算附近的六张全幅图。双画面若无法分清，先对照样帧确认手元和内录的位置。可以只告诉助手一部分曲名，再核对候选。单字或纯数字需在不同画面重复读到才会作为本机读字候选，玩家也可直接提供曲名。</li>
 <li><strong>认到曲名后继续核对谱面。</strong> 默认先查国服，缺少对应曲目、谱种或难度再查日服。Simai 缺正文、读取失败或物量不符时，会按已验证的谱面 ID 核对 WMC 的同谱文本。没有国服编号的日服曲可再查所属版本的公开目录。曲师栏为空的国服曲还要交叉核对同曲其他难度。总物量和 TAP、HOLD、SLIDE、TOUCH、BREAK 五类数量必须全部一致。仍有冲突就停止，不补造音符，也不替换玩家指定的本地谱面。</li>
@@ -226,7 +233,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 <p><strong>查谱例子</strong>　《Latent Kingdom》DX EXPERT 的首份文本解析到 529 颗 TAP，总计 781 颗，和曲库不一致。新版对相同 ID 11612 另取公开谱面文本，读出 TAP 530、HOLD 99、SLIDE 39、TOUCH 46、BREAK 68，共 782 颗。通过分项检查后仍要确认校时。查谱未通过时，逐颗判定还没有开始。</p>
 <p><strong>遇到同名或地区差异</strong>　例如《Link》有两张标准紫谱。请对照曲师、BPM 和物量确认编号，查谱时再传 <code>chart_id</code>。无标题曲可用已核实的国服谱面 ID 配合谱种和难度。确认玩的是日服可以指定 <code>chart_region=jp</code>，国服指定 <code>chart_region=cn</code>。不同编号或指定地区的谱面分别缓存。出现冲突时不会自动切换地区来凑数。</p>
 <p><strong>遇到认歌问题</strong>　可以把原图里的完整曲名、谱种和难度告诉助手，继续当前这轮。准备编号闲置 30 分钟会过期。仅分享版本、模型自检摘要、错误码和谱面分项即可，不必公开原片、游戏账号或本机路径。独立查谱自检工具能在没有手元的情况下验证三张指定谱面并检查缓存。</p>
-<p><strong>日文、单字和混合曲名</strong>　请确认 <code>song_lookup.card_reader_revision=2</code>。<a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Cards.zip">多语言读字包 Cards</a> 需要单独下载，Windows-Cards 组合包已附带。完整解压后，Windows 打开 <code>Cards/Enable-Cards.cmd</code>。macOS 和 Linux 使用插件实际运行的 Python。使用本版自带安装器的玩家可在解压目录运行 <code>~/.notescope/runtime/v1.0.3.6/bin/python -B Cards/enable_cards.py --enable --prompt-deps</code>。已安装 RapidOCR 时可离线启用。没有安装时会先询问，确认后才会用 pip 安装到当前环境。不要在一个 Python 环境混装不同的 OpenCV 或 ONNX Runtime 发行包。</p>
+<p><strong>日文、单字和混合曲名</strong>　请确认 <code>song_lookup.card_reader_revision=2</code>。<a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Cards.zip">多语言读字包 Cards</a> 需要单独下载，Windows-Cards 组合包已附带。完整解压后，Windows 打开 <code>Cards/Enable-Cards.cmd</code>。macOS 和 Linux 使用插件实际运行的 Python。使用本版自带安装器的玩家可在解压目录运行 <code>~/.notescope/runtime/v1.0.3.7/bin/python -B Cards/enable_cards.py --enable --prompt-deps</code>。已安装 RapidOCR 时可离线启用。没有安装时会先询问，确认后才会用 pip 安装到当前环境。不要在一个 Python 环境混装不同的 OpenCV 或 ONNX Runtime 发行包。</p>
 <p>查看 <code>song_lookup.card_reader_installed=true</code> 和 <code>multilingual_weights=verified</code>。前者说明可找到读字依赖，后者说明本机的多语言权重与指定文件一致。缺少附加权重时仍可使用 RapidOCR 自带识别器。缺少依赖、30 秒超时或手元没有完整曲名卡时，请补看原画或提供部分曲名。两个汉字或假名也可以查候选。相似假名或缺字只用于提示，确认前不能用来选谱或判分。此读字组件单独提供，不计入 39 个判定与研究网络。</p>
 <p><strong>如何继续认曲</strong>　沿用原视频和 <code>test_id</code> 调用 <code>notescope_chart</code>。传 <code>replay=title</code> 补看曲名卡。另一次传 <code>identify=true</code> 查候选，可附部分 <code>title</code>。省略曲名时仅在本机试读曲名卡，缺少 RapidOCR 仍能补图和按文字查曲。回传的 <code>card_hints</code> 仅是画面提示，曲名、谱种和难度都需确认。选好后省略 <code>identify</code> 和 <code>replay</code>，传完整曲名、谱种、难度和机位查谱校时。更换谱面后使用最新的 <code>test_args</code>。</p>
 <h2 id="星星尾出现-too-late-为什么还在待核">星星尾出现 TOO LATE，为什么还在待核？</h2>
@@ -254,12 +261,12 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 </tbody>
 </table></div>
 <p>普通星星和 WiFi 星星都能复查。即使只有一条星星尾待核，程序也可以在三段同步检查都通过后，去另一侧的手元找证据。星头与尾巴各自计分，同拍按键不会代替星星尾。时间戳重复、只有一帧、两路证据冲突或叠星归属不清时，不会凭颜色或顶屏分差补判。</p>
-<p><strong>已有模型的玩家只需更新程序。</strong> 重启客户端，新建对话，确认 <code>notescope_info</code> 显示 <code>1.0.3.6</code>，<code>tail_feedback.revision</code> 为 <code>1</code> 且 <code>tail_feedback.opencv</code> 为 <code>true</code>。保留旧工程，附上<strong>原视频</strong>重新运行 <code>/ns test</code>。要查某一颗为什么待核，按 Note 编号查看 <code>inference.csv</code> 的「模型证据」和「待核原因」。实际扣分写在 <code>events.csv</code>。</p>
+<p><strong>已有模型的玩家只需更新程序。</strong> 重启客户端，新建对话，确认 <code>notescope_info</code> 显示 <code>1.0.3.7</code>，<code>tail_feedback.revision</code> 为 <code>1</code> 且 <code>tail_feedback.opencv</code> 为 <code>true</code>。保留旧工程，附上<strong>原视频</strong>重新运行 <code>/ns test</code>。要查某一颗为什么待核，按 Note 编号查看 <code>inference.csv</code> 的「模型证据」和「待核原因」。实际扣分写在 <code>events.csv</code>。</p>
 <p><a href="app/clients/cards/README.md">多语言组件与启用说明</a> · <a href="tests/verify_tail_synthetic.py">复现星星尾合成测试</a> · <a href="app/CHANGELOG.md">本版更新记录</a></p>
 <h2 id="找到了谱-为什么大部分音符还待核">找到了谱，为什么大部分音符还待核？</h2>
 <p><strong>对上谱面只说明知道哪一拍该打哪颗。</strong> 要知道这颗打成了什么，还得看画面里的判定字、按键灯或命中特效。旧版遇到内录和手元同屏时，可能只读到了缺字的内录。没有确认掉分时，旧画面会停在 101%，容易让人误以为打出了满分。</p>
 <p>现在，内录里大量按键读不到字时，程序会分别检查开头、中间和结尾的两路画面。位置和时间都对得上，才用实体手元补查。原来已判的音符保持不变，两边都看不清或证据冲突的音符继续待核。<strong>至少一半音符待核时，视频显示判定覆盖率和待核数，网页与总结图标明达成率未知。</strong> 覆盖率只说明有多少音符得到了判定，不能用来推算准确率。</p>
-<p><strong>检查旧复盘</strong>　旧成片不会自动重算。要查看原有结果，下载<a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Dual-Check.zip">双画面检查工具</a>。解压后用 <code>NoteScope-Check-Review.html</code> 打开旧复盘网页或推理明细。有原工程和原视频时还可用 <code>Check.cmd</code> 做本地对照。无需上传手元。</p>
+<p><strong>检查旧复盘</strong>　旧成片不会自动重算。要查看原有结果，下载<a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Dual-Check.zip">双画面检查工具</a>。解压后用 <code>NoteScope-Check-Review.html</code> 打开旧复盘网页或推理明细。有原工程和原视频时还可用 <code>Check.cmd</code> 做本地对照。无需上传手元。</p>
 <p><a href="tools/dual_check/README.md">双画面检查工具说明</a> · <a href="tests/verify_dual_synthetic.py">可复现的合成测试</a></p>
 <h2 id="自动查谱与更多客户端">自动查谱与更多客户端</h2>
 <p><strong>国服没有这张谱时，NoteScope 会接着查日服。</strong> 例如《LAMIA》的 DX MASTER 直接在国服找到，999 颗。《ヤミナベ!!!!》的 DX MASTER 转到日服，1,006 颗。输入方式和以前一样，曲名里的感叹号和副标题要保留。已有 v1.0.1 模型可以继续用。</p>
@@ -277,11 +284,11 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 </tr>
 <tr>
 <td>安卓 DSHA</td>
-<td><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-DSHA-preview.zip">DSHA 预览包</a> · 导入插件 ZIP 后用 <code>/ns doctor</code> 检查环境</td>
+<td><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-DSHA-preview.zip">DSHA 预览包</a> · 导入插件 ZIP 后用 <code>/ns doctor</code> 检查环境</td>
 </tr>
 <tr>
 <td>Google Antigravity</td>
-<td><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Antigravity-preview.zip">Antigravity 与通用 MCP 预览包</a> · 按包内说明检查依赖和安装插件</td>
+<td><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Antigravity-preview.zip">Antigravity 与通用 MCP 预览包</a> · 按包内说明检查依赖和安装插件</td>
 </tr>
 <tr>
 <td>Claude Code、Cursor、GitHub Copilot、TRAE</td>
@@ -289,11 +296,11 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 </tr>
 <tr>
 <td>卡在找谱面</td>
-<td><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Codex-Chart-Check.zip">查谱自检工具</a> · 不需要手元。要检查当前对话加载的插件，可请它只调用 <code>notescope_info</code>，确认 <code>version</code> 为 <code>1.0.3.6</code>、<code>chart_regions</code> 为 <code>[&quot;cn&quot;,&quot;jp&quot;]</code></td>
+<td><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Codex-Chart-Check.zip">查谱自检工具</a> · 不需要手元。要检查当前对话加载的插件，可请它只调用 <code>notescope_info</code>，确认 <code>version</code> 为 <code>1.0.3.7</code>、<code>chart_regions</code> 为 <code>[&quot;cn&quot;,&quot;jp&quot;]</code></td>
 </tr>
 </tbody>
 </table></div>
-<p><a href="app/clients/README.md">其他客户端说明</a>包含模型导入、安装步骤与验证范围。预览包不带模型。DSHA 尚未验证安卓真机。通用 MCP 客户端已测试配置命令和工具接口，菜单与斜杠命令取决于客户端。DSH、DSHA 和 Antigravity 的插件清单用兼容 SemVer 的 <code>1.0.3+6</code>，程序自检显示 <code>1.0.3.6</code>。</p>
+<p><a href="app/clients/README.md">其他客户端说明</a>包含模型导入、安装步骤与验证范围。预览包不带模型。DSHA 尚未验证安卓真机。通用 MCP 客户端已测试配置命令和工具接口，菜单与斜杠命令取决于客户端。DSH、DSHA 和 Antigravity 的插件清单用兼容 SemVer 的 <code>1.0.3+7</code>，程序自检显示 <code>1.0.3.7</code>。</p>
 <p><strong>查谱实测</strong>　按 2026 年 12 月 25 日的<a href="https://maimai.sega.jp/song/">日服曲目表</a>筛选版本号 27000 至 27008 的曲目，去掉宴会场，得到 47 首歌、48 张常规 MASTER 谱。Codex 与 DSH 分别用相同的页面快照核验，42 张通过，4 张正文为空，2 张分项数量冲突。测试用曲《Elusive Enforcer》DX MASTER 定数 13.9，五项共 999 颗，已通过。这个结果衡量当时能否取得并核实谱面，不能用来估算手元判定准确率。</p>
 <h2 id="沿用-v1-0-1-的-r6-1-模型">沿用 v1.0.1 的 R6.1 模型</h2>
 <p><strong>手挡住判定字时，可以请两套本地网络再看一遍。</strong> 在符合条件的整曲、双画面或片段独立测试的交互网页里展开「R6.1 待核建议」，点击时间回看。新版会在判定前后找 18 个时间点，检查两套模型是否读到同一档、是否有两帧支持，以及同键连打会不会把上一颗的字样算到下一颗。建议仍标待核，不改视频、分数、连击或训练库。</p>
@@ -320,11 +327,11 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 </tr>
 </tbody>
 </table></div>
-<p>只用一端时将 <code>both</code> 改为 <code>codex</code> 或 <code>dsh</code>。新手可直接用安装菜单。重启客户端，新建会话，检查 <code>notescope_info</code> 显示 <code>1.0.3.6</code> 且 <code>r61.state</code> 为 <code>enabled</code>。<code>NOTESCOPE_R61_MODELS=off</code> 可关闭，原模型目录不变。R6.1 建议仍需单独启用。旧版同名预览如果仍留在客户端，请重新安装并检查 <code>r61</code> 字段。</p>
+<p>只用一端时将 <code>both</code> 改为 <code>codex</code> 或 <code>dsh</code>。新手可直接用安装菜单。重启客户端，新建会话，检查 <code>notescope_info</code> 显示 <code>1.0.3.7</code> 且 <code>r61.state</code> 为 <code>enabled</code>。<code>NOTESCOPE_R61_MODELS=off</code> 可关闭，原模型目录不变。R6.1 建议仍需单独启用。旧版同名预览如果仍留在客户端，请重新安装并检查 <code>r61</code> 字段。</p>
 <p><strong>模型训练记录</strong>　截至本轮冻结，54 条手元中历轮共有 42 条入训。最新的判定字网络用了 40 条、24 首曲目、5,906 颗核读标注。遮挡轨迹网络从 2,590 颗真实音符构造 10,916 种遮挡情形。</p>
 <p><strong>完整实验的盲测</strong>　3 条新手元抽样 432 颗，排除 76 颗看不清的音符。可读样本同档从 340/356 增至 347/356（97.47%），掉分同档从 41/45 增至 44/45，全曲待核从 158/2,622 降至 140/2,622（5.34%）。标签由 AI 逐帧核读，尚未人工逐颗签核。完整实验使用另行校准的局内读数，公开插件只给判定字建议。这组成绩不能当作插件的整曲准确率。</p>
 <p><a href="supplements/r6.1/README.md">模型、训练原理和局限</a> · <a href="supplements/r6.1/networks.json">网络接口与摘要</a> · <a href="supplements/r6.1/evaluation.json">汇总评测</a> · <a href="supplements/r6.1/parameters/">可编辑参数</a> · <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.0">升级前的 v1.0.0</a></p>
-<p><strong>Windows 上装过旧版的玩家</strong>　已有模型可以继续用。解压程序更新包，运行 <code>Codex/Install.cmd</code> 或 <code>DSH/Install-DSH.cmd</code>，重启客户端并新建对话。请 AI 调用 <code>notescope_info</code>，确认版本为 <code>1.0.3.6</code> 且 <code>chart_regions</code> 包含 <code>cn</code> 和 <code>jp</code>。若仍显示旧版，先核对本次安装的客户端和插件目录。</p>
+<p><strong>Windows 上装过旧版的玩家</strong>　已有模型可以继续用。解压程序更新包，运行 <code>Codex/Install.cmd</code> 或 <code>DSH/Install-DSH.cmd</code>，重启客户端并新建对话。请 AI 调用 <code>notescope_info</code>，确认版本为 <code>1.0.3.7</code> 且 <code>chart_regions</code> 包含 <code>cn</code> 和 <code>jp</code>。若仍显示旧版，先核对本次安装的客户端和插件目录。</p>
 <p><strong>找谱和对音</strong>　确认曲名、谱种和难度后，程序会自动找公开谱面，核对各类音符数量，再存到电脑里。下次可以直接用。看图、查谱、校时没有固定次数上限。默认只统计 AI 用量，想限制这一次的消耗才在命令末尾加 <code>budget:N</code>。</p>
 <h2 id="快速开始">快速开始</h2>
 <h3 id="装好后-第一把怎么复盘">装好后，第一把怎么复盘</h3>
@@ -377,42 +384,42 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 <tbody>
 <tr>
 <td>macOS 复盘</td>
-<td><code>NoteScope-v1.0.3.6-Open-macOS.zip</code></td>
+<td><code>NoteScope-v1.0.3.7-Open-macOS.zip</code></td>
 <td>用 <code>sh install.command</code> 选择安装 Codex 或 DSH，附公开模型与训练工具</td>
 </tr>
 <tr>
 <td>Linux 复盘</td>
-<td><code>NoteScope-v1.0.3.6-Open-Linux.tar.gz</code></td>
+<td><code>NoteScope-v1.0.3.7-Open-Linux.tar.gz</code></td>
 <td>用 <code>sh install.sh</code> 选择安装 Codex 或 DSH，附公开模型与训练工具</td>
 </tr>
 <tr>
 <td>第一次在 Windows 上用本地模型判掉分</td>
-<td><code>NoteScope-v1.0.3.6-Open-Windows.zip</code></td>
+<td><code>NoteScope-v1.0.3.7-Open-Windows.zip</code></td>
 <td><code>app/</code> 有双端程序，<code>models/</code> 有判定模型，<code>training/</code> 有训练代码和数值参数，<code>data/</code> 有统计与合成样例</td>
 </tr>
 <tr>
 <td>Windows 上查看代码或更新已有模型的插件</td>
-<td><code>NoteScope-v1.0.3.6-Windows.zip</code></td>
+<td><code>NoteScope-v1.0.3.7-Windows.zip</code></td>
 <td>双端程序、R8 和 R16 运行权重及对应代码。基础网络与 DX 参数沿用原安装</td>
 </tr>
 <tr>
 <td>Windows 已有判定模型，想加强认歌</td>
-<td><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Windows-Cards.zip">Windows-Cards.zip</a></td>
+<td><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Windows-Cards.zip">Windows-Cards.zip</a></td>
 <td>两端程序、查谱自检和可选中日英读字组件，原有判定模型继续用</td>
 </tr>
 <tr>
-<td>给现有 v1.0.3.6 单独增加多语言曲名卡</td>
-<td><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.6/NoteScope-v1.0.3.6-Cards.zip">Cards.zip</a></td>
+<td>给现有 v1.0.3.7 单独增加多语言曲名卡</td>
+<td><a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/download/v1.0.3.7/NoteScope-v1.0.3.7-Cards.zip">Cards.zip</a></td>
 <td>只用于读曲名。先安装插件和依赖，再启用</td>
 </tr>
 <tr>
 <td>只研究 R6.1 模型</td>
-<td><code>NoteScope-v1.0.3.6-Models-R6.1.zip</code></td>
+<td><code>NoteScope-v1.0.3.7-Models-R6.1.zip</code></td>
 <td>15 个辅助网络、数值参数、结构、验证、微调与导出代码。无需登录</td>
 </tr>
 <tr>
 <td>双画面大量待核或星星尾缺字</td>
-<td><code>NoteScope-v1.0.3.6-Dual-Check.zip</code></td>
+<td><code>NoteScope-v1.0.3.7-Dual-Check.zip</code></td>
 <td>可离线读旧复盘网页或明细。有原工程和原视频时，还能比较两路画面</td>
 </tr>
 <tr>
@@ -425,7 +432,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 <p>整个流程不需要原作者的训练库。自检使用合成音画，不用登录 Codex 或 DeepSeek，也不会启动真实视频任务。Windows 下载后先用 <code>Get-FileHash -Algorithm SHA256 文件名</code> 对照可信渠道给出的校验值，完整解压到长期保留的目录。对来源不明的模型和安装器不要直接运行。</p>
 <h2 id="macos-和-linux-安装">macOS 和 Linux 安装</h2>
 <p>先下载对应系统的完整包，解压到普通用户可写的目录，打开终端并进入解压后的文件夹。两个包都能安装 Codex、DeepSeek Harness（DSH）或两者。程序会把运行用的插件和 Python 依赖保存在当前用户目录。安装后可以移走下载目录，保留压缩包方便以后检查和卸载。</p>
-<p><strong>平台测试</strong>　此前在苹果芯片的 Mac 和 Ubuntu 24.04 的 x86-64 环境中，使用 Python 3.12、Codex CLI 0.171.0 和 DSH 0.3.0-rc.4 的 Web 配置。验证包括安装、重复安装、移动解压目录、当时版本的两端工具、中文画面、Simai 读谱、公开权重推理、合成视频混音导出和卸载。测试没用私人手元或付费模型。其他环境的验证情况及运行日志见<a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.3.6">本次发布记录</a>。</p>
+<p><strong>平台测试</strong>　此前在苹果芯片的 Mac 和 Ubuntu 24.04 的 x86-64 环境中，使用 Python 3.12、Codex CLI 0.171.0 和 DSH 0.3.0-rc.4 的 Web 配置。验证包括安装、重复安装、移动解压目录、当时版本的两端工具、中文画面、Simai 读谱、公开权重推理、合成视频混音导出和卸载。测试没用私人手元或付费模型。其他环境的验证情况及运行日志见<a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.3.7">本次发布记录</a>。</p>
 <h3 id="准备命令行工具">准备命令行工具</h3>
 <ul>
 <li>准备 64 位 Python 3.12（含 <code>venv</code> 和 <code>pip</code>）、Node.js 24.22.3 或更新的 24.x 版本、含 libx264 和 AAC 的 FFmpeg 以及 ffprobe。确认 <code>node --version</code>、<code>ffmpeg -version</code>、<code>ffprobe -version</code> 在当前终端有输出。</li>
@@ -437,7 +444,7 @@ svg text{font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-weight:7
 npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 </code></pre>
 <h3 id="选择一个插件或两端都装">选择一个插件或两端都装</h3>
-<p>在下载目录用 <code>shasum -a 256 NoteScope-v1.0.3.6-Open-macOS.zip</code> 或 <code>sha256sum NoteScope-v1.0.3.6-Open-Linux.tar.gz</code> 对照发布页的 <code>SHA256SUMS.txt</code>。下面的命令从解压后的目录运行。直接执行第一列的命令会显示中文菜单。</p>
+<p>在下载目录用 <code>shasum -a 256 NoteScope-v1.0.3.7-Open-macOS.zip</code> 或 <code>sha256sum NoteScope-v1.0.3.7-Open-Linux.tar.gz</code> 对照发布页的 <code>SHA256SUMS.txt</code>。下面的命令从解压后的目录运行。直接执行第一列的命令会显示中文菜单。</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>
@@ -463,7 +470,7 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 <li>想两端都装，把 <code>codex</code> 或 <code>dsh</code> 换成 <code>both</code>。只装插件、继续用自己的模型时去掉 <code>--models</code>。不要用 <code>sudo</code> 启动 NoteScope。安装器首次联网下载 Python 依赖，随后用合成样例自检，再注册插件。指定解释器时可设置 <code>NOTESCOPE_PYTHON</code> 为 Python 的绝对路径。</li>
 <li>DSH 默认安装到 <code>web</code>。这套命令适合在当前电脑运行的 DSH Web，远程服务器的 DSH 无法直接读取你电脑里的视频。已安装且初始化 DSH 桌面版时，先退出桌面版，使用它提供的命令行，加 <code>--profile desktop</code>。已有的 <code>tui</code> 配置可选 <code>--profile tui</code>。检查和卸载时要选择同一个配置。</li>
 <li>重启客户端并新建对话，选能看图的模型。附上视频说「分析手元」，或在 DSH 发送 <code>/ns test</code>。</li>
-<li>安装器只启用经过清单验证的公开模型。在 <code>~/.notescope/models</code> 找到另一套文件时会保留并停止。已有 <code>NOTESCOPE_JUDGE_MODEL</code> 或 <code>NOTESCOPE_DX_MODEL</code> 时这些变量优先。各插件安装到 <code>~/.notescope/plugins</code>，独立 Python 环境在 <code>~/.notescope/runtime/v1.0.3.6</code>。安装器不更改系统 Python。</li>
+<li>安装器只启用经过清单验证的公开模型。在 <code>~/.notescope/models</code> 找到另一套文件时会保留并停止。已有 <code>NOTESCOPE_JUDGE_MODEL</code> 或 <code>NOTESCOPE_DX_MODEL</code> 时这些变量优先。各插件安装到 <code>~/.notescope/plugins</code>，独立 Python 环境在 <code>~/.notescope/runtime/v1.0.3.7</code>。安装器不更改系统 Python。</li>
 </ul>
 <h3 id="检查和卸载">检查和卸载</h3>
 <div class="tablewrap"><table>
@@ -497,7 +504,7 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.4 pnpm@11.28.5
 </tr>
 </tbody>
 </table></div>
-<p>只移除一端时把 <code>both</code> 改为 <code>codex</code> 或 <code>dsh</code>。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。安装器已包含本地判定和辅助读字所需的 ONNX Runtime、OpenCV 与 RapidOCR。需要其他可选组件时，使用 <code>~/.notescope/runtime/v1.0.3.6/bin/python -m pip</code> 管理同一个环境。</p>
+<p>只移除一端时把 <code>both</code> 改为 <code>codex</code> 或 <code>dsh</code>。卸载不会清理模型、训练库、工程、下载、运行环境或本地版本副本。安装器已包含本地判定和辅助读字所需的 ONNX Runtime、OpenCV 与 RapidOCR。需要其他可选组件时，使用 <code>~/.notescope/runtime/v1.0.3.7/bin/python -m pip</code> 管理同一个环境。</p>
 <p><strong>从源码使用</strong>　可用 <code>sh ports/install.sh</code> 打开同一菜单。macOS 和 Linux 完整包还在顶层提供各自的安装入口。旧版仍可到 <a href="https://github.com/chuxinqwqmiao-maker/NoteScope-For-MAIMAIDX/releases/tag/v1.0.0">v1.0.0 发布页</a> 获取。</p>
 <h2 id="windows-安装">Windows 安装</h2>
 <h3 id="准备环境">准备环境</h3>
@@ -552,7 +559,7 @@ $env:NOTESCOPE_DX_MODEL = (Resolve-Path .\models\dx-simple.npz).Path
 </tr>
 </tbody>
 </table></div>
-<p>任选一端即可。两个客户端分别安装，各有入口和运行配置。安装器首次运行可能调用 pip，更新前保留旧配置与自改源码。用 <code>notescope_info</code> 或客户端帮助确认加载的版本为 <strong>v1.0.3.6</strong>。Codex 由 <code>ns</code> 技能调用工具，直接说需求即可。下文的斜杠命令适用于 DSH。</p>
+<p>任选一端即可。两个客户端分别安装，各有入口和运行配置。安装器首次运行可能调用 pip，更新前保留旧配置与自改源码。用 <code>notescope_info</code> 或客户端帮助确认加载的版本为 <strong>v1.0.3.7</strong>。Codex 由 <code>ns</code> 技能调用工具，直接说需求即可。下文的斜杠命令适用于 DSH。</p>
 <h2 id="怎样开始复盘">怎样开始复盘</h2>
 <div class="tablewrap"><table>
 <thead>
@@ -745,7 +752,7 @@ $env:NOTESCOPE_DX_MODEL = (Resolve-Path .\models\dx-simple.npz).Path
 </ul>
 <h3 id="工程文件和对外分享">工程文件和对外分享</h3>
 <p><strong>等成片时不用反复问 AI。</strong> 视频由你的电脑生成。独立测试查进度时，插件会在本机等一会儿，完成或停止后立即返回。DSH 单次最多等 120 秒，Codex 默认最多等 20 秒。这个时间只影响多久更新一次进度，不会中断导出。查询等待和视频编码会同时发生，看报告时不用把两段时间相加。</p>
-<p>独立测试正式导出后，先看 <code>曲名-review</code> 文件夹。视频和网页同名，挪位置时一起移动。<code>曲名-review.zip</code> 只装这两个文件，方便发给朋友。安装了 Python 的 Playwright 和可用的 Chromium、Edge 或 Chrome 时，还会尝试在本机保存 <code>曲名-review.png</code>。没有自动出图时，打开网页点“保存总结图”即可，也可以先筛选判定再保存。</p>
+<p>独立测试正式导出后，先看 <code>曲名-review</code> 文件夹。视频和网页同名，挪位置时一起移动。<code>曲名-review.zip</code> 只装这两个文件，方便发给朋友。程序还会用 Pillow 在本机保存 <code>曲名-review.png</code>，无需另装浏览器。没有自动出图时，打开网页点“保存总结图”即可，也可以先筛选判定再保存。</p>
 <div class="tablewrap"><table>
 <thead>
 <tr>

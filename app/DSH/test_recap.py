@@ -375,6 +375,75 @@ def check_share():
             assert all(name.endswith((".mp4", ".html")) for name in z.namelist())
 
 
+def check_offline_summary():
+    import arcade
+    from PIL import Image
+    from unittest.mock import patch
+
+    project = dict(make(), mirror="both", video_mirror="left-right", difficulty="DX MASTER 14+",
+                   chart_id=11549, title="本机测试 </script> # 曲名",
+                   model_review=dict(mode="test", low_coverage=False, coverage=5/6))
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        recap.write_page(folder, project, 0, 14, 6)
+        html = (folder / "review.html").read_text("utf8")
+        data = json.JSONDecoder().raw_decode(html.split("const data=", 1)[1])[0]
+        total, step, bins, top, weak = recap._poster_groups(data)
+        assert step == 5 and len(bins) == 3 and top and not weak
+        assert total["pending"] == 1 and total["drops"] == 4
+        assert total["layers"]["PERFECT"] == .375
+        assert all(b["hi"] > b["lo"] for b in bins[:2])  # Separate members of one BREAK group.
+        assert bins[1]["pending"] == 1 and bins[1]["drops"] == 1
+
+        (folder / "NoteScope.mp4").write_bytes(b"synthetic only")
+        with patch.dict(sys.modules, {"playwright": None, "playwright.sync_api": None}), \
+                patch("subprocess.Popen", side_effect=AssertionError("no browser")), \
+                patch.object(arcade, "txt", wraps=arcade.txt) as drawn:
+            viewer = recap.write_test_viewer(folder, project["title"])
+        assert "summary" in viewer and "summary_warning" not in viewer, viewer
+        png = Path(viewer["summary"])
+        assert png == folder.resolve() / (data["fileStem"] + ".png")
+        with Image.open(png) as im:
+            assert im.format == "PNG" and im.size == (1680, 1210)
+            im.load()
+            assert im.getpixel((565, 68)) == (186, 248, 241)  # Game mirror badge.
+            assert im.getpixel((940, 429)) == (115, 89, 187)  # Pending marker.
+            assert (240, 150, 34) in im.crop((204, 443, 1578, 600)).getdata()
+        labels = [str(call.args[3]) for call in drawn.call_args_list]
+        assert {"谱面镜像 · 全反", "DX", "11549", "6", "4 颗", "1 颗", "模型独立测试 · 未核分"} <= set(labels)
+        assert not any("左右反" in label for label in labels)
+        (folder / "viewer.json").write_text(json.dumps(viewer), "utf8")
+        assert recap.checked_test_viewer(folder, project["title"]) == viewer
+        before = png.read_bytes()
+        try:
+            recap._save_summary(html, png)
+        except FileExistsError:
+            pass
+        else:
+            raise AssertionError("preserve an existing summary")
+        assert png.read_bytes() == before
+
+        # Sparse coverage must never turn into an achievement or a zero loss claim.
+        project["model_review"].update(low_coverage=True, coverage=0)
+        project["events"] = [e for e in project["events"] if e.get("pending")]
+        project["achievement"] = 101.
+        recap.write_page(folder, project, 5, 5, 3)
+        with patch.object(arcade, "txt", wraps=arcade.txt) as drawn:
+            recap._save_summary((folder / "review.html").read_text("utf8"), folder / "sparse.png")
+        labels = [str(call.args[3]) for call in drawn.call_args_list]
+        assert {"判定覆盖率，达成率未知", "0.0%", "待核，损失未知", "3 / 6"} <= set(labels)
+        assert "Achievement" not in labels and "101.0000%" not in labels and "0.0000%" not in labels
+
+        # Exclude pending notes from the configuration ranking's denominator.
+        data["timeline"]["counts"] = {"单点": 13}
+        sample = dict(cfg="单点", t=1, grade="GOOD", pending=False, bounds=[.1, .1])
+        data["events"] = [sample]*3 + [dict(sample, pending=True)]
+        weak = recap._poster_groups(data)[4]
+        assert weak[0]["seen"] == 12 and weak[0]["ratio"] == .25
+        data["timeline"]["counts"]["单点"] = 12
+        assert not recap._poster_groups(data)[4]
+
+
 def check_page():
     p = make()
     before = json.dumps(p)
@@ -408,6 +477,7 @@ if __name__ == "__main__":
     check_patterns()
     check_page()
     check_share()
+    check_offline_summary()
     check_header()
     check_mirror_badges()
     check_local_assets()

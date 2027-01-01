@@ -60,8 +60,27 @@ def slot(n,centers):
     r={'B':.184,'E':.259,'D':.36}.get(zone[:1],.348)
     return .5+r*math.sin(math.radians(a)),.5-r*math.cos(math.radians(a)),a
 
-def source_rect(area,u,v,radius,video_mirror):
+def _source_plane(quad):
+    import cv2
+    import numpy as np
+    return cv2.getPerspectiveTransform(np.float32([[0,0],[1,0],[0,1],[1,1]]),
+                                       np.float32(quad).reshape(4,2))
+
+
+def source_rect(area,u,v,radius,video_mirror,plane=None):
     # Tiles are rectified, but evidence rectangles address the original frame.
+    if plane is not None:
+        # The plane already includes video_mirror. Bound the rectified tile
+        # in source coordinates, not in the old ellipse around the housing.
+        import numpy as np
+        import cv2
+        square=np.float32([[0,0],[1,0],[0,1],[1,1]])
+        patch=(square*2-1)*radius+np.float32([u,v])
+        points=cv2.perspectiveTransform(patch[None],plane)[0].clip(0.,1.)
+        lo=points.min(0)
+        size=points.max(0)-lo
+        if min(size)>=.001:
+            return np.r_[lo,size].tolist()
     l,t,w,h=area
     mask=core.mirror_mask(video_mirror)
     if mask&1:u=1-u
@@ -76,6 +95,8 @@ def make_rows(m,p,view,x):
         raise ValueError('centers 需要 8 组相对取景框的 x,y,转正角度')
     area=view['capture'] or view['ring']
     video_mirror=view.get('video_mirror','none')
+    oblique=(view.get('marker_fit') or {}).get('method')=='oblique_dots'
+    plane=_source_plane(view['quad']) if oblique else None
     placed=[]
     for idx,n in enumerate(p['notes'],1):
         q=core.judgement_time(p,n)
@@ -90,9 +111,11 @@ def make_rows(m,p,view,x):
         # All chart positions are shown, including normal notes and hidden labels.
         times=[round(max(start,min(max(start,stop-.035),q+dt)),4) for dt in (-.035,.06,.155)]
         radius=.27 if slide_review.tail(n) else .23 if n.get('zone') or n['type']=='touch' else .205
-        rect=source_rect(area,u,v,radius,video_mirror)
+        rect=source_rect(area,u,v,radius,video_mirror,plane)
         label=n.get('zone') or ('?' if n['type']=='touch' else str(n['k']))
         rows.append(dict(i=idx,q=q,u=u,v=v,a=a,times=times,rect=rect,scale=radius,quad=view.get('quad'),kind=n['type'].upper(),label=label))
+    if plane is not None:
+        for row in rows:row['oblique']=True
     slide_review.attach(rows,p['notes'])
     # Track same-lane effects across page boundaries. Keep the shorter text window for TAP/BREAK.
     recent={}
@@ -222,10 +245,11 @@ def locate_letters(job, options, net):
                               lanes=len(set(agree)),median_y=round(middle,2))
     if radius==.348:
         return
+    plane=_source_plane(rows[0]['quad']) if rows[0].get('oblique') else None
     for r in rows:
         changed=move(r,radius)
         u,v=changed['u'],changed['v']
-        r.update(u=u,v=v,rect=source_rect(job['area'],u,v,r['scale'],options.get('video_mirror','none')))
+        r.update(u=u,v=v,rect=source_rect(job['area'],u,v,r['scale'],options.get('video_mirror','none'),plane))
 
 
 def delayed_times(rows,window):

@@ -723,21 +723,24 @@ def marker_fit(meta,focus):
     _marker_fits[key]=result
     return result
 
-def _arc_plane(meta,fitted):
-    """Optionally refine an already accepted bezel. This never admits a rejected cabinet."""
+def _arc_plane(meta,fitted,prior=None):
+    """Refine only a verified cabinet. Sample physical arcs and side views once."""
     import subprocess
     from pathlib import Path
     physical=fitted.get('physical') or {}
-    if (physical.get('fit') not in ('arcs','guided_arcs') or physical.get('calibration')
-            or not fitted.get('plane') or meta.get('duration',0)<12 or not meta.get('video')
-            or not Path(meta['video']).is_file()):
+    arcs=physical.get('fit') in ('arcs','guided_arcs') and fitted.get('plane')
+    ring=fitted['ring']
+    aspect=ring[2]*meta['width']/(ring[3]*meta['height'])
+    side=.38<aspect<.83 and not physical.get('clipped')
+    if (physical.get('calibration') or not (arcs or side) or meta.get('duration',0)<12
+            or not meta.get('video') or not Path(meta['video']).is_file()):
         return
     try:
         import rim_alignment
     except ImportError:
         return
-    seed=fitted['plane']
-    key=(sig(meta),'arc_plane',tuple(seed))
+    seed=fitted['plane'] if arcs else prior
+    key=(sig(meta),'arc_plane',tuple(ring),tuple(seed or ()),bool(arcs),side)
     if key in _marker_fits:
         return _marker_fits[key]
     result=None
@@ -747,9 +750,12 @@ def _arc_plane(meta,fitted):
         for t in np.linspace(.15,.85,15):
             with Image.open(io.BytesIO(frame(meta,t*meta['duration'],width=w))) as img:
                 frames.append(np.asarray(img.convert('L')))
-        result=rim_alignment.refine_arc_plane(frames,seed)
-        if not result:
-            result=rim_alignment.refine_arc_plane(frames[::2],seed)
+        if arcs:
+            result=rim_alignment.refine_arc_plane(frames,seed)
+            if not result:
+                result=rim_alignment.refine_arc_plane(frames[::2],seed)
+        if not result and side:
+            result=rim_alignment.oblique_plane(frames,ring,seed)
     except (ValueError,OSError,RuntimeError,subprocess.SubprocessError,
             rim_alignment.cv2.error,np.linalg.LinAlgError):
         result=None
@@ -849,6 +855,11 @@ def layout(meta,args):
     if (not (quad or cap or physical or args.get('centers') or args.get('hand_ring') or args.get('ring'))
             and display and display.get('method')=='button_rings'):
         _,plane=_button_geometry(meta,focus)
+        if plane:quad=plane['quad'][:]
+    # The visible dark oval may include the entire housing. Check inside
+    # it before using the fallback quad for lane timing and inference.
+    if (fitted and not (physical or cap or plane or args.get('quad') or args.get('centers'))):
+        plane=_arc_plane(meta,fitted,quad)
         if plane:quad=plane['quad'][:]
     # The raw image can itself be reversed, independently of the game's
     # chart setting. Correct both planes in the original sampling pass.

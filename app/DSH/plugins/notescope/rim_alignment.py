@@ -144,7 +144,7 @@ def fit(gray):
         return best[1:]
 
 
-def _stable_spots(frames,gray,center,extent):
+def _stable_spots(frames,gray,center,extent,*,inner=.70):
     """Persistent compact screen markers. A bright circular timing line is optional."""
     scale=float(np.sqrt(np.prod(extent)))
     candidates=[]
@@ -153,7 +153,7 @@ def _stable_spots(frames,gray,center,extent):
     for level in (152,128,176):
         _,_,stats,xy=cv2.connectedComponentsWithStats(np.uint8(gray>level),8)
         radius=np.linalg.norm((xy-center)*2/extent,axis=1)
-        near=(radius>.70)&(radius<1.09)
+        near=(radius>inner)&(radius<1.09)
         for i in np.flatnonzero(near&(stats[:,4]>=max(5.,.000045*scale**2))&
                                 (stats[:,4]<.0032*scale**2)):
             x,y,w,h,area=stats[i]
@@ -179,6 +179,102 @@ def _stable_spots(frames,gray,center,extent):
             if len(keep)>=20:
                 break
     return keep
+
+
+def oblique_plane(frames, rect, quad):
+    """Recheck the sampling plane of an accepted side view, never admit a cabinet.
+
+    The dark rim can enclose the plastic bezel, not the gameplay surface.
+    Seek one recurrent octagon within it. Do not assign each point to its
+    nearest prior key: foreshortening can move a key across that boundary.
+    """
+    if len(frames)<7:
+        return
+    h,w=frames[0].shape
+    x,y,a,b=np.array(rect)*[w,h,w,h]
+    if min(a,b)<135 or not .38<a/b<.83:
+        return
+    extent=np.array([a,b])
+    center=np.array([x+a/2,y+b/2])
+    frames=np.asarray(frames,dtype=np.uint8)
+    gray=np.median(frames,axis=0).astype(np.uint8)
+    # Replayed stills are not independent observations.
+    if len({im.tobytes() for im in frames})<5:
+        return
+    spots=_stable_spots(frames,gray,center,extent,inner=.43)
+    if len(spots)<7:
+        return
+    weights,xy,seen=map(np.array,zip(*spots))
+    dx,dy=((xy-center)/extent).T
+    delta=_angles(np.arctan2(dx,-dy)[None,:]*N/math.tau-LABELS[:,None])
+    limit=max(2.,.011*math.sqrt(a*b))
+    matches=[]
+    tried=set()
+    for shift in range(-54,55,6):
+        diff=np.abs(_angles(delta-shift))
+        index=(diff-weights*10).argmin(1)
+        valid=diff[np.arange(8),index]<44
+        key=tuple(np.where(valid,index,-1))
+        if key in tried or valid.sum()<6 or np.unique(index[valid]).size!=valid.sum():
+            continue
+        tried.add(key)
+        matrix,mask=cv2.findHomography(DOTS[valid],xy[index[valid]],cv2.RANSAC,limit,maxIters=150)
+        if matrix is None or mask.sum()<6 or not np.isfinite(matrix).all():
+            continue
+        dist=np.linalg.norm(project(matrix,DOTS)[:,None]-xy[None],axis=2)
+        valid=dist.min(1)<limit
+        ids=dist.argmin(1)[valid]
+        if len(ids)<7 or len(np.unique(ids))!=len(ids):
+            continue
+        support=seen[ids].sum(0)
+        votes=np.flatnonzero(support>=5)
+        if (len(votes)<math.ceil(.55*len(frames)) or votes[-1]-votes[0]<len(frames)//2
+                or (support>=6).sum()<3):
+            continue
+        m,_=cv2.findHomography(DOTS[valid],xy[ids],0)
+        if m is None or not np.isfinite(m).all() or np.linalg.det(m)<=0:
+            continue
+        # Side views have perspective mostly along the horizontal axis.
+        # Reject a 45-degree cyclic alias or an ambiguous camera roll.
+        dx,dy=m[2,:2]
+        if not .09<abs(dx)<.36 or abs(dy)>.55*abs(dx):
+            continue
+        axes=(m[:2,:2]-np.outer(m[:2,2],m[2,:2]))/extent[:,None]
+        roll=math.atan2(axes[1,0]-axes[0,1],axes.trace())
+        if abs(roll)>math.radians(28):
+            continue
+        border=project(m,RAYS)
+        size=np.ptp(border,axis=0)
+        offset=(border.max(0)+border.min(0))*.5-center
+        if (np.any(size<.53*extent) or np.any(size>1.12*extent)
+                or np.any(abs(offset)>.14*extent)):
+            continue
+        pred=project(m,DOTS)
+        error=np.linalg.norm(pred[valid]-xy[ids],axis=1)
+        if error.max()>limit or error.mean()>.50*limit:
+            continue
+        matches.append((len(ids),float(error.max()),len(votes),m))
+    if not matches:
+        return
+    count,error,votes,best=max(matches,key=lambda v:(v[0],-v[1]))
+    pos=project(best,DOTS)
+    if any(np.linalg.norm(project(m,DOTS)-pos,axis=1).max()>2*limit
+           for _,_,_,m in matches):
+        return
+    import timeline_frames as tf
+    corners=np.float32([[-1,-1],[1,-1],[-1,1],[1,1]])/(2*tf._RADIUS)
+    if quad is None:
+        quad=[x/w,y/h,(x+a)/w,y/h,x/w,(y+b)/h,(x+a)/w,(y+b)/h]
+    prior=project(tf._initial(quad,w,h),DOTS)
+    change=np.linalg.norm(pos-prior,axis=1)
+    if not np.isfinite(change).all() or np.median(change)<2*limit or (change<limit).sum()>=4:
+        return
+    points=project(best,corners)/[w,h]
+    if not np.isfinite(points).all() or points.min()<-.295 or points.max()>1.295:
+        return
+    return dict(method='oblique_dots',quad=points.ravel().round(9).tolist(),
+                markers=count,votes=votes,residual=round(error,3),
+                median_shift_px=round(float(np.median(change)),3),sample_width=w)
 
 
 def spot_plane(frames,gray,rect):
