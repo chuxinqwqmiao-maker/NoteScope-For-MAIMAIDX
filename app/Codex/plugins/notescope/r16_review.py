@@ -213,6 +213,59 @@ def compatible(row, signals):
     return not r8_review.conflict(row, signals, {"grade": "MISS"})
 
 
+class _PanelGate:
+    """A necessary condition only. Never trim evidence used by an actual proposal."""
+    reasons = ("outside_window", "frame_gap", "repeated_frame", "possible")
+
+    def __init__(self, times, pixels, low, high, audit):
+        import numpy as np
+
+        self.audit = audit
+        self.slots = np.arange(len(times))
+        self.allowed = np.ones((len(times), 2), bool)
+        # Record the furthest check passed by each 3-frame start. Compare
+        # complete centre images, not the network's overlapping 9-channel inputs.
+        self.windows = np.zeros(max(0, len(times)-2), np.uint8)
+        centres = [p.tobytes() for p in pixels]
+        for k in range(len(self.windows)):
+            a, b, c = times[k:k+3]
+            if not (low <= a <= high and low <= b <= high and low <= c <= high):
+                continue
+            self.windows[k] = 1
+            if not (.013 <= b-a <= .057 and .013 <= c-b <= .057):
+                continue
+            self.windows[k] = 2
+            if len(set(centres[k:k+3])) == 3:
+                self.windows[k] = 3
+        audit["input"] = self.reasons[self.windows.max()] if len(self.windows) else "too_short"
+
+    def record(self, name, scores):
+        # Per-sample threshold decisions only. "." was not evaluated, "-"
+        # was evaluated but neither colour passed. No pixels or hashes persist.
+        text = ["."] * len(self.allowed)
+        for slot, (pink, green) in zip(self.slots, scores[:, 1:3] >= THRESHOLD, strict=True):
+            text[slot] = "P" if pink else "G" if green else "-"
+        self.audit[name] = "".join(text)
+
+    def possible(self, stage, scores):
+        """Only a unanimous triplet can survive the remaining pointwise minima."""
+        import numpy as np
+
+        flags = np.zeros_like(self.allowed)
+        flags[self.slots] = scores[:, 1:3] >= THRESHOLD
+        self.allowed &= flags
+        runs = self.allowed[:-2] & self.allowed[1:-1] & self.allowed[2:]
+        possible = False
+        for k, color in enumerate(("pink", "green")):
+            accepted = self.windows[runs[:, k]]
+            reason = self.reasons[accepted.max()] if len(accepted) else "no_triplet"
+            if reason == "possible":
+                possible = True
+            else:
+                self.audit.setdefault(color, stage + "/" + reason)
+        return possible
+
+
 class Reader:
     """Single-pass, local only. Keep compact evidence, never retain full images on the job."""
     def __init__(self, state):
@@ -220,6 +273,8 @@ class Reader:
         self.nets, self.results = {}, {}
         self.proposals, self.conflicts = {}, {}
         self.anchors = {}
+        self.panels = {}
+        self._panel_gate = None
         self.directory = location()
 
     def pair(self, kind, chips):
@@ -227,7 +282,32 @@ class Reader:
 
         if kind not in self.nets:
             self.nets[kind] = [network(self.directory, f"{kind}{k}.onnx") for k in (0, 1)]
-        return np.minimum(*(forward(n, kind, chips) for n in self.nets[kind]))
+        a, b = self.nets[kind]
+        first = forward(a, kind, chips)
+        gate = self._panel_gate
+        if gate is not None:
+            gate.record(kind+"0", first)
+            gate.audit[kind] = "first_only"
+            if not gate.possible(kind+"0", first):
+                return None
+        second = forward(b, kind, chips)
+        if gate is not None:
+            gate.record(kind+"1", second)
+        return np.minimum(first, second)
+
+    def _panel_pair(self, gate, kind, chips):
+        self._panel_gate = gate
+        try:
+            scores = self.pair(kind, chips)
+            if scores is not None:
+                gate.audit[kind] = "paired"
+                if gate.possible(kind+"_pair", scores):
+                    return scores
+        except Exception:
+            gate.audit[kind] = "failed"
+            raise
+        finally:
+            self._panel_gate = None
 
     def inspect(self, kind, *args):
         if self.info["state"] != "ready":
@@ -240,6 +320,8 @@ class Reader:
         except Exception as exc:
             if "NS_TASK_STOPPED" in str(exc):
                 raise
+            if kind == "panel" and args and isinstance(args[0], dict) and args[0].get("i") in self.panels:
+                self.panels[args[0]["i"]]["failed"] = True
             self.info.update(state="unavailable", error=type(exc).__name__)
             self.results.clear()
             self.proposals.clear()
@@ -308,13 +390,19 @@ class Reader:
                     return
             accepted.append((index, support, list(map(float, center))))
 
-    def suggest(self, row, prior, fn, *args):
-        item = fn(*args)
+    def suggest(self, row, prior, fn, *args, audit=None):
+        item = fn(*args) if audit is None else fn(*args, audit=audit)
         if isinstance(item, str):
             self.conflicts[row['i']] = item
+            if audit is not None:
+                audit.update(suggest="conflict", reason=item)
         elif item:
             item.update(times=list(row['times']), prior=dict(prior))
             self.proposals[row['i']] = item
+            if audit is not None:
+                audit["suggest"] = item["vote"]["source"]
+        elif audit is not None:
+            audit["suggest"] = "declined"
 
     def endpoint(self, row, prior, tiles, probabilities, response, span, masked, trace, display='auto'):
         import optical_evidence as evidence
@@ -330,10 +418,19 @@ class Reader:
 
         i, q = row["i"], row["q"]
         times = row["times"]
-        chips = np.stack([np.asarray(tiles[i,k])[:23] for k in range(len(times))]).transpose(0,3,1,2)
+        audit = self.panels[i] = dict(context=bool(context), veto="not_run", hue="not_run",
+                                      suggest="not_run", resolve="no_proposal")
+        pixels = np.stack([np.asarray(tiles[i,k])[:23] for k in range(len(times))])
+        gate = _PanelGate(times, pixels, q-.107, q+.385, audit)
+        if audit["input"] != "possible":
+            return
+        chips = pixels.transpose(0,3,1,2)
         x = sequence(chips)
-        # Apply the smaller veto first. A rejected triplet cannot pass the minimum.
-        veto = self.pair("veto", x)
+        veto = self._panel_pair(gate, "veto", x)
+        if veto is None:
+            return
+        # Preserve ALL of the original veto-selected samples for both colours,
+        # including context outside the proof window. They can veto a proposal.
         keep = np.zeros(len(times), dtype=bool)
         for k in (1, 2):
             for start in range(len(times)-2):
@@ -341,21 +438,32 @@ class Reader:
                     keep[start:start+3] = True
         if not keep.any():
             return
+        gate.slots = np.flatnonzero(keep)
+        hue = self._panel_pair(gate, "hue", x[keep])
+        if hue is None:
+            return
         scores = np.zeros_like(veto)
-        scores[keep] = np.minimum(self.pair("hue", x[keep]), veto[keep])
+        scores[keep] = np.minimum(hue, veto[keep])
         found = {}
         for k, key in ((1, "pink"), (2, "green")):
             proof = streak(times, chips, scores[:,k], q-.107, q+.385, 3)
             if proof:
                 found[key] = proof
+                audit[key] = "proof"
+            else:
+                audit.setdefault(key, "streak/reset")
+        if found and not context:
+            audit["suggest"] = "no_context"
         if context and 'pink' in found:
             import optical_evidence as evidence
             prior, span, feedback, rim, hits = context
-            self.suggest(row, prior, evidence.pink, row, chips, scores, times, span, feedback, rim, hits)
+            self.suggest(row, prior, evidence.pink, row, chips, scores, times, span, feedback, rim, hits,
+                         audit=audit)
         if context and set(found) == {'green'}:
             import optical_evidence as evidence
             prior, span, feedback, rim, hits = context
-            self.suggest(row, prior, evidence.late_green, row, chips, scores, times, span, feedback, rim, hits)
+            self.suggest(row, prior, evidence.late_green, row, chips, scores, times, span, feedback, rim, hits,
+                         audit=audit)
         if len(found) == 1:
             color, proof = next(iter(found.items()))
             label = "粉色" if color == "pink" else "绿色"
@@ -409,11 +517,15 @@ class Reader:
         self.nets.clear()
         info = job.setdefault("sampling", {})["r16"] = self.info
         if info["state"] != "ready":
+            for row in job.get("rows", ()):
+                if row["i"] in self.panels:
+                    row["r16_panel"] = dict(self.panels[row["i"]], resolve="reader_unavailable")
             return
-        changes, details = {}, {}
+        changes, details, rejected = {}, {}, {}
         if self.proposals or self.conflicts:
             import optical_evidence as evidence
-            changes, rejected = evidence.resolve(job, self.proposals, self.conflicts, self.anchors)
+            changes, rejected = evidence.resolve(job, self.proposals, self.conflicts, self.anchors,
+                                                 panels=self.panels)
             info['optical_checks'] = dict(proposed=len(self.proposals),
                 applied=dict(Counter(v['source'] for v in changes.values())),
                 blocked=dict(Counter(rejected.values())))
@@ -447,6 +559,13 @@ class Reader:
                                   r16_times=t, touch=True, late_miss=True)
             details[i] = proof
         for row in job["rows"]:
+            i = row["i"]
+            if i in self.panels:
+                audit = row["r16_panel"] = self.panels[i]
+                if i in changes:
+                    audit["resolve"] = "applied"
+                elif i in rejected:
+                    audit["resolve"] = rejected[i]
             if row["i"] in details:
                 row["r16_review"] = details[row["i"]]
             check = (row.get('sequence_trace') or {}).get('end_check')

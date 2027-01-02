@@ -6,6 +6,7 @@ from difflib import SequenceMatcher
 import hashlib
 from http.client import HTTPException
 from importlib.util import find_spec
+from itertools import combinations
 import io
 import json
 from pathlib import Path
@@ -148,6 +149,207 @@ def _reread_small(reader, pixels, lines):
             break
 
 
+def _badge(text):
+    match = re.fullmatch(r'(dx|standard|std|st|sd|标准)?(basic|advanced|expert|master|re:?master)'
+                         r'(?:(?:lv\.?)?\d{1,2}(?:\+|\.\d)?)?', charts.normalized(text))
+    if match:
+        family = ('dx' if match[1]=='dx' else 'standard') if match[1] else None
+        return charts.difficulty_name(match[2]), family
+
+
+def _title_rows(parts, x, y, width, height):
+    """Join adjacent fragments on one line within this card, never across frames."""
+    rows = []
+    for left, right, cy, h, word, score in sorted(parts):
+        if h <= 0 or right <= left:
+            continue
+        for i,(lo, end, mid, size, text, conf) in enumerate(rows):
+            if (abs(cy-mid) <= .5*min(size,h) and .5 < h/size < 2 and
+                    -.22*min(size,h) <= left-end <= 1.35*min(size,h)):
+                rows[i] = lo, right, mid, size, text+word, min(conf,score)
+                break
+        else:
+            rows.append((left,right,cy,h,word,score))
+    for left,right,cy,h,text,score in rows:
+        dx,dy = ((left+right)/2-x)/width, (cy-y)/height
+        if (abs(dx) < .36 and abs(dy) < .28 and 0 < len(text) <= 100 and
+                not text.isnumeric() and re.search(r'\w', text)):
+            yield text, float(dx), float(dy), float((right-left)/h), float(score)
+
+
+def _card(tile, lines, box, col):
+    """Keep only a single badge inside this player's opening playfield."""
+    import cv2
+    import numpy as np
+    x,y,w,h = box
+    height,width = tile.shape[:2]
+    found, names = [], []
+    for corners, label, score in lines:
+        if not isinstance(label,str) or not .70 <= float(score) <= 1:
+            continue
+        score = float(score)
+        xx,yy = zip(*corners)
+        u,v = (min(xx)+max(xx))/2, (min(yy)+max(yy))/2
+        dx,dy = (u/width-x)/w-.5, (v/height-y)/h-.5
+        if dx*dx+dy*dy > .215:
+            continue
+        name = charts.normalized(label)
+        if re.search(r'select|选曲|選曲|2player|player[12]',name) or name in ('re','re:'):
+            return
+        badge = _badge(label)
+        if badge:
+            found.append((badge,score,dx,dy,corners))
+        elif score>=.82 and name and len(names)<48:
+            names.append((min(xx),max(xx),v,max(yy)-min(yy),name,score))
+    if len(found)!=1 or not names:
+        return
+    (rank,family),score,dx,dy,corners = found[0]
+    xx,yy = zip(*corners)
+    rows = list(_title_rows(names, (min(xx)+max(xx))/2, (min(yy)+max(yy))/2, w*width, h*height))
+    if score < .90 or not rows:
+        return
+    chip = tile[max(0,int(min(yy))-2):int(max(yy))+3,max(0,int(min(xx))-2):int(max(xx))+3]
+    if not chip.size:
+        return
+    hue,sat,val = cv2.split(cv2.cvtColor(chip,cv2.COLOR_BGR2HSV))
+    # Colour corroborates a literal word, never a whole frame. A white
+    # Re:MASTER label cropped down to MASTER must not authorize purple.
+    colors = {'EXPERT':(hue<12)|(hue>=168),'MASTER':(hue>=123)&(hue<164),
+              'BASIC':(hue>=36)&(hue<=90),'ADVANCED':(hue>=12)&(hue<36)}
+    if rank in colors and np.mean(colors[rank] & (sat>85) & (val>75)) < .14:
+        return
+    # Exclude timestamp headers and neighbouring players from frame identity.
+    face = tile[int((y+.12*h)*height):int((y+.88*h)*height),
+                int((x+.12*w)*width):int((x+.88*w)*width)]
+    if not face.size:
+        return
+    return dict(rank=rank, family=family, rows=rows[:32], x=float(dx), y=float(dy), col=col,
+                frame=hashlib.sha256(face.tobytes()).hexdigest())
+
+
+def _bind_previews(item):
+    """Keep evidence in this ticket only, invalidating it when a view changes."""
+    def digest(key):
+        image=item.get(key)
+        data=image.get('data') if isinstance(image,dict) else None
+        return hashlib.sha256(data.encode()).digest() if isinstance(data,str) and data else None
+    key=(id(item),digest('overview'),digest('title'),item.get('opening_height'),
+         tuple(item.get('card_box') or ()))
+    if item.get('_card_key')!=key:
+        if '_card_key' in item:
+            for field in ('badge_proof','badge_mixed','badge_fragments','legacy_badge','_card_queries'):
+                item.pop(field,None)
+        item['_card_key']=key
+    return key[1] is not None and ('title' not in item or key[2] is not None)
+
+
+def _read_bound(item):
+    """Return ordinary search words and independent, title-scoped vetoes."""
+    valid = _bind_previews(item)
+    # A timeout must not stall every subsequent chart or sync check. An
+    # explicit identify request can always retry an empty or failed read.
+    item.setdefault('badge_proof',[])
+    rows = list(_read_cards(item))
+    words, cards = [], []
+    for row in rows:
+        if isinstance(row, str):
+            words.append(row)
+        else:
+            words.extend(row['words'])
+            if row.get('card'):
+                cards.append(row['card'])
+    proof, mixed, fragments = set(), set(), {}
+    for a,b in combinations(cards,2):
+        # The title and the badge must have stayed together on the same card.
+        if (a['frame']==b['frame'] or a['col']==b['col'] or a['family']!=b['family']
+                or abs(a['x']-b['x'])>.07 or abs(a['y']-b['y'])>.07):
+            continue
+        for title,x,y,wa,ca in a['rows']:
+            for text,u,v,wb,cb in b['rows']:
+                if text!=title or abs(x-u)>.07 or abs(y-v)>.07:
+                    continue
+                if a['rank'] != b['rank']:
+                    if len(title)>=2:
+                        mixed.add((title,a['family']))
+                    continue
+                if len(title)>=2:
+                    proof.add((title,a['rank'],a['family']))
+                if (min(ca,cb)>=.9 and max(abs(x),abs(u))<=.20
+                        and .06<abs(y)<.28 and .06<abs(v)<.28
+                        and abs(wa-wb)<=.3*max(wa,wb)):
+                    key = title, a['rank'], a['family']
+                    pair = tuple(sorted((a['col'],b['col'])))
+                    fragments.setdefault(key,{})[pair] = min(wa,wb)
+    item['badge_mixed'] = tuple(mixed)
+    # A lone ideograph is not a title. Require all three independent opening
+    # samples, including matching location, before it can even prompt a check.
+    item['badge_fragments'] = [(t,d,f,min(widths.values())) for (t,d,f),widths in fragments.items()
+                               if len(t)>1 or len(widths)==3]
+    # A flat legacy reader cannot locate words. Only keep an exact title
+    # accompanied by BOTH a standalone and a family-qualified badge for
+    # later confirmation against a unique catalogue result.
+    if rows and all(isinstance(v,str) for v in rows):
+        tags = {_badge(w) for w in words if _badge(w)}
+        names = {charts.normalized(w) for w in words if not _badge(w)}
+        if len(names)==1 and len(tags)==2 and len({a for a,b in tags})==1:
+            for a,b in tags:
+                if b and (a,None) in tags:
+                    item['legacy_badge'] = (next(iter(names)),a,b)
+    item['badge_proof'] = sorted(proof, key=str)
+    if valid and rows and all(isinstance(row,dict) for row in rows):
+        names,_,hints = _search_words(words)
+        if names:
+            item['_card_queries'] = (tuple(names),tuple(hints.items()))
+    return words
+
+
+def _incomplete_title(part, title, aspect):
+    """A partial Japanese line can request confirmation, never establish identity."""
+    if (not 1 <= len(part) < len(title) <= 48
+            or not re.fullmatch(r'[\u3041-\u30ff\u3400-\u9fff]+', title)):
+        return False
+    if len(part)==1:
+        # A wide strip recognized as one kanji, with only kana missing.
+        return (2<=len(title)<=5 and .68*len(title)<=aspect<=1.5*len(title)
+                and re.fullmatch(r'[\u3400-\u9fff]',part) is not None
+                and re.sub(r'[\u3041-\u30ff]','',title)==part)
+    if 3*len(part)<2*len(title) or len(title)-len(part)>3 or len(set(part))<2:
+        return False
+    letters = iter(title)
+    return (part[0]==title[0] or part[-1]==title[-1]) and all(c in letters for c in part)
+
+
+def badge_check(item, title, kind, rank, *, confirmed=False):
+    if not item or not title or not rank:
+        return
+    _bind_previews(item)
+    if 'badge_proof' not in item and item.get('card_box'):
+        try:
+            _read_bound(item)
+        except (ImportError,OSError,subprocess.SubprocessError,TypeError,ValueError,KeyError):
+            item['badge_proof'] = []
+    name = charts.normalized(title)
+    def compatible(family):
+        return not kind or not family or kind==family
+    levels = {d for t,d,c in item.get('badge_proof',()) if t==name and compatible(c)}
+    # A single contradictory pair is too weak. A supported pair plus a
+    # different badge in the same position on the third frame needs review.
+    if len(levels)>1 or (levels and any(t==name and compatible(c) for t,c in item.get('badge_mixed',()))):
+        if confirmed:
+            return
+        raise Reject('NS_CHART_MISMATCH','本轮同名曲目出现不同难度徽标。请核对本局圆屏和 replay=title，向玩家确认本局难度后再传 played_difficulty。')
+    if len(levels)==1:
+        seen = levels.pop()
+        if seen != rank:
+            raise Reject('NS_CHART_MISMATCH', f'本轮同曲曲名卡显示 {seen}，与 {rank} 冲突。'
+                         '请查看 replay=title 并向玩家核实，勿沿用错误校时或自动换谱。')
+        return seen
+    if not confirmed and any(d!=rank and compatible(c) and _incomplete_title(t,name,w)
+                             for t,d,c,w in item.get('badge_fragments',())):
+        raise Reject('NS_CHART_MISMATCH', '圆屏连续显示不同于所选难度的徽标，但曲名只读到部分文字。'
+                     '请核对完整曲名、replay=title 和实际难度，勿自动换谱。玩家确认后另传 played_difficulty。')
+
+
 def _worker(item):
     """Run only in the disposable card-reading child, never the MCP server."""
     import numpy as np
@@ -198,13 +400,19 @@ def _worker(item):
                     col = min(2, int(3*(min(xs)+max(xs))/(2*panel.width)))
                     row = batch if batches == rows else min(rows-1, int(rows*(min(ys)+max(ys))/(2*panel.height)))
                     tiles.setdefault((row,col),[]).append(line)
-                for lines in tiles.values():
-                    yield from {charts.normalized(name):name for name in _strings(lines)}.values()
+                for (row,col), lines in tiles.items():
+                    card = None
+                    if key=='overview' and item.get('card_box'):
+                        start, end = round(col*panel.width/3), round((col+1)*panel.width/3)
+                        local = [([(x-start,y) for x,y in box],word,score) for box,word,score in lines]
+                        card = _card(pixels[:,start:end],local,item['card_box'],col)
+                    yield dict(words=list({charts.normalized(name):name for name in _strings(lines)}.values()),
+                               card=card)
 
 
 def _read_cards(item):
     """Pipe only the bound previews. No filenames, user paths or temporary images."""
-    cards = {k:item[k] for k in ('overview','title','opening_height') if k in item}
+    cards = {k:item[k] for k in ('overview','title','opening_height','card_box') if k in item}
     if 'overview' not in cards:
         return []
     out = subprocess.run([sys.executable,'-B',str(Path(__file__).resolve()),'--cards'],
@@ -214,44 +422,34 @@ def _read_cards(item):
     return json.loads(out.stdout)
 
 
-def _queries(item, progress):
-    # Opt-in fallback for identification only. No title text is sent over HTTP.
-    progress('正在本机读取开场曲名卡，只返回能在曲库中核对的候选')
+def _search_words(tokens):
     rejected = {'track', 'music', 'expert', 'master', 'remaster', 'basic', 'advanced',
                 'achievement', 'perfect', 'clear', 'score', 'combo', 'maimai', 'maimaidx',
                 'critical', 'great', 'good', 'miss', 'ready', 'start', 'deluxe'}
     words, levels, families = {}, set(), set()
     votes = {}
-    try:
-        for name in _read_cards(item):
-            # Only explicit badge text on a single line can suggest a family.
-            # An isolated DX logo appears even on a standard chart.
-            badge = re.fullmatch(r'(dx|standard|std|st|sd|标准)?(basic|advanced|expert|master|re:?master)',
-                                 charts.normalized(name))
-            if badge:
-                levels.add(charts.difficulty_name(badge[2]))
-                if badge[1]:
-                    families.add('dx' if badge[1]=='dx' else 'standard')
-                continue
-            part = music.slug(name)
-            if (part in rejected or part in ('dx','st','sd','lv','id','fc','ap','bpm')
-                    or re.fullmatch(r'(?:track|曲目|bpm)\d+|\d+(?:bpm|s)',part)):
-                continue
-            key = charts.normalized(name)
-            if not key:
-                continue
-            votes[key] = votes.get(key,0)+1
-            # Short CJK names are common. Single glyphs, symbols and pure
-            # numbers can also be scores, so require separate matching crops.
-            if (len(part)<2 or part.isnumeric()) and votes[key]<2:
-                continue
-            words.setdefault(key,name)
-    except subprocess.TimeoutExpired:
-        return [], 'timeout', {}
-    except (ImportError, OSError, subprocess.SubprocessError, ValueError, TypeError):
-        # Optional OCR may be missing or unable to initialize. Never suppress chart
-        # errors, reuse a partial result, expose recognized usernames, or run a scan.
-        return [], 'unavailable', {}
+    for name in tokens:
+        # Only explicit badge text on a single line can suggest a family.
+        # An isolated DX logo appears even on a standard chart.
+        badge = _badge(name)
+        if badge:
+            levels.add(badge[0])
+            if badge[1]:
+                families.add(badge[1])
+            continue
+        part = music.slug(name)
+        if (part in rejected or part in ('dx','st','sd','lv','id','fc','ap','bpm')
+                or re.fullmatch(r'(?:track|曲目|bpm)\d+|\d+(?:bpm|s)',part)):
+            continue
+        key = charts.normalized(name)
+        if not key:
+            continue
+        votes[key] = votes.get(key,0)+1
+        # Short CJK names are common. Single glyphs, symbols and pure
+        # numbers can also be scores, so require separate matching crops.
+        if (len(part)<2 or part.isnumeric()) and votes[key]<2:
+            continue
+        words.setdefault(key,name)
     hints = {}
     if len(levels)==1:
         hints['difficulty'] = levels.pop()
@@ -259,6 +457,25 @@ def _queries(item, progress):
             hints['chart_type'] = families.pop()
     ordered=sorted(words,key=lambda key:(votes[key],len(key)),reverse=True)
     return [words[k] for k in ordered[:28]], 'read' if words else 'empty', hints
+
+
+def _queries(item, progress):
+    # The lookup still applies the requested region, type and difficulty to
+    # each fresh catalogue. Only local search words and badge hints are reused.
+    _bind_previews(item)
+    if item.get('_card_queries'):
+        names,hints=item['_card_queries']
+        return list(names), 'read', dict(hints)
+    progress('正在本机读取开场曲名卡，只返回能在曲库中核对的候选')
+    try:
+        item.pop('legacy_badge',None)
+        return _search_words(_read_bound(item))
+    except subprocess.TimeoutExpired:
+        return [], 'timeout', {}
+    except (ImportError, OSError, subprocess.SubprocessError, ValueError, TypeError):
+        # Optional OCR may be missing or unable to initialize. Never suppress chart
+        # errors, reuse a partial result, expose recognized usernames, or run a scan.
+        return [], 'unavailable', {}
 
 
 _KANA = {code: code-0x60 for code in range(0x30a1,0x30f7)}
@@ -463,6 +680,12 @@ def identify(meta, x, item, progress):
     if unavailable:
         result['unavailable'] = unavailable
     result['song_candidates'] = _ranked(results)
+    if item and result.get('card_hints') and item.get('legacy_badge'):
+        tag = item.pop('legacy_badge')
+        exact = [r for r in result['song_candidates'] if r['match']=='exact'
+                 and charts.normalized(r['title'])==tag[0] and r['chart_type']==tag[2]]
+        if len(exact)==1:
+            item['badge_proof'] = [tag]
     if not result['song_candidates']:
         result['message']=('曲库连接不完整。' if unavailable else '') + '没有可核对的候选。请核实曲名卡或补充曲名、谱种和难度，沿用原准备编号。'
     elif result.get('card_hints'):

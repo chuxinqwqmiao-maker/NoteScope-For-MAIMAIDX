@@ -14,7 +14,8 @@ COUNT = 4
 MAX_PENDING_PERCENT = 8
 RATE_REASON = "pending_rate_exceeded"
 OMIT_REASONS = {"outside_frame": "判定中心出画", "same_key_overlap": "同位置判定过密",
-                "insufficient_frames": "缺少两帧不同的有效画面"}
+                "insufficient_frames": "缺少两帧不同的有效画面",
+                "no_eligible_pair": "有效帧不在判定时段或与邻近判定冲突"}
 SAME_KEY_GAP = .115
 GRADES = ("CRITICAL_PERFECT", "PERFECT", "GREAT", "GOOD", "MISS", "UNCERTAIN")
 OFFSETS = (-0.105, -0.035, 0.025, 0.085, 0.145, 0.215, 0.285, 0.365)
@@ -22,14 +23,18 @@ OFFSETS = (-0.105, -0.035, 0.025, 0.085, 0.145, 0.215, 0.285, 0.365)
 # and a closely spaced pair when a hand first lifts off a TOUCH zone.
 TAIL_OFFSETS = (-0.270, -0.210, -0.120, -0.025, 0.070, 0.180, 0.305, 0.455)
 TOUCH_OFFSETS = (-0.035, 0.060, 0.155, 0.205, 0.240, 0.280, 0.315, 0.425)
-INSTRUCTION = (
-    "只看本页局部图。每行一颗，左到右 F1–F8。读出页首 READ 六位数，以 action=submit、code 和 decisions "
-    "回传本页全部 noteId。只有两帧看清同一等级且能唯一归属时，填 grade 和两帧的编号 frames。"
-    "星尾先查 F1–F3 的提前判定条和等级小字，与同键星头分开。TOUCH 查 F5–F8 手移开时的原字，排除邻键。"
-    "普通与绝赞星尾的 PERFECT 都无损，不分大小 P。星星尾灰条 TOO LATE 填 MISS 和 too_late=true。FAST/LATE 单独出现不能定等级。"
-    "遮挡、残影、只有特效、相邻音符难区分或看不清均填 UNCERTAIN，省略 frames。"
-    "禁止按分数反推。按 next_action 继续到结束。图没显示可重新 show，无法看图用 finish 保留待核。"
-)
+
+
+def _instruction(rows):
+    text = ("只看本页，每颗两行，上 F1–F4 下 F5–F8。用 action=submit、code=图中 READ 六位数及 decisions 提交全页。"
+            "每颗填 noteId、grade。仅当两帧同级且唯一归属，填 frames=[早帧号,晚帧号]。"
+            "遮挡、残影、特效、仅 FAST/LATE、邻键混淆或看不清均填 UNCERTAIN，省略 frames。禁止按分数反推。")
+    if any("slide" in r for r in rows):
+        text += ("星尾先看 F1–F3 提前条和等级小字，排除同键星头。普通和绝赞尾的 PERFECT 均无损，不分大小 P。"
+                 "灰条 TOO LATE 填 MISS 和 too_late=true。")
+    if any(r["kind"] == "TOUCH" for r in rows):
+        text += "TOUCH 查 F5–F8 手移开后的原字，排除邻键。"
+    return text + "按 next_action 继续。缺图可 show，无法看图用 finish 保留待核。"
 
 
 def register(server):
@@ -91,7 +96,7 @@ def _screen(job, state):
             continue
         lane = (row["label"], "slide" in row)
         other = last.get(lane)
-        if other is not None and abs(row["q"] - other["q"]) < SAME_KEY_GAP:
+        if other is not None and round(abs(row["q"] - other["q"]), 9) < SAME_KEY_GAP:
             overlap.update((row["i"], other["i"]))
         last[lane] = row
     omitted = {}
@@ -141,7 +146,7 @@ def summary(job):
         counts = {reason: len(ids) for reason, ids in s["omitted"].items()}
         out.update(not_sent=sum(counts.values()), not_sent_reasons=counts)
         if s["state"] != "awaiting":
-            parts = "、".join(f"{OMIT_REASONS[k]} {n} 颗" for k, n in counts.items())
+            parts = "、".join(f"{OMIT_REASONS.get(k, '证据不足')} {n} 颗" for k, n in counts.items())
             out["notice"] = f"有 {out['not_sent']} 颗无法可靠复核，未发送给 AI，仍保留待核（{parts}）。"
     return out
 
@@ -240,7 +245,93 @@ def _valid_pair(window, tail, evidence, a, b):
     times, hashes = evidence
     t, u = times[a], times[b]
     return (window[0] <= t < u < window[1] and hashes[a] != hashes[b]
-            and .005 < u - t <= (.205 if tail else .155))
+            and .005 < round(u - t, 9) <= (.205 if tail else .155))
+
+
+def _proof(times, tiles, i):
+    # Motion on the very rim of a crop (e.g. a neighbouring effect) cannot
+    # make an otherwise identical pair of source images independent.
+    hashes = []
+    for k in range(8):
+        tile = tiles[i, k]
+        w, h = tile.size
+        rim = min(3, min(w, h) // 40)
+        core = tile.crop((rim, rim, w-rim, h-rim))
+        hashes.append(sha256(core.tobytes()).digest())
+    return times, hashes
+
+
+def _claimed_times(row, vote, mark):
+    """Only the selected detector frames are occupied, never its full search window."""
+    import neural
+
+    if not vote or vote["grade"] == "UNCERTAIN" or vote.get("source") == "ai_pending":
+        return ()
+    event = (mark or {}).get("event", {})
+    used = [vote.get("onset"), vote.get("evidence_time")]
+    if event.get("grade") == vote["grade"]:
+        used.extend([event.get("t"), event.get("evidence_time")])
+    # R8 and late R16 work on another timeline. Their 'frame' is a
+    # nearest index for display, not proof that this model frame was used.
+    source = vote.get("source")
+    field = {"r8_g11": "r8_times", "r16_late": "r16_times",
+             "detector": "detector_times", "delayed": "detector_times"}.get(source)
+    actual = vote.get(field) if field else None
+    if isinstance(actual, (list, tuple)) and actual:
+        used.extend(actual)
+    elif "times" in row or "sample_times" in row:
+        stamps = neural.evidence_times(row)
+        indices = [] if vote.get("evidence_time") is not None else [vote.get("frame")]
+        for key in ("track", "color_track"):
+            if isinstance(vote.get(key), (tuple, list)):
+                indices.extend(vote[key])
+        for k in indices:
+            if type(k) is int and 1 <= k <= len(stamps):
+                used.append(stamps[k-1])
+        # The legacy three-frame detector required two after-contact
+        # observations. Only infer the pair when both are unambiguous.
+        if source == "detector" and len(stamps) == 3:
+            after = [s for s in stamps if s > row["q"]]
+            if len(after) == 2 and vote.get("onset") == min(after):
+                used.extend(after)
+    return tuple(dict.fromkeys(t for t in used if type(t) in (int, float)))
+
+
+def _neighbours(job, row):
+    neighbours = []
+    for other in job["rows"]:
+        i = other["i"]
+        if i == row["i"] or other["label"] != row["label"] or round(abs(other["q"] - row["q"]), 9) > .8:
+            continue
+        vote = job["final"].get(i)
+        stamps = ()
+        if row.get("rect") and tuple(row["rect"]) == tuple(other.get("rect") or ()):
+            stamps = _claimed_times(other, vote, job.get("marks", {}).get(i))
+        neighbours.append((other, vote, stamps))
+    return neighbours
+
+
+def _omit_reason(job, row, proof):
+    """Skip a page slot only when every possible reading would be refused.
+
+    FAST is the only direction that can admit an extra pair (early slide).
+    No grade is assigned or ranked. Submission rechecks the current neighbours.
+    """
+    neighbours = _neighbours(job, row)
+    reason = "insufficient_frames"
+    for b in range(1, 8):
+        for a in range(b):
+            if not _valid_pair(job["window"], "slide" in row, proof, a, b):
+                continue
+            t, u = proof[0][a], proof[0][b]
+            for grade in GRADES:
+                if grade == "UNCERTAIN":
+                    continue
+                direction = "FAST" if grade in ("GREAT", "GOOD") else None
+                if _conflict(row, neighbours, t, u, grade, direction) is None:
+                    return None
+            reason = "no_eligible_pair"
+    return reason
 
 
 def _page(job, state):
@@ -262,11 +353,10 @@ def _page(job, state):
         samples, batch = capture(job, rows)
         for r in rows:
             i = r["i"]
-            hashes = [sha256(batch[i, k].tobytes()).hexdigest() for k in range(8)]
-            proof = samples[i], hashes
-            if not any(_valid_pair(job["window"], "slide" in r, proof, a, b)
-                       for b in range(1, 8) for a in range(b)):
-                state["omitted"].setdefault("insufficient_frames", []).append(i)
+            proof = _proof(samples[i], batch, i)
+            reason = _omit_reason(job, r, proof)
+            if reason:
+                state["omitted"].setdefault(reason, []).append(i)
                 continue
             chosen.append(r)
             evidence[i] = proof
@@ -275,6 +365,53 @@ def _page(job, state):
     if mr.stopped(job):
         raise ValueError("NS_TASK_STOPPED")
     return chosen, tiles, evidence
+
+
+def _panel(rows, tiles, evidence, pin):
+    """Fit four full-resolution rows below the transport's resize limit.
+
+    The 180 x 140 samples have no captions or borders painted on top of them.
+    The narrow left column identifies each note even on a mixed page.
+    """
+    canvas = Image.new("RGB", (800, 32 + 320 * len(rows)), "#111827")
+    draw = ImageDraw.Draw(canvas)
+    fonts = {}
+
+    def label(x, y, text, size, color, width):
+        for n in range(size, 8, -1):
+            if n not in fonts:
+                fonts[n] = ImageFont.load_default(size=n)
+            font = fonts[n]
+            if draw.textlength(text, font=font) <= width:
+                break
+        draw.text((x, y), text, font=font, fill=color, anchor="mm")
+
+    label(99, 15, "READ  " + pin, 26, "#ffe675", 192)
+    label(515, 15, "NoteScope   /   F1 - F8    -    time relative to each note (ms)", 18, "#dce7fc", 543)
+    notes = []
+    for n, r in enumerate(rows):
+        i, q = r["i"], r["q"]
+        tail = "slide" in r
+        y = 32 + n * 320
+        draw.rectangle((0, y, 799, y + 319), fill="#1c2d42" if n % 2 == 0 else "#142236")
+        label(32, y + 32, f"#{i}", 19, "#7af6ec", 60)
+        label(32, y + 80, r["kind"], 16, "white", 60)
+        if tail:
+            label(32, y + 105, "TAIL", 14, "#ffd095", 60)
+        label(32, y + 148, "LANE", 12, "#c1d3e8", 60)
+        label(32, y + 173, str(r["label"]), 22, "#dce7fc", 60)
+        label(32, y + 237, f"#{i}", 19, "#7af6ec", 60)
+        label(32, y + 280, f"{q:.3f}s", 14, "#c1d3e8", 60)
+        notes.append(dict(noteId=i, kind=r["kind"], lane=r["label"], slide_end=tail, q=round(q, 4)))
+        if tail:
+            notes[-1]["route"] = str(r["slide"].get("start", "")) + r["slide"].get("route", "")
+        for k, t in enumerate(evidence[i][0]):
+            x = 64 + 184*(k % 4)
+            top = y + 160*(k // 4)
+            label(x+90, top+8, f"F{k+1}    {(t-q)*1000:+.0f} ms", 15,
+                  "#ffd095" if t < q else "#d1dcea", 178)
+            canvas.paste(tiles[i, k], (x, top+16))
+    return canvas, notes
 
 
 def show(job):
@@ -290,38 +427,68 @@ def show(job):
         _close_if_empty(state)
         return result(job)
     pin = str(100000 + secrets.randbelow(900000))
-    canvas = Image.new("RGB", (1480, 58+203*len(rows)), "#111827")
-    draw = ImageDraw.Draw(canvas)
-    font = ImageFont.load_default
-    draw.text((14, 8), "READ   "+pin, font=font(size=32), fill="#f5e568")
-    draw.text((395, 16), "NoteScope    /    Pending notes       F1 - F8    /    relative time in ms",
-              font=font(size=20), fill="white")
-    notes = []
-    for n, r in enumerate(rows):
-        i, q = r["i"], r["q"]
-        y = 57+n*203
-        tail = "slide" in r
-        title = f"#{i}      {q:.3f}s      {r['kind']}     {r['label']}     " + ("SLIDE END" if tail else "")
-        draw.text((13, y), title, font=font(size=19), fill="#76f6ef")
-        notes.append(dict(noteId=i, kind=r["kind"], lane=r["label"], slide_end=tail, q=round(q, 4)))
-        if tail:
-            notes[-1]["route"]=str(r["slide"].get("start",""))+r["slide"].get("route","")
-        for k, t in enumerate(evidence[i][0]):
-            tile = tiles[i, k]
-            x = 8 + k*183
-            canvas.paste(tile, (x, y+26))
-            draw.text((x+4, y+169), f"F{k+1}    {(t-q)*1000:+.0f} ms", font=font(size=16),
-                      fill="#ffd095" if t < q else "#d1dcea")
+    canvas, notes = _panel(rows, tiles, evidence, pin)
     picture = server.picture(canvas)
     # Excluded from session_store snapshots. Resuming requires a newly drawn page.
     job["_pending_page"] = dict(code=pin, evidence=evidence, cursor=start)
     return dict(state="pending_review", review_id=job["id"], next_action="notescope_pending",
-                action="submit", notes=notes, ai_review=summary(job), instruction=INSTRUCTION), picture
+                action="submit", notes=notes, ai_review=summary(job), instruction=_instruction(rows)), picture
 
 
 def _shared_frames(t, u, other):
     """Use the same time margin within a page and across submitted pages."""
-    return t <= other["evidence_time"] + .045 and other["onset"] <= u + .045
+    return round(t-other["evidence_time"], 9) <= .045 and round(other["onset"]-u, 9) <= .045
+
+
+def _conflict(row, neighbours, t, u, g, direction):
+    """Check timing, ownership and previously accepted evidence for one reading."""
+    q = row["q"]
+    tail = "slide" in row
+    touch = row["kind"] == "TOUCH"
+    # Source PTS are fractional seconds. Compare relative intervals at
+    # nanosecond precision so the same frames survive a timeline shift.
+    dt = round(t - q, 9)
+    early = (tail and -.37 <= dt < -.19 and round(u-q, 9) < .02 and
+             direction == "FAST" and g in ("GREAT","GOOD") and
+             not row["slide"].get("stack_ids") and row["slide"].get("shape") == "normal")
+    end = .55 if tail else .43 if g=="MISS" else .33 if touch else .27
+    if not early and not -.19 <= dt <= end:
+        return "outside_feedback_window"
+    if tail and g=="MISS" and dt < -.04:
+        return "premature_miss"
+    if touch and g in ("GREAT", "GOOD") and dt > .21:
+        if any(o.get("kind") == "TOUCH" and round(t-o["q"], 9) < .22 and round(o["q"]-u, 9) <= .075 for o, _, _ in neighbours):
+            return "same_key_overlap"
+    if not tail and row["kind"] == "TAP" and g == "MISS" and dt < .060:
+        return "premature_miss"
+    # A single word must not be attached to two adjacent notes, including a
+    # previously confirmed note or a decision from another page.
+    for other, other_v, occupied in neighbours:
+        if other_v is None:
+            return "same_key_overlap"
+        onset = other_v.get("onset")
+        end_time = other_v.get("evidence_time")
+        paired = other_v.get("source") == "ai_pending" and onset is not None and end_time is not None
+        if paired and _shared_frames(t, u, other_v):
+            return "shared_evidence"
+        # A previous page with two recorded frames gets the same separation
+        # checks as this page. An onset alone still needs the 96 ms guard.
+        identified = paired and other_v.get("ai_times") == [onset, end_time] and end_time > onset
+        if occupied:
+            # Reusing one frame of the same word, or both frames of the
+            # same physical track with another reading, is not fresh proof.
+            hits = sum(any(round(abs(x-s), 9) <= .001 for s in occupied) for x in (t,u))
+            if hits == 2 or (hits and other_v["grade"] == g):
+                return "shared_evidence"
+        if other_v["grade"] == g:
+            if not identified and onset is not None and round(t-onset, 9) <= .096 and round(onset-u, 9) <= .060:
+                return "already_assigned"
+        if ("slide" in other) == tail:
+            delta = round(other["q"]-q, 9)
+            if (abs(delta) < SAME_KEY_GAP or (delta > 0 and round(other["q"]-t, 9) <= .040) or
+                    (delta < 0 and round(t-other["q"], 9) < .135)):
+                return "same_key_overlap"
+    return None
 
 
 def read_vote(job, row, item, evidence):
@@ -330,7 +497,7 @@ def read_vote(job, row, item, evidence):
 
     if set(item) - {"noteId", "grade", "frames", "direction", "too_late"}:
         raise ValueError("复核只接收本页编号、判定、帧号、快慢或 TOO LATE。")
-    i, g, q = row["i"], item.get("grade"), row["q"]
+    i, g = row["i"], item.get("grade")
     if g not in GRADES:
         raise ValueError("不支持的判定等级。")
     if row.get("outside_frame") and g!="UNCERTAIN":
@@ -354,38 +521,9 @@ def read_vote(job, row, item, evidence):
     if not _valid_pair(job["window"], tail, evidence, a, b):
         return None, "insufficient_frames"
     t, u = evidence[0][a], evidence[0][b]
-    touch = row["kind"] == "TOUCH"
-    early = (tail and t < q-.19 and q-.37 <= t and u < q+.02 and
-             item.get("direction") == "FAST" and g in ("GREAT","GOOD") and
-             not row["slide"].get("stack_ids") and row["slide"].get("shape") == "normal")
-    end = .55 if tail else .43 if g=="MISS" else .33 if touch else .27
-    if not early and not q-.19 <= t <= q+end:
-        return None, "outside_feedback_window"
-    if tail and g=="MISS" and t<q-.04:
-        return None, "premature_miss"
-    if touch and g in ("GREAT","GOOD") and t>q+.21:
-        if any(o["i"]!=i and o.get("kind")=="TOUCH" and o["label"]==row["label"] and
-               t-.22<o["q"]<=u+.075 for o in job["rows"]):
-            return None, "same_key_overlap"
-    if not tail and row["kind"] == "TAP" and g == "MISS" and t < q+0.060:
-        return None, "premature_miss"
-    # A single word must not be attached to two adjacent notes, including a
-    # previously confirmed note or a decision from another page.
-    for other in job["rows"]:
-        if other["i"] == i or other["label"] != row["label"] or abs(other["q"]-q) > 0.8:
-            continue
-        other_v = job["final"][other["i"]]
-        onset = other_v.get("onset")
-        if onset is not None and other_v["grade"] == g and t-0.096 <= onset <= u+0.060:
-            return None, "already_assigned"
-        if (other_v.get("source") == "ai_pending" and onset is not None and
-                other_v.get("evidence_time") is not None and _shared_frames(t, u, other_v)):
-            return None, "shared_evidence"
-        if ("slide" in other) == tail:
-            delta = other["q"]-q
-            if (abs(delta) < SAME_KEY_GAP or 0 < delta <= t-q+0.040 or
-                    (delta < 0 and t-other["q"] < 0.135)):
-                return None, "same_key_overlap"
+    reason = _conflict(row, _neighbours(job, row), t, u, g, item.get("direction"))
+    if reason:
+        return None, reason
     stamps = neural.evidence_times(row)
     k = min(range(len(stamps)), key=lambda n: abs(stamps[n]-u))
     v = dict(noteId=i, grade=g, source="ai_pending", frame=k+1, onset=t, evidence_time=u,
@@ -397,9 +535,41 @@ def read_vote(job, row, item, evidence):
     return v, None
 
 
+def _duplicate_loss(left, right):
+    """Match the exporter's duplicate rule before accepting a new AI loss.
+
+    A submitted page has neither detector restart proof nor stack confirmation.
+    Compare the actual marked regions and onsets, including across page boundaries.
+    """
+    import sight
+
+    a, b = left["event"], right["event"]
+    return (left["rect"] == right["rect"] and a["grade"] == b["grade"]
+            and sight.duplicate_time(a["t"], b["t"])
+            and (not a.get("direction") or not b.get("direction") or a["direction"] == b["direction"]))
+
+
+def _protect_marks(job, next_job, votes, rejected):
+    """Keep committed history. If two new claims collide, accept neither."""
+    fresh = {i: next_job["marks"][i] for i in votes
+             if i not in rejected and i in next_job["marks"]}
+    conflicts = set()
+    for i, mark in fresh.items():
+        if any(_duplicate_loss(mark, old) for old in job["marks"].values()):
+            conflicts.add(i)
+        for j, other in fresh.items():
+            if i < j and _duplicate_loss(mark, other):
+                conflicts.update((i, j))
+    for i in conflicts:
+        rejected[i] = "shared_evidence"
+        next_job["pending"].add(i)
+        next_job["final"][i] = job["final"][i]
+        next_job["marks"].pop(i)
+    return len(fresh) - len(conflicts)
+
+
 def submit(job, args):
     import neural
-    import calibrate
 
     page = job.get("_pending_page")
     state = job["pending_review"]
@@ -410,7 +580,8 @@ def submit(job, args):
     if (not isinstance(inputs, list) or len(inputs) != len(allowed) or
             any(not isinstance(d, dict) or type(d.get("noteId")) is not int for d in inputs) or
             {d["noteId"] for d in inputs} != allowed or
-            any(i not in job["pending"] or job["final"][i]["grade"] != "UNCERTAIN" for i in allowed)):
+            any(i not in job["pending"] or i in job["marks"] or
+                job["final"][i]["grade"] != "UNCERTAIN" for i in allowed)):
         raise ValueError("请仅提交当前图的全部编号，每颗一次。不能修改已有判定。")
     rows = {r["i"]: r for r in job["rows"] if r["i"] in allowed}
     votes = {}
@@ -431,13 +602,12 @@ def submit(job, args):
     # Build the complete next state before changing any live result.
     next_job = dict(job, pending=job["pending"].copy(), marks=job["marks"].copy(),
                     final=job["final"].copy())
-    losses = 0
     for i in allowed - set(rejected):
         vote = votes[i]
         next_job["pending"].remove(i)
         next_job["final"][i] = vote
         neural.record(next_job, rows[i])
-        losses += int(calibrate.row_loss(rows[i], vote["grade"]))
+    losses = _protect_marks(job, next_job, votes, rejected)
     if job.get("stop_file"):
         import model_review as mr
         if mr.stopped(job):

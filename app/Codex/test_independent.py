@@ -379,6 +379,332 @@ class Preparation(unittest.TestCase):
         self.assertFalse(full['matches_public'])
         self.assertNotIn(str(self.root),str(full))
 
+    def levels_file(self, body=None):
+        path=self.root/'maidata.txt'
+        path.write_text(body or ('&title=Demo!\n&lv_4=13.8\n&lv_5=14.7\n'
+            '&inote_4=(180){4}1,2,3,4,E\n&inote_5=(180){4}7,8,E\n'
+            '&inote_6=(180){4}4,5,6,E\n'),encoding='utf8')
+        return str(path)
+
+    def test_local_selection(self):
+        import chart_source as charts
+        path=self.levels_file()
+        def select(**kw):
+            return core.project(self.meta,path,**kw)[0]
+        for label,slot,n in [('红谱',4,4),('Expert',4,4),('紫谱',5,2),('Re:MASTER',6,3)]:
+            p=select(difficulty=label)
+            self.assertEqual((p['difficulty'],p['inote'],len(p['notes'])),
+                             (charts.music.LEVELS[slot-2],slot,n))
+        for kw in ({},dict(level=5,difficulty='EXPERT'),dict(level=True),dict(level=1),
+                   dict(difficulty='BASIC'),dict(level=4.0)):
+            with self.assertRaisesRegex(ValueError,'NS_CHART_'):select(**kw)
+        p=select(level=4)
+        self.assertEqual(p['chart_level'],'13.8')
+        for x,verified in ((dict(level=5),{}), (dict(difficulty='MASTER'),{}),
+                           (dict(note_total=2),{}), ({},dict(difficulty='MASTER'))):
+            with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):
+                charts.check_submission(self.meta,x,p,verified)
+        self.levels_file('&inote_5=(120){4},,E\n&inote_4=(120){4}3,4,E')
+        self.assertEqual(select()['inote'],4)
+        with self.assertRaisesRegex(ValueError,'NS_CHART_LEVEL'):select(difficulty='MASTER')
+        self.levels_file('&inote_4=(120){4}1,E\n&inote_4=(120){4}2,E')
+        with self.assertRaisesRegex(ValueError,'NS_CHART_LEVEL'):select(level=4)
+        self.levels_file('&inote_7=(120){4}1,E')
+        self.assertEqual(select(difficulty='Custom')['inote'],7)
+        self.levels_file('(120){4}2,3,E')
+        self.assertNotIn('inote',select(difficulty='EXPERT'))
+        self.assertNotIn('inote',core.project(self.meta,str(self.csv))[0])
+
+    def test_selection_lifecycle(self):
+        import model_review
+        path=self.levels_file()
+        with (patch.object(neural,'ready',return_value={}),patch.object(core,'probe',return_value=self.meta),
+              patch.object(server,'probe',return_value=self.meta),
+              patch.object(sight,'describe',return_value=dict(code='OK',layout='handcam')),
+              patch.object(sight,'layout',return_value=dict(scene='handcam',ring=[0,0,1,1])),
+              patch.object(server,'sheet',return_value=Image.new('RGB',(90,90))),
+              patch.object(prep,'audio_offset',return_value=dict(audio_s=1.,ambiguous=False)) as audio,
+              patch.object(model_review,'start',side_effect=RuntimeError('before inference')) as start):
+            token=call('ready',video=str(self.file))[0]['test_id']
+            opts=dict(self.opts,chart=path,difficulty='红谱')
+            for timing in ({},dict(offset=1.),dict(anchors=[[0,1],[2,3]])):
+                answer=call('chart',test_id=token,**opts,**timing)[0]
+                self.assertEqual((answer['total'],answer['level'],answer['difficulty']),(4,4,'EXPERT'))
+                sync=answer['test_args']
+                self.assertEqual(prep.bind_sync(sync)['level'],4)
+                with self.assertRaisesRegex(ValueError,'NS_TEST_ARGUMENTS'):
+                    prep.bind_sync(dict(sync,difficulty='MASTER'))
+                with self.assertRaisesRegex(RuntimeError,'before inference'):call('test',**sync)
+                self.assertEqual(len(start.call_args.args[1]['notes']),4)
+                token=call('ready',video=str(self.file))[0]['test_id']
+            self.assertEqual(len(audio.call_args.args[1]),4)
+            with self.assertRaisesRegex(RuntimeError,'before inference'):
+                call('test',**opts,offset=1.)
+            self.assertEqual(start.call_args.args[1]['inote'],4)
+            start.reset_mock()
+            for extra in (dict(level=5),dict(note_total=2),dict(played_difficulty='紫谱')):
+                with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):
+                    call('test',**opts,offset=1.,**extra)
+            start.assert_not_called()
+
+    def test_bound_card_conflict(self):
+        import song_match,model_review
+        charts,get=self.public_chart()
+        path=self.levels_file()
+        with (patch.object(neural,'ready',return_value={}),patch.object(core,'probe',return_value=self.meta),
+              patch.object(server,'probe',return_value=self.meta),
+              patch.object(sight,'describe',return_value=dict(code='OK',layout='handcam')),
+              patch.object(sight,'layout',return_value=dict(scene='handcam',ring=[0,0,1,1])),
+              patch.object(server,'sheet',return_value=Image.new('RGB',(90,90))),
+              patch.object(song_match,'_read_cards',return_value=['Demo!','EXPERT','DX EXPERT']) as read,
+              patch.object(model_review,'start') as start):
+            tok=call('ready',video=str(self.file))[0]['test_id']
+            base=dict(video=str(self.file),test_id=tok)
+            opts=dict(self.lookup,test_id=tok,scene='handcam')
+            old=call('chart',**opts,offset=1.)[0]['test_args']
+            found=call('chart',**base,identify=True)[0]
+            self.assertEqual(found['card_hints']['difficulty'],'EXPERT')
+            with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):call('test',**old)
+            get.reset_mock()
+            for req in (opts,dict(opts,chart=path,level=5)):
+                for timing in ({},dict(offset=1.),dict(anchors=[[0,1],[2,3]])):
+                    with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):
+                        call('chart',**req,**timing)
+            get.assert_not_called()
+            start.assert_not_called()
+            with self.assertRaisesRegex(ValueError,'NS_TEST_EXPIRED'):prep.bind_sync(old)
+            for label in ('EXPERT','Re:MASTER'):
+                if label=='EXPERT':
+                    rep=call('chart',**dict(opts,difficulty=label,chart=path,offset=1.))[0]
+                    self.assertEqual(rep['difficulty_check']['source'],'opening_card')
+                else:
+                    read.return_value=['Demo!','EXPERT','MASTER']
+                    call('chart',**base,identify=True)
+                    rep=call('chart',**dict(opts,difficulty=label,chart=path,offset=1.))[0]
+                    self.assertEqual(rep['level'],6)
+            read.return_value=['Demo!','EXPERT','DX EXPERT']
+            call('chart',**base,identify=True)
+            answer=call('chart',**dict(opts,title='Another!',chart=self.levels_file(
+                '&title=Another!\n&inote_5=(120){4}1,2,E'),offset=1.))[0]
+            self.assertEqual(answer['difficulty_check']['source'],'unconfirmed')
+
+    def test_project_difficulty_and_warp(self):
+        p,_=core.project(self.meta,self.levels_file(),difficulty='EXPERT',anchors=[[0,1],[1,2.05],[3,4]])
+        p.update(window=[0.,10.], review_chart=dict(difficulty='EXPERT',level='13+'))
+        path=self.root/'saved.notescope.json'
+        path.write_text(json.dumps(p),'utf8')
+        with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):
+            core.project(self.meta,str(path),level=5)
+        with (patch.object(neural,'ready',return_value={}),patch.object(core,'probe',return_value=self.meta),
+              patch.object(server,'probe',return_value=self.meta),
+              patch.object(sight,'describe',return_value=dict(code='OK',layout='handcam')),
+              patch.object(sight,'layout',return_value=dict(scene='handcam',ring=[0,0,1,1])),
+              patch.object(server,'sheet',return_value=Image.new('RGB',(90,90)))):
+            key=call('ready',video=str(self.file))[0]['test_id']
+            ans=call('chart',**dict(self.opts,chart=str(path),test_id=key))[0]
+            saved=prep.bind_sync(ans['test_args'])
+            self.assertNotIn('offset',saved)
+            self.assertEqual(saved['level'],4)
+        p.pop('inote')
+        old=dict(p,difficulty='')
+        path.write_text(json.dumps(old),'utf8')
+        self.assertEqual(core.project(self.meta,str(path))[0]['difficulty'],'EXPERT')
+        p['review_chart']['difficulty']='MASTER'
+        path.write_text(json.dumps(p),'utf8')
+        with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):core.project(self.meta,str(path))
+
+    @unittest.skipUnless(find_spec('cv2'),'requires OpenCV')
+    def test_badge_requires_title_and_independent_frames(self):
+        import song_match
+        def sample(col=0,label='EXPERT',other=False,red=True):
+            image=np.full((220,220,3),col*10,dtype='uint8')
+            if red:image[88:116,40:160]=[10,20,220]
+            lines=[([[60,64],[152,64],[152,80],[60,80]],'Demo!','0.97'),
+                   ([[65,90],[142,90],[142,110],[65,110]],label,'0.97')]
+            if other:lines.append((lines[1][0],'MASTER',.95))
+            return song_match._card(image,lines,[0,0,1,1],col)
+        self.assertFalse(sample(other=True))
+        self.assertFalse(sample(red=False))
+        for second,expected in [(sample(),None),(sample(1),'EXPERT'),(sample(1,'Re:MASTER'),None)]:
+            item=dict(card_box=[0,0,1,1])
+            with patch.object(song_match,'_read_cards',return_value=[
+                    dict(words=[],card=sample()),dict(words=[],card=second)]):
+                self.assertEqual(song_match.badge_check(item,'Demo!','dx','EXPERT'),expected)
+                self.assertIsNone(song_match.badge_check(item,'Other','dx','MASTER'))
+                if expected:
+                    with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):
+                        song_match.badge_check(item,'Demo!','dx','MASTER')
+
+    def test_card_cache_is_bound_to_this_ticket_and_these_images(self):
+        import song_match
+        image=lambda v:server.picture(Image.new('RGB',(50,50),(v,0,0)))
+        item=dict(overview=image(40),card_box=[0,0,1,1],opening_height=32)
+        query=lambda data:song_match._queries(data,lambda msg:None)
+        row=dict(words=['Example','EXPERT'],card=None)
+        with patch.object(song_match,'_read_cards',return_value=[row]) as reader:
+            self.assertIsNone(song_match.badge_check(item,'Example','dx','MASTER'))
+            names,_,hints=query(item)
+            self.assertEqual((names,hints),(['Example'],dict(difficulty='EXPERT')))
+            names.clear()
+            hints.clear()
+            self.assertEqual(query(item),(['Example'],'read',dict(difficulty='EXPERT')))
+            self.assertEqual(reader.call_count,1)
+            self.assertEqual(query(dict(item))[1],'read')
+            self.assertEqual(reader.call_count,2)
+            item['badge_proof']=[('example','EXPERT','dx')]
+            with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):
+                song_match.badge_check(item,'Example','dx','MASTER')
+            item['title']=image(92)
+            reader.return_value=[dict(words=['Second','MASTER'],card=None)]
+            self.assertIsNone(song_match.badge_check(item,'Example','dx','MASTER'))
+            self.assertEqual(query(item),(['Second'],'read',dict(difficulty='MASTER')))
+            self.assertEqual(reader.call_count,3)
+            item['title']['data']=image(130)['data']
+            query(item)
+            item['overview']=image(188)
+            query(item)
+            item['card_box'][0]=.02
+            query(item)
+            item['opening_height']=28
+            query(item)
+            self.assertEqual(reader.call_count,7)
+
+    def test_badge_timeout_does_not_repeat_but_identify_can_retry(self):
+        import song_match,subprocess
+        item=dict(overview=server.picture(Image.new('RGB',(50,50))),card_box=[0,0,1,1])
+        query=lambda:song_match._queries(item,lambda msg:None)
+        badge=lambda:song_match.badge_check(item,'Example','dx','MASTER')
+        with patch.object(song_match,'_read_cards',side_effect=[
+                subprocess.TimeoutExpired('reader',30),ImportError,[],[dict(words=['EXPERT'])],
+                [dict(words=['Example'])]]) as read:
+            self.assertIsNone(badge())
+            self.assertIsNone(badge())
+            self.assertEqual(read.call_count,1)
+            self.assertEqual(query()[1],'unavailable')
+            self.assertEqual(query()[1],'empty')
+            self.assertEqual(query()[1],'empty')
+            self.assertEqual(query(),(['Example'],'read',{}))
+            self.assertEqual(query(),(['Example'],'read',{}))
+            self.assertEqual(read.call_count,5)
+
+    def test_played_difficulty_scope(self):
+        for tool in server.tools:
+            self.assertEqual('played_difficulty' in tool['inputSchema']['properties'],
+                             tool['name'] in ('notescope_chart','notescope_test'),tool['name'])
+
+    def test_generic_block_is_not_a_rank(self):
+        import chart_source as charts
+        one=self.levels_file('&title=Fixture\n&lv_1=12+\n&inote_1=(120){4}1,2,3,E\n')
+        for args,rank in [({},''), (dict(level=5),''), (dict(level=1),''),
+                          (dict(difficulty='EXPERT'),'EXPERT'),
+                          (dict(difficulty='红谱',level=1),'EXPERT')]:
+            p,w=core.project(self.meta,one,offset=0,**args)
+            bound=charts.bind_selection(args,p)
+            self.assertEqual((p['inote'],bound['level'],p['difficulty'],p['chart_level'],len(p['notes']),w),
+                             (1,1,rank,'12+',3,0))
+            if rank:
+                with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):
+                    charts.check_submission(self.meta,dict(args,chart=one),p,dict(difficulty='MASTER'))
+        for args in (dict(level=8),dict(level=5,difficulty='EXPERT')):
+            with self.assertRaisesRegex(ValueError,'NS_CHART_'):core.project(self.meta,one,**args)
+        self.levels_file('&inote_1=(120){4}3,E\n&inote_4=(120){4}4,5,E\n')
+        self.assertEqual(core.project(self.meta,one,difficulty='EXPERT')[0]['inote'],4)
+        with self.assertRaisesRegex(ValueError,'NS_CHART_'):
+            core.project(self.meta,one,level=1,difficulty='EXPERT')
+        self.levels_file('&inote_5=(120){4},||unused 1234 &inote_6=6,E\n,E\n&inote_4=(120){4}4,5,E\n')
+        self.assertEqual(core.project(self.meta,one)[0]['inote'],4)
+        for args in (dict(level=5),dict(difficulty='MASTER'),dict(level=6,difficulty='Re:MASTER')):
+            with self.assertRaisesRegex(ValueError,'NS_CHART_LEVEL'):core.project(self.meta,one,**args)
+        for path in (self.levels_file('(120){4}3,4,E'), str(self.csv)):
+            opts=dict(chart=path,difficulty='EXPERT')
+            p,_=core.project(self.meta,**opts)
+            self.assertNotIn('level',charts.bind_selection(opts,p))
+
+    @staticmethod
+    def badge_frame(col, words, *, rank='EXPERT', score=.98, frame=None, at=0, width=68):
+        import song_match
+        data=np.full((240,240,3),10*(col if frame is None else frame),dtype=np.uint8)
+        data[65:98,47:193]=[10,20,210] if rank.endswith('EXPERT') else [196,10,127]
+        def line(x,y,w,h,name,conf):
+            return [[x,y],[x+w,y],[x+w,y+h],[x,y+h]],name,conf
+        lines=[line(55,70,130,23,rank,.99)]
+        dx=width//len(words)
+        for i,word in enumerate(words):
+            lines.append(line(120-width//2+i*dx+at,115,dx-1,22,word,score))
+        card=song_match._card(data,lines,[0,0,1,1],col)
+        return dict(words=[rank,*words],card=card)
+
+    @unittest.skipUnless(find_spec('cv2'),'requires OpenCV')
+    def test_separate_title_boxes_and_incomplete_badges(self):
+        import song_match
+        def compare(rows, title='系ぎて', rank='MASTER', confirmed=False):
+            item=dict(card_box=[0,0,1,1])
+            with patch.object(song_match,'_read_cards',return_value=rows) as reader:
+                result=song_match.badge_check(item,title,'dx',rank,confirmed=confirmed)
+                self.assertEqual(result,song_match.badge_check(item,title,'dx',rank,confirmed=confirmed))
+                self.assertEqual(reader.call_count,1)
+                return result
+        frame=self.badge_frame
+        split=[frame(0,['系','ぎ','て']),frame(1,['系ぎ','て'])]
+        self.assertEqual(compare(split,rank='EXPERT'),'EXPERT')
+        with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):compare(split)
+        self.assertIsNone(compare(split,'系ぎ'))
+        self.assertIsNone(compare([frame(i,['Orbit','Plus']) for i in range(3)],'Orbit'))
+        one=[frame(i,['系']) for i in range(3)]
+        two=[frame(i,['系ぎ']) for i in range(2)]
+        for rows in (one,two):
+            with self.assertRaisesRegex(ValueError,'部分文字'):compare(rows)
+            self.assertIsNone(compare(rows,rank='EXPERT'))
+            self.assertIsNone(compare(rows,confirmed=True))
+            self.assertIsNone(compare(rows,'星ぎて'))
+        for rows in (one[:2], one[:2]+[frame(2,['系'],frame=1)], [frame(i,['系'],width=22) for i in range(3)],
+                     [frame(i,['系'],score=.83) for i in range(3)], [frame(i,['ぎ']) for i in range(3)],
+                     [frame(i,['系ぎ'],rank='ST EXPERT') for i in range(3)],
+                     [frame(0,['系ぎて']),frame(1,['系ぎて'],at=42)]):
+            self.assertIsNone(compare(rows))
+        self.assertIsNone(compare(one,'系統'))
+        self.assertIsNone(compare(two,'系ぎて外伝'))
+        mixed=split+[frame(2,['系ぎて'],rank='MASTER')]
+        with self.assertRaisesRegex(ValueError,'不同难度徽标'):compare(mixed)
+        self.assertIsNone(compare(mixed,confirmed=True))
+
+    @unittest.skipUnless(find_spec('cv2'),'requires OpenCV')
+    def test_partial_badge_guards_ticket_and_direct_test(self):
+        import song_match,model_review
+        charts,get=self.public_chart()
+        video=str(self.file)
+        info=dict(code='OK',layout='handcam',hand_ring=[0.,0.,1.,1.])
+        path=self.levels_file('&title=系ぎて\n&inote_4=(180){4}1,2,3,4,E\n&inote_5=(180){4}7,8,E')
+        opts=dict(video=video,title='系ぎて',scene='handcam',chart_type='dx',difficulty='MASTER',offset=1.)
+        cards=[self.badge_frame(i,['系']) for i in range(3)]
+        with (patch.object(neural,'ready',return_value={}),patch.object(core,'probe',return_value=self.meta),
+              patch.object(sight,'describe',return_value=info),patch.object(sight,'layout',return_value=dict(scene='handcam',ring=info['hand_ring'])),
+              patch.object(server,'sheet',return_value=Image.new('RGB',(90,90))),
+              patch.object(prep,'overview',return_value=Image.new('RGB',(1260,720))),
+              patch.object(song_match,'_read_cards',return_value=cards) as reader,
+              patch.object(model_review,'start') as start):
+            key=call('ready',video=video)[0]['test_id']
+            for extra in (dict(chart_region='jp'),dict(chart=path)):
+                with self.assertRaisesRegex(ValueError,'部分文字'):
+                    call('chart',**opts,test_id=key,**extra)
+            self.assertFalse(prep.tickets[key].get('sync_id'))
+            get.assert_not_called()
+            self.assertEqual(reader.call_count,1)
+            with self.assertRaisesRegex(ValueError,'部分文字'):call('test',**opts,chart=path)
+            self.assertEqual(reader.call_count,2)
+            ans=call('chart',video=video,scene='handcam',chart=path,played_difficulty='红谱',test_id=key,offset=1.)[0]
+            self.assertEqual((ans['level'],ans['total'],ans['difficulty_check']['source']),(4,4,'player'))
+            saved=prep.bind_sync(ans['test_args'])
+            self.assertEqual((saved['title'],saved['difficulty'],saved['played_difficulty']),('系ぎて','EXPERT','红谱'))
+            item=prep.tickets[key]
+            item['badge_proof']=[('系ぎて','MASTER','dx')]
+            for tool,params in (('chart',dict(video=video,test_id=key,replay='sync')),('test',ans['test_args'])):
+                with self.assertRaisesRegex(ValueError,'NS_CHART_MISMATCH'):call(tool,**params)
+            self.assertEqual(reader.call_count,2)
+            start.assert_not_called()
+            get.assert_not_called()
+
+
     def public_chart(self):
         import chart_source as charts
         self.lookup=dict(video=str(self.file),title='Demo!',chart_type='dx',difficulty='MASTER')

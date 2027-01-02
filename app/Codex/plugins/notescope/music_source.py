@@ -137,12 +137,14 @@ def search(meta,x):
     clean()
     name=' '.join(x['title'].split())
     if not slug(name) or len(name)>130 or re.search(r'://|[\\/]{2}|[a-zA-Z]:[\\/]',name):raise ValueError('请从画面确认曲名，不能用文件路径检索')
-    ctx=dict(title=name,difficulty=x['difficulty'],chart_type=x['chart_type'])
+    import chart_source
+    level,rank=chart_source.local_slot(x.get('level'),x['difficulty'])
+    ctx=dict(title=name,difficulty=rank,chart_type=x['chart_type'])
     if ctx['chart_type'] not in ('dx','standard') or ctx['difficulty'] not in LEVELS:raise ValueError('先核实谱种、难度')
     for k in ('note_total','bpm'):
         if x.get(k):ctx[k]=x[k]
     if x.get('chart'):
-        p,w=project(meta,x['chart'],level=x.get('level',LEVELS.index(ctx['difficulty'])+2),offset=x.get('offset',0.0))
+        p,w=project(meta,x['chart'],level=level,difficulty=rank,offset=x.get('offset',0.0))
         a=summary(p)
         if w or not a['total'] or ctx.get('note_total',a['total'])!=a['total']:raise ValueError('物量不一致或存在谱面解析警告')
         ctx.update(note_total=a['total'],counts=a['counts'])

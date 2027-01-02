@@ -471,7 +471,7 @@ def record(job,rows,answers,uncertain,*,conflicts=None,protected=()):
             ev.update(early_word=True)
         for other,old in {**job['marks'],**result}.items():
             if slide_review.confirmed_pair(r,a,other,old['event']):continue
-            if other!=idx and (old['event'].get('keyframe')==ev.get('keyframe') if 'keyframe' in ev and 'keyframe' in old['event'] else abs(old['event']['t']-ev['t'])<.088) and old['rect']==r['rect'] and old['event']['grade']==g and (not direction or not old['event'].get('direction') or direction==old['event']['direction']):
+            if other!=idx and (old['event'].get('keyframe')==ev.get('keyframe') if 'keyframe' in ev and 'keyframe' in old['event'] else sight.duplicate_time(old['event']['t'], ev['t'])) and old['rect']==r['rect'] and old['event']['grade']==g and (not direction or not old['event'].get('direction') or direction==old['event']['direction']):
                 # An ambiguous mark must not invalidate unrelated decisions
                 # in the same VERIFY submission. Never rewrite human votes.
                 if conflicts is None or idx in protected and (other not in result or other in protected):

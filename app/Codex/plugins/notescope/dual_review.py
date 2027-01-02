@@ -439,7 +439,7 @@ def merge(job, side):
             continue
         result = side['final'][i]
         stamp = _timestamp(other,result)
-        if any(abs(q-row['q'])<.13 or abs(t-stamp)<.088
+        if any(round(abs(q-row['q']), 9)<.13 or sight.duplicate_time(t, stamp)
                for q,t in taken.get(row['label'],())):
             continue
         # All other newly admitted pairs have already passed the same-lane

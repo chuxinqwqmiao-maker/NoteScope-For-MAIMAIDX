@@ -169,14 +169,21 @@ def reflect_chart(p,mirror):
    if slide.get('route'):slide['route']=slide['route'].translate(table)
  p['mirror']=mirror
 
-def project(meta,chart=None,level=5,offset=None,title=None,difficulty=None,bpm=None,anchors=None,mirror=None):
+def project(meta,chart=None,level=None,offset=None,title=None,difficulty=None,bpm=None,anchors=None,mirror=None):
  warn=0
  online=None
  p=dict(schema='NoteScope/1',events=[],notes=[],hideScore=True,layout='split',zoom=4)
  stamp=source_stamp(meta)
+ if chart:
+  import chart_source
+  level,rank=chart_source.local_slot(level,difficulty)
+  if rank:difficulty=rank
  if chart and str(chart).lower().endswith('.json'):
   p=load_json(chart)
   if p.get('schema')!='NoteScope/1':raise ValueError('请使用 NoteScope/1 工程')
+  stored=chart_source.submission_slot(dict(level=level,difficulty=difficulty),p)
+  if not (difficulty or p.get('difficulty')) and stored in range(2,7):
+   difficulty=chart_source.music.LEVELS[stored-2]
   if p.get('source_stamp')!=stamp or abs(p.get('duration',0)-meta['duration'])>.5 or offset is not None or anchors:
    if offset is None and not anchors:raise ValueError('NS_TIMING_UNCERTAIN · 非同一时间轴，需提供校准后的片段首音偏移或两个锚点')
    # Saved notes already carry the old time warp. Undo it on both
@@ -213,7 +220,7 @@ def project(meta,chart=None,level=5,offset=None,title=None,difficulty=None,bpm=N
    node=shutil.which('node.exe' if os.name=='nt' else 'node')
    if not node:raise ValueError('读取 Simai TXT 需要 Node.js，亦可使用 CSV 或已有工程')
    try:
-    q=json.loads(run([str(Path(node).resolve()),HOME/'chart-reader.cjs'],input=json.dumps(dict(csv=False,text=text,level=level)).encode(),timeout=20))
+    q=json.loads(run([str(Path(node).resolve()),HOME/'chart-reader.cjs'],input=json.dumps(dict(csv=False,text=text,level=level,ranked=bool(rank))).encode(),timeout=20))
    except sp.CalledProcessError as err:
     log=(err.stderr or b'').decode('utf8','replace')
     if 'Error: Select level:' in log:
@@ -231,6 +238,14 @@ def project(meta,chart=None,level=5,offset=None,title=None,difficulty=None,bpm=N
   if starts:p['slide_timing']=starts
   p['notes']=[dict(t=n['t']-first,k=n['k'],zone=n.get('zone'),type=n['kind'].lower(),len=n['end']-n['t'],part=n['part'],slide=n.get('slide')) for n in ns]
   if path.suffix.lower()!='.csv':
+   if q.get('slot') is not None:
+    actual=q['slot']
+    if q.get('generic') and actual==1:
+     p['generic_inote']=True
+    elif (level is not None and actual!=level) or (actual==1 and rank):
+     raise ValueError('NS_CHART_MISMATCH · 实读谱面编号与所选难度不符')
+    p['inote']=level=actual
+    if not difficulty and 2<=level<=6:difficulty=chart_source.music.LEVELS[level-2]
    if not warn and text.startswith('&notescope='):online=path
    tag=re.search(r'(?im)^\s*&lv_'+re.escape(str(level))+r'\s*=\s*(\d{1,2}(?:[.]\d|\+)?)\s*$',text)
    if tag:p['chart_level']=tag[1]

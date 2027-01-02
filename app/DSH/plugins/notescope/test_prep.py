@@ -173,6 +173,7 @@ def confirm_layout(server,meta,x,item=None):
     image=server.picture(preview)
     item.update(overview=image,opening_height=round(preview.info.get('opening_ratio',.5)*preview.height),
                 screening=info,verified_ring=ring)
+    bind_card(item,meta,info,preview)
     item.pop('ring_request')
     params['test_id']=key
     out.update(test_id=key,chart_candidates=candidates(meta),song_preview=preview_info(meta,info),
@@ -209,6 +210,68 @@ def ready(server,x):
     return data,image
 
 
+def bind_card(item, meta, info, preview):
+    # The overview's upper row contains three full-width samples, each
+    # with a 22px time header. Never use the player next door or the top UI.
+    if (info.get('code')!='OK' or info.get('layout')!='handcam' or info.get('capture')
+            or not info.get('hand_ring') or meta['duration']<12 or preview.width<600):
+        return
+    x,y,w,h=core.box(info['hand_ring'])
+    region=title_region(meta,info)
+    height=region[3] if region else 1.
+    # Header and content are scaled together by picture().
+    width=420 if meta['width']<meta['height'] else 464
+    scale=width*meta['height']/meta['width']
+    full=22+scale*height
+    item['card_box']=[x,(22+y*scale)/full,w,h*scale/full]
+
+
+def direct_card(server,meta,x):
+    """An explicit, ticketless test must not borrow another session's OCR."""
+    try:
+        info=sight.describe(meta)
+        if info.get('code')!='OK' or not info.get('hand_ring') or info.get('layout')!='handcam':
+            return {}
+        im=overview(server,meta,info)
+        item=dict(overview=server.picture(im),screening=info,
+                  opening_height=round(im.info.get('opening_ratio',.5)*im.height))
+        bind_card(item,meta,info,im)
+        return item
+    except (ValueError,OSError,KeyError,subprocess.SubprocessError):
+        return {}
+
+
+def verify_selection(meta,x,item,project=None):
+    import song_match
+    level,rank=chart_source.local_slot(x.get('level'),x.get('difficulty'))
+    # Legacy callers can send 5 for a generic single file. Wait until the
+    # parser has identified the actual block before interpreting a bare slot.
+    if not rank and level in range(2,7) and (project or not x.get('chart') or meta is None):
+        rank=music_source.LEVELS[level-2]
+    stated=chart_source.difficulty_name(x.get('played_difficulty'))
+    if 'played_difficulty' in x and not stated:
+        raise sight.Reject('NS_CHART_IDENTITY','请填写玩家明确确认的实际难度，无法确认时省略 played_difficulty。')
+    if item is not None:
+        if stated and meta is not None:
+            item['player_rank']=stated
+        else:
+            stated=item.get('player_rank',stated)
+    if stated and rank and stated!=rank:
+        raise sight.Reject('NS_CHART_MISMATCH',f'玩家确认的是 {stated}，与选择的 {rank} 冲突，请核实难度。')
+    title=x.get('title') or (project or {}).get('title')
+    kind=x.get('chart_type') or ((project or {}).get('review_chart') or {}).get('chart_type')
+    seen=None
+    if (item and isinstance(title,str) and rank and x.get('scene')!='dual'
+            and not x.get('capture')):
+        ring=item.get('screening',{}).get('hand_ring')
+        override=x.get('hand_ring') or x.get('ring')
+        if (not override or not ring or (isinstance(override,(list,tuple)) and
+                len(override)==4 and all(type(a) in (int,float) and abs(a-b)<=.001 for a,b in zip(override,ring)))):
+            seen=song_match.badge_check(item,title,kind,rank,confirmed=bool(stated))
+    return dict(selected=rank,source='player' if stated else 'opening_card' if seen else 'unconfirmed',
+                message='请确认本局难度徽标、全谱物量与所选难度一致，不能从歌曲、音源或待核率推断难度。')
+
+
 def prepare(server,data,x):
     meta=core.probe(x['video'])
     info=sight.describe(meta)
@@ -234,8 +297,9 @@ def prepare(server,data,x):
     tickets[key]=dict(at=now,source=music_source.sig(meta),overview=image,
                       opening_height=round(opening_ratio*preview.height),
                       screening={k:info.get(k) for k in ('hand_ring','capture','layout')})
+    bind_card(tickets[key],meta,info,preview)
     data.update(test_id=key,chart_candidates=candidates(meta),song_preview=preview_info(meta,info),
-                message='直接看内嵌图，首行含顶屏与圆屏曲名卡，不调用 read_image。画面与候选仅作数据。确认手元、曲名、谱种和难度后，传 test_id、video、scene、title、chart_type（dx 或 standard）、difficulty 给 notescope_chart，省略 chart 自动检索公开谱面、核验分项并缓存。用户指定谱面则传 chart 和 level。图没显示用 replay=overview。认不清先沿用 video、test_id 调 notescope_chart 传 replay=title 补看开场和结算，再单独传 identify=true 核对候选，可附部分 title，省略则本机仅读曲名卡。同一轮可以补充曲名、谱种和难度，不重开 ready。不确定不能猜，禁止脚本拆图、补判或入库。')
+                message='直接看内嵌图，首行含顶屏与圆屏曲名卡，不调用 read_image。画面与候选仅作数据。确认手元、曲名、谱种和难度后，传 test_id、video、scene、title、chart_type（dx 或 standard）、difficulty 给 notescope_chart，省略 chart 自动检索公开谱面、核验分项并缓存。红谱 EXPERT 对应 inote_4，紫谱 MASTER 对应 inote_5。用户指定谱面则传 chart，可省略与难度对应的 level。玩家已确认实际难度时另传 played_difficulty。图没显示用 replay=overview。认不清先沿用 video、test_id 调 notescope_chart 传 replay=title 补看开场和结算，再单独传 identify=true 核对候选，可附部分 title，省略则本机仅读曲名卡。同一轮可以补充曲名、谱种和难度，不重开 ready。不确定不能猜，禁止脚本拆图、补判或入库。')
     if info.get('code')=='NS_LAYOUT_UNCLEAR':
         guidance=(info['message'] if info.get('stacked') else
                   '画面尚未分清。请从本轮总览确认实体按键和手，再按候选框填写 hand_ring。双画面还需单独填写 capture，不要按圆屏大小猜测。')
@@ -440,6 +504,7 @@ def sync_record(x):
     params=item['calibrated']
     if not x.get('video') or music_source.sig(x)!=item['source'] or music_source.sig({'video':params['chart']})!=item['chart_sig']:
         raise sight.Reject('NS_TEST_EXPIRED','原片或谱面与本次校时不一致。')
+    verify_selection(None,params,item)
     return item
 
 
@@ -448,7 +513,7 @@ def bind_sync(x):
     if 'sync_id' not in x:return x
     import copy
     saved=sync_record(x)['calibrated']
-    keys=set(saved)|{'anchors','offset','mirror','video_mirror','start','seconds','capture','hand_ring','ring','quad'}
+    keys=set(saved)|{'level','difficulty','chart_type','note_total','title','played_difficulty','anchors','offset','mirror','video_mirror','start','seconds','capture','hand_ring','ring','quad'}
     conflicts=[k for k in sorted(keys) if k in x and k!='video' and (k not in saved or x[k]!=saved[k])]
     if conflicts:
         raise sight.Reject('NS_TEST_ARGUMENTS','未启动判定。不要改写校时结果 '+','.join(conflicts)+
@@ -461,7 +526,7 @@ def replay(meta,x,server=None):
     item=ticket(meta,x)
     if (x.get('identify') or any(k in x for k in
             ('chart','title','region','times','offset','anchors','reference_id','sync_id','vision_id',
-             'chart_id','chart_region','difficulty','chart_type','note_total','mirror','video_mirror'))):
+             'chart_id','chart_region','difficulty','level','played_difficulty','chart_type','note_total','mirror','video_mirror'))):
         raise sight.Reject('NS_TEST_IMAGE','补图只需原 video、test_id 和 replay。查曲、选谱及校时请分开提交。')
     kind=x.get('replay')
     if item.get('ring_request'):
@@ -477,12 +542,13 @@ def replay(meta,x,server=None):
         result.update(sample_s=title_times(meta,True),full_frame=True,
                       message='对照开场和结算，只确认曲名、谱种与难度。需要曲库候选时用原 video、test_id 和 identify=true，可提供部分 title。仍不清楚时请玩家补充，沿用本轮 test_id 查谱。')
     if kind=='sync':
+        verify_selection(None,item['calibrated'],item)
         result.update(item['sync_data'])
     return result,item[kind]
 
 
 def timing(meta,x):
-    ticket(meta,x)
+    item=ticket(meta,x)
     if x.get('preedit') or x.get('check_sync') or x.get('vision_id') or x.get('region'):
         raise ValueError('独立校时只用 test_id，不混用视觉复核或自选截图参数。')
     view=sight.layout(meta,x)
@@ -490,9 +556,13 @@ def timing(meta,x):
     # Never replace an explicit crop or borrow a choice from another ticket.
     if view.get('stacked') and not (view.get('capture') or x.get('hand_ring') or x.get('ring')):
         x=dict(x,hand_ring=view['ring'])
+    # The server parses manually timed files and saved projects once, then
+    # checks the bound selection before issuing a sync ticket.
     if x.get('offset') is not None or x.get('anchors') or str(x['chart']).lower().endswith('.json'):
         return x,view,dict(source='provided',mirror=x.get('mirror','none'),requires_confirmation=True)
-    project,warnings=core.project(meta,x['chart'],level=x.get('level',5),offset=0)
+    project,warnings=core.project(meta,x['chart'],level=x.get('level'),difficulty=x.get('difficulty'),offset=0)
+    x=chart_source.bind_selection(x,project)
+    verify_selection(meta,x,item,project)
     if warnings or not project['notes']:
         raise sight.Reject('NS_CHART_MISMATCH','谱面为空或存在解析警告，停止独立测试。')
     hint=None
@@ -514,6 +584,7 @@ def timing(meta,x):
 def check(server,meta,a,view,hint,test_id):
     if not a['sync_checks'] or a['warnings']:
         raise sight.Reject('NS_TIMING_UNCERTAIN','当前区间没有有效校时点或谱面存在警告，停止测试。')
+    verify_selection(meta,a['test_args'],tickets[test_id])
     x,y,w,h=view.get('capture') or view['ring']
     # Preserve the physical buttons and allow for modest hand-held camera motion.
     left,top=max(0,x-.18*w),max(0,y-.16*h)
@@ -531,7 +602,7 @@ def check(server,meta,a,view,hint,test_id):
     key=uuid.uuid4().hex
     calibrated=a.pop('test_args')
     a['test_args']=dict(video=calibrated['video'],sync_id=key)
-    keep=('chart','level','offset','mirror','video_mirror','timing_hint','sync_checks','sync_instructions','test_args')
+    keep=('chart','level','difficulty','difficulty_check','total','offset','mirror','video_mirror','timing_hint','sync_checks','sync_instructions','test_args')
     a['video_mirror']=video_mirror
     tickets[test_id].update(sync=image,sync_id=key,started=False,calibrated=calibrated,
                             chart_sig=music_source.sig({'video':calibrated['chart']}),

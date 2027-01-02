@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+jb4YgZiftPDAxpy2SmH6nMsDwI+kTttpHmsjcwlgDU='; style-src 'sha256-QoCec3oR2I+xxCP44d75NHaHliL53V5CQAuXbzPpNOs='; connect-src 'none'; img-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; media-src 'none'; worker-src 'none'; font-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>NoteScope · 候选检查</title>
+<style>:root{
+ --ink:#192f39;--muted:#59717c;--faint:#70838d;--paper:#fff;--line:#e1e9eb;--edge:#d2dfe2;
+ --teal:#007568;--deep:#055c53;--mint:#e3f5ef;--blue:#4865a3;--violet:#6a5ba1;--amber:#935600;
+ --red:#a63e4e;--pink:#b14072;--green:#158260;--radius:15px;
+ font:14px/1.55 "Segoe UI","Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
+ color:var(--ink);background:#f3f6f7;font-variant-numeric:tabular-nums;
+}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,ul,dl,dd,dt,fieldset{margin:0}
+body{min-height:100vh}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit;min-width:0;line-height:1.35}
+button,select,summary{cursor:pointer}
+button,select,.search{background:white;border:1px solid var(--edge);border-radius:8px;min-height:35px;padding:7px 13px;transition:background .12s,color .12s}
+button:hover,select:hover{border-color:#a3bebe;background:#f8fbfb}
+button:disabled{opacity:.48;cursor:default}
+button:disabled:hover{background:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.search:focus-within{outline:3px solid #73c9be;outline-offset:2px}
+button.primary{background:var(--teal);color:white;border-color:var(--teal);font-weight:600;padding:8px 16px}
+.primary:hover{background:var(--deep)}
+button.plain,button.icon{border-color:transparent;background:none;color:var(--muted);padding-inline:7px}
+button.plain:hover,button.icon:hover{background:#edf3f4;color:var(--ink)}
+button.icon{font-size:23px;line-height:1;width:35px}
+.row,.titlerow,.sectionhead,.mast,.brand,.local,.headline,.openrow,.locate,.filterbar,.pager,.dhead,.dfoot,.search,.switches,.tag,.legend,.legenditem,.reasons strong,.badge,.fighead,.matrix-head{display:flex;align-items:center;gap:8px}
+.wrap{width:min(1232px,calc(100% - 88px));margin-inline:auto}
+.top{background:var(--paper);border-bottom:1px solid var(--line)}
+.mast{height:63px;gap:21px}
+.brand{font-weight:700;font-size:19px;letter-spacing:-.55px}
+.brand svg{width:28px;height:28px;color:var(--teal);margin-right:2px}
+.mastname{border-left:1px solid var(--edge);font-size:14px;font-weight:500;color:var(--muted);padding-left:17px;margin-left:9px;letter-spacing:0}
+.local{margin-left:auto;gap:5px;color:var(--teal);font-size:13px}
+.local svg,.search svg{height:18px;width:18px;flex-shrink:0}
+.mast .plain{font-size:13px}
+.headline,.sectionhead,.filterbar,.pager,.dhead,.dfoot,.fighead,.matrix-head{justify-content:space-between}
+.headline{margin:25px 0 20px}
+h1{font-size:26px;line-height:1.35;letter-spacing:-.5px}
+h2{font-size:18px;line-height:1.45;font-weight:650}
+h3{font-size:15px;font-weight:650}
+.tag,.badge{width:fit-content;padding:2px 8px;min-height:22px;color:var(--blue);background:#edf1fa;border-radius:6px;font-size:12px;font-weight:600}
+.badge{display:inline-flex;font-weight:550}
+.soft{color:var(--muted);background:#eef3f4}
+.pass{color:#096b56;background:#def4eb}
+.warn{color:var(--amber);background:#fff1d7}
+.blue{color:var(--blue);background:#ecf1fc}
+.pink{color:var(--pink);background:#fceaf1}
+.purple{color:#685692;background:#f0edfa}
+.hint,.small,footer{font-size:12.5px;color:var(--muted);font-weight:400}
+.paper{border:1px solid var(--edge);border-radius:var(--radius);background:var(--paper);box-shadow:0 2px 3px #142b3403}
+#empty{padding:clamp(64px,12vh,133px) 24px;text-align:center}
+.fileicon{background:#ecf7f3;color:var(--teal);border-radius:21px;padding:16px;width:78px;height:78px;margin:0 auto 23px}
+.fileicon svg{width:100%;height:100%}
+#empty h2{font-size:23px}
+#empty p{line-height:1.8;color:var(--muted);margin-top:12px}
+.openrow{justify-content:center;gap:12px;margin:25px 0}
+.openrow button{min-height:42px;padding-inline:18px}
+#notice{margin:0 0 15px;background:#fff5df;color:#805314;border:1px solid #efdcaf;border-radius:10px;padding:11px 16px;line-height:1.7}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:21px 0;background:linear-gradient(100deg,#fbfefd,#f7fafa);border-radius:var(--radius) var(--radius) 0 0;border-bottom:1px solid var(--line)}
+.metric{padding:0 28px;border-right:1px solid var(--line)}
+.metric:last-child{border:0}
+.metric .mname{font-size:13px;color:var(--muted);font-weight:500}
+.metric .mvalue{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:3px}
+.mvalue b{font-size:29px;font-weight:650;letter-spacing:-.75px;line-height:1.28}
+.mvalue .hint{font-size:13px}
+.metric:nth-child(3) b{color:var(--teal)}
+.metric:last-child b{color:var(--amber)}
+.summary{display:grid;grid-template-columns:1.11fr 1fr}
+.panel,.ai{padding:23px 28px 18px;min-width:0}
+.panel{border-right:1px solid var(--line)}
+.switches{gap:3px;flex-wrap:wrap}
+#tabs{margin:14px 0 10px;background:#eff3f4;width:fit-content;border-radius:9px;padding:3px}
+.switches button{background:transparent;color:var(--muted);font-size:13px;border-color:transparent;padding:5px 11px;min-height:29px;border-radius:6px;white-space:nowrap}
+.switches button:hover{color:var(--ink);background:#e6eeee}
+#tabs button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #263e481A;color:var(--ink);font-weight:600}
+#filters button[aria-pressed=true]{background:var(--mint);color:var(--deep);font-weight:600}
+#chart{display:grid;gap:2px;align-content:start;min-height:201px}
+.bar{display:grid;text-align:left;border:0;padding:3px 5px;grid-template-columns:154px 1fr 46px;align-items:center;gap:12px;border-radius:5px;min-height:27px;font-size:13px;line-height:1.35}
+.bar span{overflow-wrap:anywhere}
+.bar:hover,.tiny-stat:hover,.reason:hover{background:#eff6f5}
+.bar b,.reason b{font-weight:600;text-align:right}
+.bar[aria-pressed=true],.reason[aria-pressed=true]{background:#e6f4f1}
+progress{appearance:none;display:block;height:10px;width:100%;min-width:0;border:0;background:#edf2f3;border-radius:3px;overflow:hidden;--plot:#4aa895;color:var(--plot)}
+progress::-webkit-progress-bar{background:#eef3f4}
+progress::-webkit-progress-value{background:var(--plot);border-radius:3px}
+progress::-moz-progress-bar{background:var(--plot);border-radius:3px}
+.bar.light progress{--plot:#7bbdb1}
+.bar.dark progress{--plot:#0a796d}
+.bar.rose progress{--plot:#cc7193}
+.bar.moss progress{--plot:#339976}
+.bar.plum progress{--plot:#8c84c2}
+.bar.gold progress{--plot:#cc9340}
+.bar.grey progress{--plot:#9baeb7}
+#chartnote{margin-top:10px}
+.fighead{margin:18px 0 11px;font-size:13px}
+.fighead b{font-size:20px;line-height:1.2;margin-left:5px;font-weight:650}
+.fighead em{font-style:normal;color:var(--muted)}
+.stack{width:100%;height:12px;display:block;border-radius:4px;overflow:hidden;background:#edf2f3}
+.legend{margin:11px 0;gap:6px 15px;flex-wrap:wrap}
+.legenditem{gap:6px;font-size:12.5px;color:var(--muted)}
+.legenditem i{width:9px;height:9px;display:block;background:#8fa3ae;border-radius:2px}
+.legenditem i.ok{background:#198b78}
+.legenditem i.hold{background:#8e82c2}
+.legenditem i.skip{background:#d99d49}
+.legenditem b{font-weight:600;color:var(--ink)}
+.rate{margin:10px 0 14px;padding:9px 12px;border-radius:7px;color:#34645c;background:#edf7f4;font-size:12.5px}
+.rate.over{color:var(--amber);background:#fdf3df}
+.reasons{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.reasons strong{font-size:13px;justify-content:space-between;padding-bottom:5px;color:var(--ink);border-bottom:1px solid var(--line);margin-bottom:3px}
+.reason{width:100%;display:flex;justify-content:space-between;text-align:left;border:0;min-height:27px;padding:4px 2px;gap:8px;border-radius:4px;font-size:12.5px;color:var(--muted)}
+.reason b{color:var(--ink)}
+.group-caption{font-size:12px;color:var(--muted);margin:2px 0}
+.emptymsg{color:var(--muted);font-size:13.5px;text-align:center;background:#f6f9fa;padding:28px 16px;border-radius:10px;margin:16px 0}
+#stats{border-top:1px solid var(--line)}
+#stats summary{padding:11px 28px;color:var(--muted);font-size:13px}
+#stats summary:hover{color:var(--deep)}
+#overall{font-size:13px;line-height:1.8;padding:3px 28px 17px;display:grid;gap:5px;color:var(--muted)}
+.list{margin-top:20px;padding:20px 0 0;outline:none}
+.list .sectionhead,.filterbar{padding-inline:24px}
+.search{padding:0 10px;min-height:35px;color:var(--muted);width:230px;background:#fbfcfc;gap:6px}
+.search input{width:100%;border:none;outline:0;background:none;font-size:13px;color:var(--ink);padding:4px 0}
+.search input::placeholder{color:#677f8b}
+.filterbar{margin:13px 0 15px;gap:10px;flex-wrap:wrap}
+.menu select{font-size:13px;min-height:32px;padding:5px 8px}
+#reason{max-width:255px}
+.menu button,.pager button{font-size:13px}
+#message{margin:0 24px 12px;color:var(--amber);font-size:13px}
+.grid{display:grid;grid-template-columns:.66fr 1.12fr 1.26fr 1.36fr 2.03fr 1.43fr 1.32fr 14px;gap:12px;width:100%;text-align:left;align-items:center;border:0;border-radius:0;border-top:1px solid #e6ecee;padding:12px 24px;min-height:48px;font-size:13px;line-height:1.5}
+.grid.head{background:#f6f8f9;font-size:12.5px;color:var(--muted);min-height:37px;padding-block:8px}
+.grid:not(.head):hover{background:#f4faf9}
+.grid span{min-width:0;overflow-wrap:anywhere}
+.grid .num{font-weight:650;color:var(--teal)}
+.grid .clock,.mono,.matrix code{font-family:Consolas,"SFMono-Regular",monospace;letter-spacing:-.1px}
+.grid .kind{font-size:12px;color:var(--muted)}
+.grid i{font-size:20px;font-style:normal;font-weight:400;text-align:right;line-height:1;color:#8da3ad}
+.grid .stat{font-size:12.5px}
+.grid .stat::before{content:attr(data-mobile);display:none}
+.pager{padding:14px 24px;border-top:1px solid var(--line)}
+#page{font-size:13px;padding-inline:6px;white-space:nowrap}
+footer{text-align:center;margin:22px 0 26px;line-height:1.8}
+dialog{width:min(600px,calc(100% - 32px));max-height:min(90dvh,900px);color:var(--ink);background:white;border:0;box-shadow:0 23px 100px #162a3644;padding:0;border-radius:16px;overflow:auto;overscroll-behavior:contain}
+dialog::backdrop{background:#142e3b66}
+body:has(dialog[open]){overflow:hidden}
+.dhead,.dfoot{padding:14px 24px;background:#fff;position:sticky;z-index:1}
+.dhead{top:0;border-bottom:1px solid var(--line)}
+.dfoot{bottom:0;border-top:1px solid var(--line)}
+.dhead .icon{margin-left:auto}
+#detail,.guidebody{padding:18px 25px 24px}
+.guidebody h3:not(:first-child){margin-top:19px}
+.guidebody p{margin-top:5px;color:var(--muted);font-size:14px;line-height:1.8}
+.detailsection{border-top:1px solid var(--line);margin-top:17px;padding-top:15px}
+.detailsection h3{margin-bottom:10px}
+.dataitem{display:grid;grid-template-columns:114px 1fr;gap:10px;font-size:13px;padding:3px 0}
+.dataitem dt{color:var(--muted)}
+.dataitem dd{overflow-wrap:anywhere}
+.dataitem code{color:var(--muted);font-size:11px;padding-left:7px;white-space:normal}
+.matrix{background:#f5f8f9;padding:12px;border-radius:10px;margin:12px 0}
+.matrix-head{margin-bottom:7px;font-size:12.5px;flex-wrap:wrap}
+.track{display:grid;grid-template-columns:54px 1fr;gap:7px;align-items:center;margin-top:4px}
+.track .tiles{display:flex;gap:3px;position:relative;width:100%}
+.tile{flex:1;font-family:Consolas,monospace;color:#536b76;background:#e3eaed;text-align:center;font-size:12px;line-height:20px;border-radius:3px}
+.tile.P{color:#9d2759;background:#f9d4e2}
+.tile.G{color:#08654a;background:#c9ecdb}
+.tile.N{background:#f0f3f4;color:#6f8490}
+.matrix .hint{margin-top:8px;font-size:12px}
+.matrix code{font-size:12px;color:#526b76}
+#detail .hint{line-height:1.7}
+@media(max-width:1100px){
+ .wrap{width:calc(100% - 44px)}
+ .metric{padding-inline:18px}
+ .metric .mvalue{gap:6px}
+ .panel,.ai{padding-inline:19px}
+ .summary{grid-template-columns:1fr 1fr}
+ .bar{grid-template-columns:128px 1fr 37px;gap:8px}
+ .grid{gap:8px;padding-inline:18px;grid-template-columns:.62fr 1.16fr 1.32fr 1.35fr 2fr 1.38fr 1.42fr 12px}
+ .list .sectionhead,.filterbar{padding-inline:18px}
+ .reasons{gap:15px}
+ .mvalue b{font-size:26px}
+}
+@media(max-width:850px){
+ .summary{display:block}
+ .panel{border-right:0;border-bottom:1px solid var(--line)}
+ .metric .mvalue{display:block}
+ .mvalue .hint{display:block;margin-top:2px}
+ .grid.head{display:none}
+ .grid{grid-template-columns:60px 1.12fr 1.45fr 1fr 13px;grid-template-rows:auto auto auto;gap:5px 8px;padding:13px 18px}
+ .grid .grade{grid-area:1/4;justify-self:end}
+ .grid .chev{grid-area:1/5}
+ .grid .step{grid-area:2/1/3/3}
+ .grid .route{grid-area:2/3/3/6}
+ .grid .airow{grid-area:3/1/4/6}
+ .grid .stat::before{display:inline;color:var(--muted);margin-right:5px}
+ .grid .stat{font-size:12px}
+ .filterbar,.list .sectionhead{align-items:flex-start}
+ .filterbar{flex-direction:column}
+ .menu{width:100%}
+ #reason{max-width:330px}
+ .bar{grid-template-columns:155px 1fr 46px}
+}
+@media(max-width:600px){
+ :root{--radius:13px}
+ .wrap{width:calc(100% - 26px)}
+ .mast{gap:9px;height:56px}
+ .mastname,.wide{display:none}
+ .brand{font-size:17px;gap:5px}
+ .brand svg{width:24px;height:24px}
+ .local,.mast .plain{font-size:12px}
+ .local{gap:2px}
+ .local svg{width:16px}
+ .mast .plain{padding-inline:3px}
+ .headline{margin:18px 1px 14px}
+ h1{font-size:21px}
+ h2{font-size:17px}
+ #actions{gap:2px}
+ #actions button{font-size:13px;padding:7px 9px}
+ .tag{font-size:11px;padding:2px 6px}
+ .metrics{grid-template-columns:1fr 1fr;padding:15px 0;row-gap:15px}
+ .metric{padding-inline:15px}
+ .metric:nth-child(2n){border:none}
+ .metric .mvalue{display:flex;gap:5px}
+ .metric .mname{font-size:12px}
+ .mvalue b{font-size:23px;letter-spacing:-.4px}
+ .mvalue .hint{font-size:11.5px}
+ .panel,.ai{padding:17px 15px}
+ .sectionhead .hint{font-size:12px}
+ #tabs{margin:12px 0}
+ .switches button{font-size:12.5px;padding:6px 10px}
+ .bar{grid-template-columns:126px 1fr 35px;gap:7px;padding:4px 0;min-height:29px;font-size:12.5px}
+ progress{height:9px}
+ #chart{min-height:0}
+ .hint{font-size:12px}
+ .reasons{gap:14px}
+ .reasons strong,.reason{font-size:12px}
+ .legend{gap:6px 10px}
+ .legenditem{font-size:12px;gap:4px}
+ .fighead{margin:14px 0 10px}
+ #stats summary{padding:11px 15px;font-size:12.5px}
+ #overall{padding:0 15px 15px;font-size:12.5px}
+ .list{margin-top:15px;padding-top:16px}
+ .list .sectionhead,.filterbar{padding-inline:14px}
+ .list .sectionhead{flex-direction:column;gap:12px}
+ .locate,.search{width:100%}
+ .locate button{flex-shrink:0}
+ .filterbar{gap:9px;margin:12px 0}
+ .menu{gap:6px}
+ .menu select,.menu button{font-size:12px}
+ .menu button{flex-shrink:0;padding-inline:4px}
+ #reason{flex:1;max-width:none}
+ #kind{max-width:100px}
+ .grid{grid-template-columns:48px 81px 1fr auto 9px;gap:6px 5px;padding:13px 14px}
+ .grid .kind{font-size:11px}
+ .grid .clock,.grid .stat{font-size:11.5px}
+ .grid .badge{font-size:11px;padding:2px 5px}
+ .grid .step{grid-area:2/1/3/3}
+ .grid .route{grid-area:2/3/3/6}
+ .pager{padding:11px 14px;gap:3px}
+ .pager .row{gap:5px}
+ .pager button,.dfoot button{font-size:12px;padding:5px 8px}
+ #page{font-size:12px;padding:0}
+ #message{margin-inline:14px}
+ footer{text-align:left;font-size:12px;margin:15px 3px 20px}
+ #empty{padding:60px 20px}
+ #empty h2{font-size:21px}
+ .openrow{flex-direction:column;gap:8px}
+ .openrow button{width:100%;max-width:250px}
+ .openrow .small{font-size:12px}
+ dialog{max-height:94dvh;width:calc(100% - 20px)}
+ #detail,.guidebody{padding:14px 16px 16px}
+ .dhead,.dfoot{padding:11px 15px}
+ .dataitem{grid-template-columns:86px 1fr;gap:8px;font-size:12.5px}
+ .dataitem code{display:block;padding-left:0}
+ .track{grid-template-columns:44px 1fr;gap:5px}
+ .track .tiles{gap:2px}
+ .matrix{padding:10px}
+ .matrix code,.tile{font-size:11px}
+}
+@media(max-width:355px){.brand{font-size:15px}.mast{gap:4px}.local{font-size:11px}.grid{grid-template-columns:37px 75px 1fr auto 7px}.switches button{padding-inline:6px}.bar{grid-template-columns:112px 1fr 32px}.mvalue .hint{font-size:10px}.grid .badge{font-size:10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#tabs{max-width:100%}
+@media(max-width:600px){
+ #tabs{width:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:1px}
+ #tabs button{padding:6px 1px;font-size:12px}
+}
+.matrix .tiles>code{min-width:0;overflow-wrap:anywhere}
+.bar.stops{grid-template-columns: minmax(135px,42%) 1fr 44px}
+@media(max-width:600px){.bar.stops{grid-template-columns:minmax(132px,49%) 1fr 33px}}</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap mast">
+    <div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="13.5" stroke="currentColor" stroke-width="2.5"/><path d="M7 17h4l3-8 4 14 3-8 1 2h3" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>NoteScope<span class="mastname">开发诊断</span></div>
+    <span class="local"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="4.5" y="8" width="11" height="9" rx="2"/><path d="M7 8V5a3 3 0 0 1 6 0v3M10 11v3"/></svg>仅本机读取</span>
+    <button id="help" class="plain">使用说明</button>
+  </div>
+</header>
+<input id="file" type="file" accept=".json,application/json" hidden autocomplete="off" aria-label="选择本地 inference.json">
+<main class="wrap">
+  <div class="headline">
+    <div class="titlerow"><h1>候选检查</h1><span id="source" class="tag" hidden></span></div>
+    <div id="actions" class="row" hidden>
+      <button class="plain" id="reset">清空</button>
+      <button class="primary" id="replace">更换文件</button>
+    </div>
+  </div>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+  <section id="empty" class="paper">
+    <div class="fileicon"><svg viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M28 6H13a4 4 0 0 0-4 4v32a4 4 0 0 0 4 4h26a4 4 0 0 0 4-4V21L28 6Z"/><path d="M28 6v12a3 3 0 0 0 3 3h12M15 32h5l3-6 5 13 3-7h6"/></svg></div>
+    <h2>打开本机判定记录</h2>
+    <p>查看 R16 在哪一步停止、哪些建议被采用，<br class="wide">以及哪些音符仍需复核。</p>
+    <div class="openrow">
+      <button class="primary" id="open">选择 inference.json</button>
+      <button id="demo">查看合成示例</button>
+    </div>
+    <p class="small">单个文件最多 48 MiB、25,000 行音符记录。<br>只读取你选择的 JSON，关闭或清空后不保留内容。</p>
+  </section>
+  <div id="report" hidden>
+    <div class="paper board">
+      <section class="metrics" aria-label="整份记录" id="metrics"></section>
+      <div class="summary">
+        <section class="panel">
+          <div class="sectionhead"><h2>R16 面板检查</h2><span class="hint" id="r16scope"></span></div>
+          <div class="switches" id="tabs" aria-label="面板统计方式">
+            <button data-tab="stages" aria-pressed="true">检查阶段</button>
+            <button data-tab="color">颜色证据</button>
+            <button data-tab="suggest">建议去向</button>
+            <button data-tab="stops">停止原因</button>
+          </div>
+          <div id="chart"></div>
+          <p class="hint" id="chartnote"></p>
+        </section>
+        <section class="ai">
+          <div class="sectionhead"><h2>AI 复核</h2><span id="aistate" class="tag soft"></span></div>
+          <div id="aibody"></div>
+        </section>
+      </div>
+      <details id="stats">
+        <summary>跨通道汇总与读数说明</summary>
+        <div id="overall"></div>
+      </details>
+    </div>
+    <section class="list paper" id="list" tabindex="-1">
+      <div class="sectionhead">
+        <div class="titlerow"><h2>音符明细</h2><span id="count" class="hint" aria-live="polite"></span></div>
+        <div class="locate">
+          <label class="search"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.6"/><path d="m13 13 4.5 4.5"/></svg><input id="lookup" type="search" maxlength="18" placeholder="编号 / 01:02.350 / 62.35s" aria-label="按音符编号或时间定位" autocomplete="off" spellcheck="false"></label>
+          <button id="go">定位</button>
+        </div>
+      </div>
+      <div class="filterbar">
+        <div class="switches" id="filters" aria-label="音符筛选">
+          <button data-filter="all" aria-pressed="true">全部</button>
+          <button data-filter="pending">待核</button>
+          <button data-filter="proposal">已提建议</button>
+          <button data-filter="notApplied">建议未采用</button>
+          <button data-filter="omitted">AI 未送审</button>
+          <button data-filter="retained">AI 保留</button>
+        </div>
+        <div class="row menu">
+          <select id="kind" aria-label="按音符类型筛选"></select>
+          <select id="reason" aria-label="按阶段或原因筛选"></select>
+          <button id="clearfilters" class="plain">重置</button>
+        </div>
+      </div>
+      <p id="message" role="status" hidden></p>
+      <div class="grid head" aria-hidden="true"><span>编号</span><span>判定时刻</span><span>类型与位置</span><span>R16 记录</span><span>建议去向或停止原因</span><span>AI 复核</span><span>最终结果</span><i></i></div>
+      <div id="rows"></div>
+      <div class="pager">
+        <span id="range" class="hint"></span>
+        <div class="row"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+      </div>
+    </section>
+    <footer>本页展示候选处理记录。被拦截的候选是否正确，需要另行核实。待核不计分，所有比例均不代表准确率。</footer>
+  </div>
+</main>
+<dialog id="note" aria-labelledby="detailtitle">
+  <div class="dhead"><h2 id="detailtitle">音符记录</h2><button id="closeNote" class="icon" aria-label="关闭音符详情">×</button></div>
+  <div id="detail"></div>
+  <div class="dfoot"><span class="hint" id="ordinal"></span><div class="row"><button id="prior">上一颗</button><button id="after">下一颗</button></div></div>
+</dialog>
+<dialog id="guide" aria-labelledby="guidetitle">
+  <div class="dhead"><h2 id="guidetitle">如何检查一颗音符</h2><button id="closeGuide" class="icon" aria-label="关闭使用说明">×</button></div>
+  <div class="guidebody">
+    <h3>打开与定位</h3><p>手动选择本机 inference.json，或先查看合成示例。输入 #72 或 72 精确定位 noteId，输入 01:02.350 或 62.35s 定位判定时刻最接近的音符。定位成功会重置筛选。</p>
+    <h3>检查过滤经过</h3><p>点击图中条目筛选音符。按“待核”可继续缩小范围。点开某一行，检查颜色轨迹、建议、合并结果和 AI 去向。详情中左右方向键切换音符，Esc 关闭。</p>
+    <h3>理解统计</h3><p>各阶段只按文件明确保存的记录统计。R16 的提示或连续颜色证据不能独立确定判定等级。AI 送审受首轮待核占比限制，严格超过 8% 才触发比例保护，等于 8% 不触发。未启用、无合格证据也可能没有送审。</p>
+    <h3>数据边界</h3><p>不联网、不读取图像、不保存记录，不展示文件名、路径或自由文本。未知字段与旧版缺失项不会反推。最多 48 MiB、25,000 行音符。关闭页面或点击清空即可移除数据。</p>
+  </div>
+</dialog>
+<script>'use strict';
+(()=>{
+const $=id=>document.getElementById(id);
+const el=(tag,cls='',txt)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node};
+const button=(label,cls,fn)=>{const b=el('button',cls,label);b.type='button';b.addEventListener('click',fn);return b};
+const obj=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:null;
+const own=(map,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(map,k);
+const num=(n,max=25000)=>Number.isInteger(n)&&n>=0&&n<=max?n:null;
+const sec=n=>Number.isFinite(n)&&Math.abs(n)<=604800?n:null;
+const code=(map,k)=>own(map,k)?k:null;
+const val=(map,k,other='不可知')=>own(map,k)?map[k]:other;
+const fmt=n=>n===null||n===undefined?'不可知':n.toLocaleString('en-US');
+const time=n=>{
+ if(n===null||n===undefined)return '不可知';
+ const ms=Math.round(Math.abs(n)*1000);
+ return (n<0?'−':'')+String(Math.floor(ms/60000)).padStart(2,'0')+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0')
+};
+const pct=(n,t)=>n===null||!t?'不可知':(n*100/t).toFixed(2).replace(/\.?0+$/,'')+'%';
+const grades={CRITICAL_PERFECT:'CP',PERFECT:'PERFECT',NORMAL:'NORMAL',GREAT:'GREAT',GOOD:'GOOD',MISS:'MISS',UNCERTAIN:'待核'};
+const kinds={TAP:'TAP',HOLD:'HOLD',SLIDE:'SLIDE',TOUCH:'TOUCH',BREAK:'BREAK'};
+const sources={detector:'判定字样',delayed:'延迟 MISS',sequence:'连续帧',contact:'接触反馈',word_track:'多帧文字框',feedback:'判定线与按键灯',motion:'击打动作',rim:'外圈反馈',arrival:'到达判定线',strip:'滑尾判定条',early_strip:'提前滑尾',native:'原片判定字样',branch_strip:'分支滑尾',bloom:'命中特效',impact:'击打时序',pad_word:'TOUCH 延迟判定字',optical_green:'同键晚绿',optical_pink:'粉色反馈',optical_arrival:'隐字星尾',optical_tail:'星尾末段',r16_late:'TOUCH 延迟 MISS',ai_pending:'AI 关键帧',r8_g11:'R8 多帧补判'};
+const localReasons=['未检出判定字','检测类别冲突','帧间判定冲突','同帧多处判定','判定后有效帧不足或置信度低','片段边界或帧率不足','两帧判定位置不一致','叠星须分别确认，不能把同一检测复制到多条滑尾','MISS 可能来自邻近音符或上一颗残留','同键 TAP 与 BREAK 的判定帧归属不清','延迟 MISS 证据不足或冲突','同位置连打可能重复','判定前按键区域无可辨认的画面，需复核 MISS 字样','判定中心在原片画面外，无可靠等级证据','同键补判与连续帧判定过近，缺少独立击打证据'];
+const input={possible:'有可用三帧',too_short:'采样不足三帧',outside_window:'判定窗外',frame_gap:'帧间距不符',repeated_frame:'重复画面'};
+const nets={not_run:'未运行',first_only:'仅运行首网',paired:'两网均已运行',failed:'运行失败'};
+const suggest={not_run:'未进入建议',no_context:'缺少上下文',declined:'未提出建议',conflict:'证据冲突',optical_green:'晚绿建议',optical_pink:'粉色建议'};
+const aiStates={awaiting:'等待复核',complete:'复核完成',skipped:'已跳过',disabled:'未启用'};
+const rStates={complete:'已完成',ready:'已就绪',unavailable:'不可用',outside_scope:'范围外',custom_base:'自定义底模',missing:'缺失'};
+const omitted={outside_frame:'判定中心出画',same_key_overlap:'同位置判定过密',insufficient_frames:'有效帧不足',no_eligible_pair:'无合格帧对'};
+const retained={...omitted,unclear:'画面不明确',outside_feedback_window:'超出反馈时段',premature_miss:'MISS 出现过早',already_assigned:'证据已有归属',shared_evidence:'共用判定证据'};
+const why={
+ ...retained,ineligible_context:'上下文不符合要求',nearby_contact:'邻近按键干扰',blank_uncertain:'空白判断不稳',other_detection:'另有检测结果',weak_grade:'等级证据偏弱',invalid_signal:'信号无效',sample_order:'采样顺序异常',face_window:'屏面反馈超窗',color_conflict:'颜色冲突',letter_conflict:'等级字冲突',direction_conflict:'快慢方向冲突',no_direction:'缺少快慢方向',direction_window:'方向反馈超窗',lamp_onset:'未确认按键灯起点',weak_direction:'方向证据偏弱',weak_face:'屏面反馈偏弱',timing_alignment:'反馈时序未对齐',repeated_evidence:'重复画面证据',contact_spacing:'前后间距不符',green_run:'连续绿色帧不符',green_timing_or_strength:'绿色时序或强度不符',direction_reset:'方向未重置',previous_yellow:'前一黄色反馈不足',pink_present:'同时出现粉色',other_feedback:'存在其他反馈',lamp_disagreement:'按键灯颜色不符',
+ unverified_previous:'前一击未核实',earlier_conflict:'已有证据冲突',prior_changed:'原判定已变化',rivals:'存在竞争归属',sequence_conflict:'时序证据冲突',r8_conflict:'R8 证据冲突',conflicting_evidence:'证据冲突',changed_samples:'采样已变化',missing_peer:'相邻候选不完整',ambiguous_pair:'相邻归属有歧义',no_unique_arrival:'无独立到达',no_reset:'未确认重置',no_corroboration:'缺少佐证',grade_conflict:'等级冲突',break_needs_grade:'绝赞尾缺少等级字',ribbon_conflict:'判定条冲突',printed_strip:'已有判定条',repeated_frames:'重复画面',discontinuous_pts:'时间戳不连续',candidate:'形成候选'
+};
+const resolve={no_proposal:'无建议',applied:'已采用',display_mode:'显示模式不符',already_decided:'此前已有判定',reader_unavailable:'读数器不可用',...why};
+const hintKind={pink:'粉色线索',green:'绿色线索',late:'TOUCH 延迟 MISS',arrow:'移动星轨',occlusion:'连续遮挡',conflict:'证据冲突',optical_green:'同键晚绿',optical_pink:'粉色反馈',optical_tail:'星尾末段',optical_arrival:'隐字星尾'};
+const lanes={veto0:'排除首网',veto_pair:'排除双网',hue0:'颜色首网',hue_pair:'颜色双网'};
+const hueExit={no_triplet:'无连续三帧',outside_window:'判定窗外',frame_gap:'帧距不符',repeated_frame:'重复画面'};
+const hueCode={proof:'连续证据','streak/reset':'连续性重置'};
+for(const [stage,caption] of Object.entries(lanes))for(const [reason,label] of Object.entries(hueExit))hueCode[stage+'/'+reason]=caption+' · '+label;
+const trackKeys=['veto0','veto1','hue0','hue1'];
+const aiRoute={applied:'已采用',retained:'保留待核',omitted:'未送审',unknown:'不可知'};
+const safeTimes=values=>Array.isArray(values)?values.slice(0,32).map(sec):[];
+const pickReason=(key,map)=>code(map,key)||'unknown';
+function readRow(x){
+ if(!obj(x)||!num(x.noteId,10000000)||sec(x.q)===null||!obj(x.decision))throw Error('row');
+ const d=x.decision, g=code(grades,d.grade), a=obj(x.ai_review), p=obj(x.r16_panel), t=obj(x.r16);
+ const hasOmission=typeof x.ai_not_sent==='string'&&x.ai_not_sent.length>0;
+ const ai=hasOmission&&a?'unknown':hasOmission?'omitted':a?.state==='applied'?'applied':a?.state==='retained'?'retained':'unknown';
+ const r={
+  id:x.noteId,q:x.q,kind:code(kinds,x.kind),pos:typeof x.position==='string'&&/^(?:[1-8]|[ABCDE][1-8]|C|\?)$/.test(x.position)?x.position:null,
+  grade:g,source:code(sources,d.source),pending:g==='UNCERTAIN',local:localReasons.includes(d.reason)?d.reason:null,prior:localReasons.includes(d.prior_reason)?d.prior_reason:null,
+  onset:sec(d.onset),ev:sec(d.evidence_time),dir:['FAST','LATE'].includes(d.direction)?d.direction:null,
+  ai,aiReason:ai==='omitted'?pickReason(x.ai_not_sent,omitted):ai==='retained'?pickReason(a.reason,retained):null,
+  hint:code(hintKind,t?.kind),hintReason:code(why,t?.reason),hintTimes:safeTimes(t?.times),tail:code(why,obj(obj(x.sequence)?.end_check)?.reason),
+  panel:false,proposal:false,notApplied:false,hasProof:false
+ };
+ if(!p)return r;
+ const tracks=trackKeys.map(k=>typeof p[k]==='string'&&/^[PG.\-]{1,32}$/.test(p[k])?p[k]:null);
+ Object.assign(r,{
+  input:code(input,p.input),veto:code(nets,p.veto),hue:code(nets,p.hue),pink:code(hueCode,p.pink),green:code(hueCode,p.green),suggest:code(suggest,p.suggest),
+  resolve:code(resolve,p.resolve),reason:code(why,p.reason),subreason:code(why,p.resolve_reason),context:typeof p.context==='boolean'?p.context:null,
+  failed:p.failed===true,tracks,samples:safeTimes(x.times)
+ });
+ r.panel=!!(r.input||r.veto||r.hue||r.pink||r.green||r.suggest||r.resolve||r.failed||tracks.some(Boolean));
+ r.hasProof=r.pink==='proof'||r.green==='proof';
+ r.proposal=r.suggest==='optical_green'||r.suggest==='optical_pink';
+ r.notApplied=!!(r.proposal&&r.resolve&&!['applied','no_proposal','reader_unavailable'].includes(r.resolve));
+ return r;
+}
+function numericMap(source,map){
+ const out=[];
+ if(obj(source))for(const [k,label] of Object.entries(map)){const value=num(source[k],100000);if(value!==null)out.push({label,value,k})}
+ return out
+}
+function analyse(file){
+ if(!obj(file)||(file.schema!==undefined&&file.schema!=='NoteScope/Inference-1')||!Array.isArray(file.rows))throw Error('schema');
+ if(!file.rows.length||file.rows.length>25000)throw Error('rows');
+ const ids=new Set(),rows=file.rows.map(readRow);
+ for(const r of rows){if(ids.has(r.id))throw Error('duplicate');ids.add(r.id)}
+ rows.sort((a,b)=>a.q-b.q||a.id-b.id);
+ const ai=obj(file.ai_review),r16=obj(file.r16)||obj(obj(file.sampling)?.r16),oc=obj(r16?.optical_checks);
+ const aiN=k=>num(ai?.[k]), pan=rows.filter(r=>r.panel);
+ const a={state:code(aiStates,ai?.state),total:aiN('total'),initial:aiN('initial'),reviewed:aiN('reviewed'),applied:aiN('applied'),remaining:aiN('remaining'),omitted:aiN('not_sent'),
+  rate:ai?.reason==='pending_rate_exceeded',reasons:numericMap(ai?.not_sent_reasons,omitted)};
+ const stats={state:code(rStates,r16?.state),examined:num(r16?.examined,500000),applied:num(r16?.applied),hints:num(r16?.hints),
+  proposed:num(oc?.proposed),appliedBy:numericMap(oc?.applied,sources),blocked:numericMap(oc?.blocked,why)};
+ const pending=rows.filter(r=>r.pending).length,missingGrades=rows.some(r=>!r.grade);
+ const sent=rows.filter(r=>['applied','retained'].includes(r.ai)).length;
+ const om=rows.filter(r=>r.ai==='omitted').length;
+ const badTotal=num(file.total)!==null&&file.total!==rows.length;
+ const inconsistent=badTotal||(a.total!==null&&a.total!==rows.length)||(a.remaining!==null&&a.remaining!==pending&&!missingGrades)||
+   (a.reviewed!==null&&a.initial!==null&&a.reviewed>a.initial)||(a.initial!==null&&a.total!==null&&a.initial>a.total)||
+   (a.applied!==null&&a.reviewed!==null&&a.applied>a.reviewed)||(a.rate&&a.total>0&&a.initial!==null&&a.initial*100<=8*a.total);
+ const warnings=[];
+ if(inconsistent)warnings.push('汇总与逐行记录不一致，请核对原始导出。下方明细按实际行显示。');
+ if(!pan.length)warnings.push('这份记录未提供可用的 R16 面板诊断。阶段、建议和停止原因不可知。');
+ if(!ai&&!sent&&!om)warnings.push('缺少 AI 复核记录，是否送审及保留原因不可知。');
+ if(missingGrades)warnings.push('有音符未记录可识别的等级，待核只统计明确标记的行。');
+ if((a.omitted!==null&&a.omitted!==om)||(a.reviewed!==null&&a.reviewed!==sent))warnings.push('部分 AI 汇总无法与明细对应，缺少逐颗记录的去向不可知。');
+ return {rows,pan,pending,a,stats,sent,om,warnings,missingGrades,inconsistent}
+}
+function stopLabel(r){
+ if(!r.panel||r.resolve==='applied')return '';
+ if(r.failed||r.resolve==='reader_unavailable')return '读数器不可用';
+ if(r.proposal&&r.notApplied)return '合并 · '+val(why,r.subreason,val(resolve,r.resolve));
+ if(r.reason)return '建议 · '+val(why,r.reason);
+ if(['declined','conflict','no_context'].includes(r.suggest))return '建议 · '+val(suggest,r.suggest);
+ if(r.input&&r.input!=='possible')return '输入 · '+val(input,r.input);
+ if(r.suggest==='not_run'){
+   if(r.hue==='first_only')return '颜色仅运行首网';
+   if(r.hue==='paired')return '颜色双网后未建议';
+   if(r.veto==='first_only')return '排除仅运行首网';
+   if(r.veto==='paired')return '排除双网后未建议'
+ }
+ return ''
+}
+function panelStep(r){
+ if(!r.panel)return r.hint?val(hintKind,r.hint):'不可知';
+ if(r.failed||r.resolve==='reader_unavailable')return '读数失败';
+ if(r.hasProof)return r.pink==='proof'?(r.green==='proof'?'粉绿均有证据':'粉色证据'):'绿色证据';
+ if(r.input&&r.input!=='possible')return '输入检查';
+ if(r.hue&&r.hue!=='not_run')return r.hue==='first_only'?'颜色首网':'颜色双网';
+ if(r.veto&&r.veto!=='not_run')return r.veto==='first_only'?'排除首网':'排除双网';
+ return val(input,r.input)
+}
+function outcome(r){
+ if(!r.panel)return val(why,r.hintReason,'不可知');
+ if(r.resolve==='reader_unavailable'||r.failed)return '读数器不可用';
+ if(r.resolve==='applied')return '已采用';
+ if(r.resolve&&r.resolve!=='no_proposal')return val(why,r.subreason,val(resolve,r.resolve));
+ if(r.reason)return val(why,r.reason);
+ if(r.input&&r.input!=='possible')return val(input,r.input);
+ if(r.suggest&&r.suggest!=='not_run')return r.proposal?'建议去向不可知':val(suggest,r.suggest);
+ if(r.pink===r.green&&r.green&&r.green!=='proof')return val(hueCode,r.green);
+ return val(resolve,r.resolve)
+}
+function aiSummary(r){
+ if(r.ai==='omitted')return '未送 · '+val(omitted,r.aiReason);
+ if(r.ai==='retained')return '保留 · '+val(retained,r.aiReason);
+ return val(aiRoute,r.ai)
+}
+let data=null,tab='stages',filter='all',segment='',page=0,active=0,visible=[],reader=null;
+const selectors=new Map(),bars={stages:[],color:[],suggest:[],stops:[]},chunks=12;
+const tests={all:r=>true,pending:r=>r.pending,proposal:r=>r.proposal,notApplied:r=>r.notApplied,omitted:r=>r.ai==='omitted',retained:r=>r.ai==='retained'};
+function describe(){
+ selectors.clear();
+ const menu=$('reason');menu.replaceChildren(new Option('全部阶段与原因',''));
+ for(const key in bars)bars[key]=[];
+ const {rows,pan}=data;
+ const add=(key,label,pred,group,plot='',tone='',known=true)=>{
+   let entry=selectors.get(key);
+   if(!entry){
+    const n=known?rows.reduce((s,r)=>s+(pred(r)?1:0),0):null;
+    entry={key,label,pred,n,tone};selectors.set(key,entry);
+    if(n>0){
+     let section=Array.from(menu.children).find(c=>c.label===group&&c.tagName==='OPTGROUP');
+     if(!section){section=el('optgroup');section.label=group;menu.append(section)}
+     section.append(new Option(label+' · '+fmt(n),key));
+    }
+   }
+   if(plot)bars[plot].push(entry)
+ };
+ const stage=(id,label,pred,field,tone)=>add('stage-'+id,label,r=>r.panel&&pred(r),'面板阶段','stages',tone,id==='proof'?pan.some(r=>r.pink||r.green||r.suggest!==null):pan.some(r=>field?r[field]!==null:true));
+ stage('any','有面板记录',()=>true,null,'light');
+ stage('input','输入有可用三帧',r=>r.input==='possible','input','light');
+ stage('veto','排除双网已运行',r=>r.veto==='paired','veto','');
+ stage('hue','颜色双网已运行',r=>r.hue==='paired','hue','');
+ stage('proof','有连续颜色证据',r=>r.hasProof,null,'');
+ stage('suggest','提出补判建议',r=>r.proposal,'suggest','dark');
+ stage('applied','建议已采用',r=>r.proposal&&r.resolve==='applied','resolve','dark');
+ for(const [field,label,tone] of [['pink','粉色','rose'],['green','绿色','moss']]){
+   const seen=pan.some(r=>r[field]);
+   for(const [key,name,code1,code2] of [['veto','排除阶段停止','veto0/','veto_pair/'],['hue','颜色阶段停止','hue0/','hue_pair/'],['reset','连续性重置','streak/reset'],['proof','已有连续证据','proof']]){
+     add('color-'+field+key,label+' · '+name,r=>!!r[field]&&(r[field].startsWith(code1)||(code2&&r[field].startsWith(code2))),'颜色证据','color',tone,seen)
+   }
+ }
+ const split=(id,label,pred,tone,field='suggest')=>add('route-'+id,label,r=>r.panel&&pred(r),'建议阶段与去向','suggest',tone,pan.some(r=>r[field]!==null));
+ split('pink','提出粉色建议',r=>r.suggest==='optical_pink','rose');
+ split('green','提出晚绿建议',r=>r.suggest==='optical_green','moss');
+ split('none','条件不足未建议',r=>r.suggest==='declined','gold');
+ split('clash','建议前发生冲突',r=>r.suggest==='conflict','plum');
+ split('context','缺少上下文',r=>r.suggest==='no_context','grey');
+ split('used','建议已采用',r=>r.proposal&&r.resolve==='applied','dark','resolve');
+ split('stop','建议未采用',r=>r.notApplied,'gold','resolve');
+ split('unknown','建议去向不可知',r=>r.proposal&&r.resolve!=='applied'&&!r.notApplied,'grey');
+ const stops=new Map();
+ for(const r of pan){const label=stopLabel(r);if(label)stops.set(label,(stops.get(label)||0)+1)}
+ let j=0;
+ for(const [label] of [...stops].sort((a,b)=>b[1]-a[1])){
+   add('stop-'+j,label,r=>stopLabel(r)===label,'面板停止位置',j<7?'stops':'','stops '+(label.startsWith('合并')?'plum':label.startsWith('建议')?'gold':''))
+   j++
+ }
+ const group=(key,label,dict,read)=>{
+    const present=new Set(rows.map(read).filter(Boolean));
+    for(const k of present)add(key+'-'+k,val(dict,k),r=>read(r)===k,label);
+ };
+ group('input','输入检查',input,r=>r.input);
+ group('pink','粉色逐阶段检查',hueCode,r=>r.pink);
+ group('green','绿色逐阶段检查',hueCode,r=>r.green);
+ group('veto','排除网络',nets,r=>r.veto);
+ group('hue','颜色网络',nets,r=>r.hue);
+ group('decline','建议或冲突原因',why,r=>r.reason);
+ group('resolve','合并结果',resolve,r=>r.resolve);
+ group('subreason','合并冲突细分',why,r=>r.subreason);
+ group('r16','其他 R16 线索与结果',hintKind,r=>r.hint);
+ group('hintwhy','R16 记录原因',why,r=>r.hintReason);
+ group('omitted','AI 未送审',omitted,r=>r.ai==='omitted'?r.aiReason:null);
+ group('retained','AI 保留待核',retained,r=>r.ai==='retained'?r.aiReason:null);
+ add('ai-yes','AI 复核已采用',r=>r.ai==='applied','AI 状态');
+ add('ai-no','AI 逐行去向不可知',r=>r.ai==='unknown','AI 状态');
+ add('absent','无面板诊断',r=>!r.panel,'其他');
+ const type=$('kind');type.replaceChildren(new Option('全部类型',''));
+ for(const name of Object.keys(kinds))if(rows.some(r=>r.kind===name))type.append(new Option(name,name))
+}
+function initialRate(a){
+ if(a.initial===null||!a.total)return '不可知';
+ if(a.initial*100!==a.total*8&&pct(a.initial,a.total)==='8%')return a.initial*100>a.total*8?'略高于 8%':'略低于 8%';
+ return pct(a.initial,a.total)
+}
+function summary(){
+ const {rows,pan,a,pending,missingGrades}=data;
+ const metrics=$('metrics');metrics.replaceChildren();
+ function add(name,value,suffix){
+   const block=el('div','metric'),line=el('div','mvalue');
+   line.append(el('b','',fmt(value)),el('span','hint',suffix));block.append(el('div','mname',name),line);metrics.append(block)
+ }
+ add('音符总数',rows.length,'颗');
+ add('首轮待核',a.initial,a.initial===null?'':initialRate(a));
+ add('AI 复核采用',a.applied,a.reviewed===null?'':'送审 '+fmt(a.reviewed)+' 颗');
+ add('最终待核',missingGrades&&rows.every(r=>!r.grade)?null:pending,missingGrades?'仅计已知':pct(pending,rows.length));
+ $('r16scope').textContent=pan.length?'面板 '+fmt(pan.length)+' 颗':'缺少面板记录';
+ const over=$('overall');over.replaceChildren();
+ const r=data.stats,items=list=>list.map(p=>p.label+' '+fmt(p.value)).join('、')||'未记录明细';
+ const explain=txt=>over.append(el('p','',txt));
+ explain('R16 总体状态为'+val(rStates,r.state)+'。检查 '+fmt(r.examined)+' 次，采用 '+fmt(r.applied)+' 颗，另留 '+fmt(r.hints)+' 条线索。检查次数包含其他通道，不等于面板音符数。');
+ explain('光学建议共 '+fmt(r.proposed)+' 条，包含按键及星尾。采用明细为'+items(r.appliedBy)+'。记录的拦截原因为'+items(r.blocked)+'。冲突可在形成建议前出现，不能把两项相加当作候选总数。');
+ explain('面板记录来自逐行 r16_panel。未记录可能源于类型或场景不适用、读数器未运行或版本差异，不能据此认定被过滤。单颗详情中的 q 是谱面判定时刻。');
+ explain('首轮待核、AI 送审和采用数量取自原始汇总。最终待核按 decision.grade 为 UNCERTAIN 统计。明细缺失时不根据汇总推测音符身份。');
+ renderChart();renderAI()
+}
+const captions={
+ stops:'每颗仅列最后可定位的停止位置，按数量显示前七项。完整列表见下方筛选。停止位置不代表候选正确与否。',
+ stages:'以有面板记录的音符为基数。双网已运行只表示两次检查均已执行。点击条形查看对应音符。',
+ color:'同一音符可分别进入粉、绿两条路径。按每种颜色单独计数，不跨颜色相加。点击条形筛选。',
+ suggest:'上方为建议类型与未提出原因，下方为已提建议的合并去向。两组口径重叠，不能相加。'
+};
+function renderChart(){
+ const chart=$('chart');chart.replaceChildren();
+ for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.tab===tab);
+ if(!data.pan.length){
+  chart.append(el('div','emptymsg','无可用的逐行面板记录。检查经过不可知。'));
+  $('chartnote').textContent='其他通道的 R16 线索和最终判定可在下方明细中查看。';return
+ }
+ if(!bars[tab].length)chart.append(el('div','emptymsg','没有可明确定位的停止记录。'));
+ for(const {key,label,n,tone} of bars[tab]){
+  const b=button('','bar '+tone,()=>focusFilter(key));
+  b.dataset.segment=key;b.setAttribute('aria-pressed',key===segment);
+  const bar=el('progress');bar.max=data.pan.length;bar.value=n||0;bar.setAttribute('aria-hidden','true');
+  b.append(el('span','',label),bar,el('b','',fmt(n)));b.disabled=!n;chart.append(b)
+ }
+ $('chartnote').textContent=captions[tab]
+}
+function renderAI(){
+ const {a,rows,om,sent}=data;
+ $('aistate').textContent=a.rate?'超过上限':val(aiStates,a.state,'状态不可知');
+ const box=$('aibody');box.replaceChildren();
+ const line=el('div','fighead'),l=el('span','','首轮待核占比');
+ l.append(el('b','',initialRate(a)));
+ line.append(l,el('em','','送审 '+fmt(a.reviewed)+' 颗'));box.append(line);
+ const counts={applied:a.applied,retained:a.reviewed!==null&&a.applied!==null&&a.reviewed>=a.applied?a.reviewed-a.applied:null,omitted:a.omitted??(om||null)};
+ const portions=[['采用',counts.applied,'ok','#198b78'],['保留',counts.retained,'hold','#8e82c2'],['未送审',counts.omitted,'skip','#d99d49']];
+ const known=portions.reduce((s,v)=>s+(v[1]||0),0);
+ if(a.initial&&known<=a.initial){
+   const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');
+   svg.setAttribute('class','stack');svg.setAttribute('viewBox','0 0 1000 12');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true');
+   if(known<a.initial)portions.push([a.rate?'比例保护':'其余',a.initial-known,'other','#a5b6bf']);
+   let x=0;
+   for(const [,n,,color] of portions){
+     if(!n)continue;
+     const w=1000*n/a.initial,path=document.createElementNS(NS,'rect');
+     for(const [k,v] of Object.entries({x,y:0,width:w,height:12,fill:color}))path.setAttribute(k,v);
+     x+=w;svg.append(path)
+   }
+   box.append(svg)
+ }
+ const legend=el('div','legend');
+ for(const [label,n,cls] of portions){
+  if(n===null&&(a.rate||a.state==='disabled'))continue;
+  const token=el('span','legenditem');token.append(el('i',cls),label,el('b','',fmt(n)));legend.append(token)
+ }
+ if(legend.children.length)box.append(legend);
+ const rate=a.rate?(a.reviewed?'文件标记已跳过后续 AI 复核。':'文件标记已跳过 AI 复核。'):a.initial!==null&&a.total&&a.initial*100===a.total*8?'本次恰好 8%，可继续复核。':'';
+ box.append(el('p','rate'+(a.rate?' over':''),rate+'只有首轮待核超过 8% 才按比例跳过 AI。'));
+ const wrap=el('div','reasons');
+ for(const [key,title] of [['omitted','未送审原因'],['retained','送审后保留']]){
+  const area=el('div'),items=[...selectors.values()].filter(v=>v.key.startsWith(key+'-')).sort((u,v)=>v.n-u.n);
+  const h=el('strong','',title),sum=items.reduce((s,e)=>s+e.n,0);
+  h.append(el('span','',sum?fmt(sum):''));area.append(h);
+  for(const {label,n,key:k} of items){
+   const b=button('','reason',()=>focusFilter(k));b.dataset.segment=k;
+   b.append(el('span','',label),el('b','',fmt(n)));area.append(b)
+  }
+  if(!sum&&key==='omitted'&&a.reasons.length){
+   for(const {label,value} of a.reasons)area.append(el('p','group-caption',label+' '+fmt(value)+'（仅汇总）'))
+  }else if(!sum){
+   let info='无逐颗记录，原因不可知';
+   if(a.rate&&!a.reviewed)info='本轮触发比例保护';
+   else if(a.state==='disabled')info='本轮未启用 AI';
+   else if(counts[key]===0||a.initial===0)info='本轮没有此类记录';
+   else if(key==='omitted'&&a.reviewed!==null&&a.reviewed===a.initial)info='首轮待核均已送审';
+   area.append(el('p','group-caption',info))
+  }
+  wrap.append(area)
+ }
+ box.append(wrap)
+}
+function filterMessage(msg=''){
+ $('message').textContent=msg;$('message').hidden=!msg
+}
+function redraw(){
+ const kind=$('kind').value,rule=selectors.get(segment);
+ visible=data.rows.filter(r=>tests[filter](r)&&(!kind||r.kind===kind)&&(!rule||rule.pred(r)));
+ $('reason').value=segment;
+ for(const b of $('filters').children)b.setAttribute('aria-pressed',b.dataset.filter===filter);
+ for(const b of document.querySelectorAll('[data-segment]'))b.setAttribute('aria-pressed',b.dataset.segment===segment);
+ $('count').textContent=fmt(visible.length)+' / '+fmt(data.rows.length)+' 颗';
+ page=0;renderRows()
+}
+function focusFilter(key){
+ if(segment===key)segment='';
+ else {segment=key;filter='all';$('kind').value=''}
+ filterMessage();redraw();$('list').focus({preventScroll:true});$('list').scrollIntoView({block:'start'})
+}
+function clearFilters(){
+ segment='';filter='all';$('kind').value='';$('lookup').value='';filterMessage();redraw()
+}
+function stageCell(label,txt,cls){
+ const s=el('span','stat '+cls,txt);s.dataset.mobile=label;return s
+}
+function resultBadge(r){
+ return el('span','badge grade '+(r.pending?'warn':r.grade==='MISS'?'pink':r.grade==='GREAT'||r.grade==='GOOD'?'blue':r.grade?'pass':'soft'),val(grades,r.grade))
+}
+function renderRows(){
+ const list=$('rows'),size=visible.length,start=page*chunks,end=Math.min(size,start+chunks);
+ list.replaceChildren();
+ if(!size)list.append(el('div','emptymsg','没有符合条件的音符。请调整筛选或点击重置。'));
+ for(let i=start;i<end;i++){
+  const r=visible[i],b=button('','grid',()=>openNote(i));
+  b.dataset.id=r.id;b.setAttribute('aria-label','查看音符 '+r.id+'，'+time(r.q)+'，'+val(grades,r.grade)+'，'+outcome(r));
+  b.append(el('span','num','#'+r.id),el('span','clock',time(r.q)),el('span','kind',val(kinds,r.kind)+' · '+(r.pos||'—')),
+   stageCell('R16',panelStep(r),'step'),stageCell('去向',outcome(r),'route'),stageCell('AI',aiSummary(r),'airow'),resultBadge(r),el('i','chev','›'));
+  list.append(b)
+ }
+ $('range').textContent=size?fmt(start+1)+'–'+fmt(end)+' / '+fmt(size):'0 颗';
+ $('page').textContent=(size?page+1:0)+' / '+Math.ceil(size/chunks);
+ $('prev').disabled=page<=0;$('next').disabled=end>=size
+}
+function flip(delta){
+ page+=delta;renderRows();$('list').scrollIntoView({block:'start'})
+}
+function locate(){
+ if(!data)return;
+ const q=$('lookup').value.trim(),id=q.match(/^#?(\d{1,8})$/),clock=q.match(/^(\d{1,5})[:：](\d{1,2}(?:\.\d{1,6})?)$/),raw=q.match(/^(\d{1,6}(?:\.\d{1,6})?)(?:s|秒)$/i);
+ let idx=-1;
+ if(id)idx=data.rows.findIndex(r=>r.id===Number(id[1]));
+ else if((clock&&Number(clock[2])<60)||raw){
+   const target=clock?Number(clock[1])*60+Number(clock[2]):Number(raw[1]);
+   idx=data.rows.reduce((best,r,i)=>Math.abs(r.q-target)<Math.abs(data.rows[best].q-target)?i:best,0)
+ }else {filterMessage('输入音符编号、分:秒 或带 s 的秒数。');return}
+ if(idx<0){filterMessage('没有这个音符编号。');return}
+ clearFilters();page=Math.floor(idx/chunks);renderRows();openNote(idx)
+}
+function pair(section,name,value,raw=null){
+ const dl=el('dl','dataitem'),dd=el('dd','',value);
+ if(raw)dd.append(el('code','',raw));dl.append(el('dt','',name),dd);section.append(dl)
+}
+function part(label){
+ const box=el('section','detailsection');box.append(el('h3','',label));$('detail').append(box);return box
+}
+function matrix(box,r){
+ if(!r.tracks?.some(Boolean)){box.append(el('p','hint','该行未保存网络逐帧读数。'));return}
+ const figure=el('div','matrix'),head=el('div','matrix-head');
+ head.append(el('strong','','逐帧阈值记录'),el('span','hint','从左往右为采样顺序'));figure.append(head);
+ const n=Math.max(...r.tracks.map(x=>x?.length||0));
+ for(const [i,key] of trackKeys.entries()){
+  const track=el('div','track'),tiles=el('span','tiles'),s=r.tracks[i];
+  track.append(el('code','',key));
+  if(!s)tiles.append(el('span','hint','无记录'));
+  else if(n>18||n!==s.length)tiles.append(el('code','',s));
+  else for(let k=0;k<n;k++){
+    const sym=s[k],tile=el('span','tile '+(sym==='.'?'N':sym==='-'?'':sym),sym);
+    tile.title='采样 '+(k+1)+' · '+({'P':'粉色达阈值','G':'绿色达阈值','.':'未计算','-':'均未达阈值'})[sym];tiles.append(tile)
+  }
+  track.append(tiles);figure.append(track)
+ }
+ figure.append(el('p','hint','P 粉色、G 绿色、- 两色未过阈值、. 未计算。veto 是排除网络，hue 是颜色网络。单帧通过不能确定等级。'));
+ box.append(figure)
+}
+function openNote(idx){
+ if(idx<0||idx>=visible.length)return;
+ active=idx;
+ if(page!==Math.floor(idx/chunks)){page=Math.floor(idx/chunks);renderRows()}
+ const r=visible[idx],d=$('detail'),dlg=$('note');
+ d.replaceChildren();$('detailtitle').textContent='音符 #'+r.id+'  ·  '+time(r.q);
+ const header=el('div','fighead');header.append(el('strong','',val(kinds,r.kind)+' · 位置 '+(r.pos||'不可知')),resultBadge(r));d.append(header);
+ pair(d,'谱面判定时刻',r.q.toFixed(4)+' 秒');
+ if(r.onset!==null||r.ev!==null)pair(d,'反馈 / 证据',time(r.onset)+' / '+time(r.ev));
+ if(r.dir)pair(d,'快慢方向',r.dir);
+ if(r.pending)pair(d,'待核原因',r.local||'不可知');
+ else {pair(d,'最终判定来源',val(sources,r.source),r.source);if(r.prior)pair(d,'首轮待核原因',r.prior)}
+ const pane=part('R16 面板检查');
+ if(!r.panel)pane.append(el('p','hint','没有逐行面板诊断，无法判断检查是否运行或在哪一步停止。'));
+ else{
+  if(r.failed)pane.append(el('p','rate over','读数失败。先前的中间结果不能视为实际采用。'));
+  pair(pane,'输入条件',val(input,r.input),r.input);
+  pair(pane,'排除 / 颜色',val(nets,r.veto)+' / '+val(nets,r.hue));
+  matrix(pane,r);
+  pair(pane,'粉色路径',val(hueCode,r.pink),r.pink);
+  pair(pane,'绿色路径',val(hueCode,r.green),r.green);
+  pair(pane,'建议上下文',r.context===null?'不可知':r.context?'已提供':'未提供');
+  pair(pane,'建议',val(suggest,r.suggest),r.suggest);
+  if(r.reason||['conflict','declined'].includes(r.suggest))pair(pane,'建议阶段原因',val(why,r.reason),r.reason);
+  pair(pane,'合并结果',val(resolve,r.resolve),r.resolve);
+  if(r.subreason||r.resolve==='conflicting_evidence')pair(pane,'冲突细分',val(why,r.subreason),r.subreason)
+ }
+ if(r.hint||r.tail||r.hintReason){
+  const a=part('R16 记录与星尾线索');
+  if(r.hint)pair(a,'记录类型',val(hintKind,r.hint),r.hint);
+  if(r.hintReason)pair(a,'记录原因',val(why,r.hintReason),r.hintReason);
+  if(r.hintTimes.some(t=>t!==null))pair(a,'证据时刻',r.hintTimes.map(time).join('、'));
+  if(r.tail)pair(a,'星尾检查',val(why,r.tail),r.tail)
+ }
+ const ai=part('AI 复核');
+ pair(ai,'逐颗去向',val(aiRoute,r.ai));
+ if(r.aiReason)pair(ai,'原因',val(r.ai==='omitted'?omitted:retained,r.aiReason),r.aiReason==='unknown'?null:r.aiReason);
+ if(r.ai==='unknown')ai.append(el('p','hint',data.a.rate?'本轮汇总标记超过比例上限。此音符没有逐颗送审记录。':'该行没有可用的复核去向，无法据此判断是否进入 AI 队列。'));
+ ai.append(el('p','hint','检查记录不能证明候选对错。确认误判仍需独立证据。'));
+ $('ordinal').textContent=fmt(idx+1)+' / '+fmt(visible.length)+' 颗';
+ $('prior').disabled=!idx;$('after').disabled=idx===visible.length-1;
+ if(!dlg.open)dlg.showModal();dlg.scrollTop=0
+}
+function sample(){
+ const rows=[],omit=['outside_frame','same_key_overlap','insufficient_frames','no_eligible_pair'],hold=['unclear','same_key_overlap','shared_evidence','already_assigned'];
+ for(let i=1;i<=250;i++){
+  const q=Math.round((1.142+i*.685)*1000)/1000;
+  const row={noteId:i,q,position:String(i%8+1),kind:i<=138?(i%9===0?'BREAK':'TAP'):['TAP','SLIDE','HOLD','TOUCH','BREAK'][i%5],
+    decision:i<=14?{grade:'UNCERTAIN',reason:'未检出判定字'}:{grade:'CRITICAL_PERFECT',source:'sequence'}};
+  if(i<=6)row.ai_not_sent=omit[(i-1)%4];
+  else if(i<=14)row.ai_review={state:'retained',reason:hold[(i-7)%4]};
+  else if(i<=20){row.ai_review={state:'applied'};row.decision={grade:i===17?'GREAT':'PERFECT',source:'ai_pending',prior_reason:'未检出判定字'}}
+  if(i<=138){
+   const p=row.r16_panel={context:true,input:'possible',veto:'not_run',hue:'not_run',suggest:'not_run',resolve:'no_proposal'};
+   const g=i%3===1&&row.kind==='TAP',color=g?'green':'pink',other=g?'pink':'green',sig=g?'------GGGG---':'---PPPP------';
+   if(i>122)p.input=['repeated_frame','frame_gap','outside_window'][i%3];
+   else if(i>95)Object.assign(p,{veto:'first_only',veto0:'---PP----G---',green:'veto0/no_triplet',pink:'veto0/no_triplet'});
+   else if(i>75)Object.assign(p,{veto:'paired',veto0:sig,veto1:'----PP--G----',[other]:'veto0/no_triplet',[color]:'veto_pair/no_triplet'});
+   else if(i>58)Object.assign(p,{veto:'paired',veto0:sig,veto1:sig,hue:'first_only',hue0:g?'......GG--...':'...P-P-......',[other]:'veto0/no_triplet',[color]:'hue0/no_triplet'});
+   else{
+    Object.assign(p,{veto:'paired',veto0:sig,veto1:sig,hue:'paired',hue0:sig.replaceAll('-','.'),hue1:sig.replaceAll('-','.'),[other]:'veto0/no_triplet',[color]:'proof'});
+    if(i>46){p.hue1=g?'......G-G-...':'...PP--......';p[color]='hue_pair/no_triplet'}
+    else if(i<=2||i>36)Object.assign(p,{suggest:'declined',reason:i===1?'outside_frame':i%2?'weak_grade':'nearby_contact'});
+    else if(i<=5)Object.assign(p,{suggest:'conflict',reason:'letter_conflict',resolve:'letter_conflict'});
+    else if(i<=8)Object.assign(p,{context:false,suggest:'no_context'});
+    else {
+     p.suggest=g?'optical_green':'optical_pink';
+     if(i<=13)p.resolve='shared_evidence';
+     else if(i<=17){p.resolve='conflicting_evidence';p.resolve_reason='sequence_conflict'}
+     else if(i<=20)p.resolve='display_mode';
+     else if(i<=32){p.resolve='applied';row.decision={grade:g?'GOOD':'GREAT',direction:g?'LATE':'FAST',source:p.suggest,onset:q+.01,evidence_time:q+.054};row.r16={kind:p.suggest,times:[q+.01,q+.033,q+.054]}}
+     else p.resolve='already_decided';
+    }
+   }
+  }
+  rows.push(row)
+ }
+ return {schema:'NoteScope/Inference-1',rows,total:250,ai_review:{initial:20,total:250,reviewed:14,applied:6,remaining:14,not_sent:6,state:'complete'},
+   r16:{state:'complete',examined:182,applied:12,hints:11,optical_checks:{proposed:28,applied:{optical_pink:8,optical_green:4},blocked:{letter_conflict:3,shared_evidence:5,conflicting_evidence:4}}}}
+}
+function inform(txt){
+ $('notice').hidden=!txt;$('notice').textContent=txt
+}
+function wipe(){
+ if(reader){const old=reader;reader=null;old.abort()}
+ if($('note').open)$('note').close();
+ if($('guide').open)$('guide').close();
+ data=null;visible=[];tab='stages';page=0;active=0;filter='all';segment='';
+ selectors.clear();for(const k in bars)bars[k]=[];
+ for(const k of ['rows','chart','metrics','aibody','overall','kind','reason','detail','detailtitle','count','range','page','source','ordinal','r16scope','aistate','chartnote'])$(k).replaceChildren();
+ $('stats').open=false;$('lookup').value='';$('file').value='';filterMessage();inform('');
+ $('report').hidden=true;$('source').hidden=true;$('actions').hidden=true;$('empty').hidden=false;
+}
+function show(file,demo=false){
+ data=analyse(file);describe();summary();redraw();
+ $('source').textContent=demo?'合成示例':'本地记录';$('source').className=demo?'tag blue':'tag pass';
+ $('source').hidden=false;$('report').hidden=false;$('actions').hidden=false;$('empty').hidden=true;
+ inform(data.warnings.join(' '));window.scrollTo(0,0)
+}
+function bound(bytes){
+ let depth=0,quoted=false,tokens=0;
+ for(let i=0;i<bytes.length;i++){
+   const c=bytes[i];
+   if(quoted){if(c===92)i++;else if(c===34)quoted=false;continue}
+   if(c===34)quoted=true;
+   else if(c===91||c===123){if(++depth>56)throw Error('complex');tokens++}
+   else if(c===93||c===125)depth--;
+   else if(c===44||c===58)tokens++;
+   if(tokens>4800000)throw Error('complex')
+ }
+}
+function load(file){
+ if(!file)return;
+ wipe();
+ if(file.size>48*1024*1024){inform('文件超过 48 MiB，未读取。请使用单局 inference.json。');return}
+ if(!file.size){inform('文件为空，请选择有效的 inference.json。');return}
+ if(!/\.json$/i.test(file.name)){inform('只接受 .json 格式的判定记录。');return}
+ inform('正在本机核对记录…');$('actions').hidden=false;
+ const current=new FileReader();reader=current;
+ current.onerror=()=>{if(reader!==current)return;wipe();inform('无法读取文件，请检查本机读取权限。')};
+ current.onload=()=>{
+  if(reader!==current)return;
+  reader=null;
+  try{
+   const bytes=new Uint8Array(current.result);bound(bytes);
+   const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+   show(JSON.parse(raw))
+  }catch(e){
+   wipe();
+   const labels={row:'音符记录缺少有效的 noteId、q 或判定对象。',duplicate:'存在重复的 noteId，无法可靠定位。',complex:'文件结构过深或内容过于复杂，已停止读取。',schema:'不支持该记录结构。请确认文件为 NoteScope inference.json。',rows:'需要 1 至 25,000 条音符记录。'};
+   inform(val(labels,e?.message,'无法解析这份文件。请选择有效的 UTF-8 JSON 判定记录。'))
+  }
+ };
+ try{current.readAsArrayBuffer(file)}catch{wipe();inform('无法读取文件，请检查本机读取权限。')}
+}
+$('file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';load(f)});
+for(const k of ['open','replace'])$(k).onclick=()=>$('file').click();
+$('demo').onclick=()=>{wipe();show(sample(),true)};
+$('reset').onclick=()=>{wipe();$('open').focus()};
+$('help').onclick=()=>$('guide').showModal();
+$('closeGuide').onclick=()=>$('guide').close();
+$('closeNote').onclick=()=>$('note').close();
+$('note').addEventListener('close',()=>{if(data&&visible[active]){const target=$('rows').querySelector('[data-id="'+visible[active].id+'"]');target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest'})}});
+$('note').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();openNote(active+(e.key==='ArrowLeft'?-1:1))}});
+$('prior').onclick=()=>openNote(active-1);$('after').onclick=()=>openNote(active+1);
+$('prev').onclick=()=>flip(-1);$('next').onclick=()=>flip(1);
+$('lookup').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();locate()}});
+$('go').onclick=locate;$('clearfilters').onclick=clearFilters;
+$('kind').onchange=()=>{filterMessage();redraw()};
+$('reason').onchange=()=>{segment=$('reason').value;filterMessage();redraw()};
+for(const b of $('tabs').children)b.onclick=()=>{tab=b.dataset.tab;renderChart()};
+for(const b of $('filters').children)b.onclick=()=>{filter=b.dataset.filter;if(filter==='all'){segment='';$('kind').value=''}filterMessage();redraw()};
+window.addEventListener('pagehide',wipe);
+wipe();
+})();</script>
+</body>
+</html>

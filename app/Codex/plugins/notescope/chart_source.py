@@ -169,6 +169,67 @@ def difficulty_name(value):
     return names.get(key)
 
 
+def local_slot(level=None, difficulty=None):
+    """Local metadata may contain a display label. Only map known ranks."""
+    if level is not None and (type(level) is not int or not 0 <= level <= 999):
+        raise Reject('NS_CHART_LEVEL', '请传整数 inote 编号，不能填写等级或定数。')
+    if difficulty is not None and not isinstance(difficulty, str):
+        raise Reject('NS_CHART_IDENTITY', '请核实谱面难度名。')
+    rank = difficulty_name(difficulty)
+    if not rank and difficulty:
+        label = re.fullmatch(r'(?i)(?:(?:DX|SD|STANDARD|STD|ST|标准)\s+)?'
+                             r'(basic|advanced|expert|master|re:?master)'
+                             r'(?:\s+(?:lv\.?\s*)?\d{1,2}(?:\+|\.\d)?)?', difficulty.strip())
+        if label:
+            rank = difficulty_name(label[1])
+    # The parser, not a rank label, decides whether #1 is a generic single block.
+    if rank and level == 1:
+        return 1, rank
+    if rank:
+        expected = music.LEVELS.index(rank) + 2
+        if level is not None and level != expected:
+            raise Reject('NS_CHART_MISMATCH', f'{rank} 对应 inote_{expected}，与指定编号不一致。')
+        return expected, rank
+    return level, None
+
+
+def submission_slot(x, project, verified=None):
+    """Never relabel a parsed block, saved project or verified reference."""
+    review = project.get('review_chart') or {}
+    if not isinstance(review,dict):
+        raise Reject('NS_CHART_MISMATCH','旧工程的谱面信息无法核实。')
+    for source in (x,review,verified or {}):
+        total = source.get('note_total')
+        if total is not None and (type(total) is not int or total != len(project['notes']) or total<1):
+            raise Reject('NS_CHART_MISMATCH','谱面物量与本局或工程记录不一致。请核实实际难度。')
+    inputs = [local_slot(x.get('level'), x.get('difficulty')),
+              local_slot(project.get('inote'), project.get('difficulty')),
+              local_slot(None, review.get('difficulty')),
+              local_slot(None, (verified or {}).get('difficulty'))]
+    ranks = {rank for _,rank in inputs if rank}
+    if len(ranks) > 1:
+        raise Reject('NS_CHART_MISMATCH', '所选难度与工程或核验记录不一致。')
+    if project.get('inote') == 1 and project.get('generic_inote'):
+        requested, label = inputs[0]
+        if requested not in (None,1,5) and not label:
+            raise Reject('NS_CHART_LEVEL', '这份通用单档谱只有 inote_1。')
+        return 1
+    numbers = {n for n,_ in inputs if n is not None}
+    if len(numbers) > 1:
+        raise Reject('NS_CHART_MISMATCH', '所选难度与实读谱面、旧工程或核验记录不一致。请重新确认本局谱面。')
+    return next(iter(numbers), None)
+
+
+def bind_selection(x, project):
+    slot = submission_slot(x, project)
+    result = dict(x)
+    if slot is not None and ('level' in x or 'inote' in project):
+        result['level'] = slot
+    if project.get('difficulty'):
+        result['difficulty'] = project['difficulty']
+    return result
+
+
 def clean_title(title):
     if (not isinstance(title, str) or not title.strip() or len(title) > 192
             or re.search(r'[\x00-\x1f\\]|://|^\s*(?:/|[a-zA-Z]:/)', title)):
@@ -183,7 +244,7 @@ def identity(x):
     if (kind not in ('standard', 'dx') or difficulty not in music.LEVELS):
         raise Reject('NS_CHART_IDENTITY', '请核实曲名 title、谱种 chart_type（dx 或 standard）和难度 difficulty（BASIC 至 Re:MASTER）。')
     level = music.LEVELS.index(difficulty) + 2
-    if x.get('level', level) != level:
+    if type(x.get('level', level)) is not int or x.get('level', level) != level:
         raise Reject('NS_CHART_MISMATCH', '难度与 Simai inote 编号不符。自动查谱请省略 level。')
     return None if by_number else normalized(title), kind, difficulty, level
 
@@ -714,6 +775,7 @@ def attach_chart_info(meta, path, project, level):
 
 def check_submission(meta, x, project, verified):
     """Check optional search metadata against the parsed chart and bound audio, never use it to score."""
+    slot = submission_slot(x, project, verified)
     count = x.get('note_total')
     if 'note_total' in x and (type(count) is not int or count != len(project['notes']) or count < 1):
         raise Reject('NS_CHART_MISMATCH', '总物量与实际谱面不一致，请核对谱面和难度。')
@@ -728,7 +790,7 @@ def check_submission(meta, x, project, verified):
             cached = source.read(11) == b'&notescope='
         if cached:
             data = read_cache(meta, path, parsed=project)
-            if not data or data.get('level') != x.get('level', 5):
+            if not data or data.get('level') != slot:
                 raise Reject('NS_CHART_MISMATCH', '缓存谱面或难度与下载时不一致，请重新核实。')
             if (x.get('title') and normalized(clean_title(x['title'])) != normalized(data['title'])
                     or x.get('difficulty') and difficulty_name(x['difficulty']) != data['difficulty']):

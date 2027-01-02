@@ -905,7 +905,7 @@ def confirmed_restarts(final):
                 grade=='PERFECT' and left.get('source')=='motion' and
                 left.get('paired_attack') is True and right.get('paired_previous')==i
                 and 'onset' in left and 'onset' in right
-                and .053<right['onset']-left['onset']<.088):
+                and .053<round(right['onset']-left['onset'], 9)<.088):
             continue
         if (grade not in ('GREAT','GOOD','PERFECT') or right.get('grade')!=grade
                 or 'onset' not in left or 'onset' not in right
@@ -953,6 +953,11 @@ def bind_review(meta, event, rect, rotation, *, independent=False, restart=None,
     tickets[key]=ticket
     return key
 
+def duplicate_time(a, b):
+    """Use the same 88 ms boundary for local, review and export decisions."""
+    return round(abs(a-b), 9) < .088
+
+
 def filter_events(meta,p,start,dur,events):
     good=[];used=set();rejected=0
     for e in events:
@@ -986,17 +991,21 @@ def filter_events(meta,p,start,dur,events):
                     and e.get('direction')=='FAST' and e.get('slide_text')=='FAST '+grade):
                 inside=q+n['len']-.38<=t<q+n['len']-.20
             elif measured and slide_review.tail(n):
-                inside=q+n['len']-.45<=t<=q+n['len']+.80
+                inside=-.45<=round(t-q-n['len'],9)<=.80
                 if not inside and len(evidence)==7 and evidence[6]==(idx,e.get('early_head')):
                     inside=slide_review.early_good(p,idx,e,t) and evidence[4]-t<=.343
             else:
-                inside=q-.20<=t<=q+n['len']+(.45 if grade=='MISS' else .33)
+                # Test evidence uses the same relative time comparisons as
+                # the review page. Keep exact identity and clip bounds above.
+                end=.45 if grade=='MISS' else .33
+                inside=(round(t-q,9)>=-.20 and round(t-q-n['len'],9)<=end
+                        if measured else q-.20<=t<=q+n['len']+end)
             if not (start<=q+n['len'] and q<start+dur and inside):
                 rejected+=1;continue
             if e.get('nt') and e['nt'].lower()!=n['type'] or e.get('lane') is not None and n['k'] is not None and e['lane']!=n['k'] or e.get('zone') and n['zone'] and e['zone'].upper().rstrip('区')!=n['zone']:
                 rejected+=1;continue
         elif not e.get('nt') or idx is not None:rejected+=1;continue
-        if any((idx and idx==g.get('noteId')) or ((e['keyframe']==g['keyframe'] if 'keyframe' in e and 'keyframe' in g else abs(t-g['t'])<.088) and grade==g['grade'] and (not e.get('direction') or not g.get('direction') or e['direction']==g['direction']) and
+        if any((idx and idx==g.get('noteId')) or ((e['keyframe']==g['keyframe'] if 'keyframe' in e and 'keyframe' in g else duplicate_time(t,g['t'])) and grade==g['grade'] and (not e.get('direction') or not g.get('direction') or e['direction']==g['direction']) and
             (g['evidence_region']==evidence[2] or not idx) and not (measured and _restarted(evidence,e,g,p['notes'])) and not (
              g.get('stacked') is True and e.get('stacked') is True and slide_review.same_stack(p,idx,g.get('noteId')))) for g in good):
             rejected+=1;continue

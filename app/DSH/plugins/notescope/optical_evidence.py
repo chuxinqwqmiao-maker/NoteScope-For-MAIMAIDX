@@ -70,7 +70,13 @@ def _pink_light(pixels, run):
             and min(strength[run])-max(strength[front-2:front]) >= 60)
 
 
-def pink(row, chips, scores, times, span, feedback, rim, signals):
+def _decline(audit, reason):
+    """The proposal remains absent. Only actual conflicts return strings."""
+    if audit is not None:
+        audit["reason"] = reason
+
+
+def pink(row, chips, scores, times, span, feedback, rim, signals, *, audit=None):
     """A timed, fresh face effect AND independent lamp AND the existing grade reader.
 
     The four R16 hue/veto outputs are already combined by minimum. The
@@ -78,27 +84,32 @@ def pink(row, chips, scores, times, span, feedback, rim, signals):
     every incomplete combination are ineligible for a new grade.
     """
     if (feedback is None or rim is None or len(times) != 13 or 'slide' in row
-            or row['kind'] not in ('TAP', 'BREAK') or row.get('rivals') or row.get('nearby')
-            or min(-span[0], span[1]) < .285 or row.get('outside_frame')):
-        return
+            or row['kind'] not in ('TAP', 'BREAK')):
+        return _decline(audit, 'ineligible_context')
+    if row.get('rivals') or row.get('nearby') or min(-span[0], span[1]) < .285:
+        return _decline(audit, 'nearby_contact')
+    if row.get('outside_frame'):
+        return _decline(audit, 'outside_frame')
     trace = row['sequence_trace']
-    if trace['votes'][5] < .75 or any(h.get('ambiguous') or h.get('score', 0) >= .62
-                                       for h in signals):
-        return
+    if trace['votes'][5] < .75:
+        return _decline(audit, 'blank_uncertain')
+    if any(h.get('ambiguous') or h.get('score', 0) >= .62 for h in signals):
+        return _decline(audit, 'other_detection')
     vote, color, _, active, timing = feedback
     (light, change, hue), pixels = rim
-    if vote[2] < .975 or not all(np.isfinite(x).all() for x in
-            (vote, color, active, timing, light, change, hue, times, scores)):
-        return
+    if vote[2] < .975:
+        return _decline(audit, 'weak_grade')
+    if not all(np.isfinite(x).all() for x in (vote, color, active, timing, light, change, hue, times, scores)):
+        return _decline(audit, 'invalid_signal')
     t = np.asarray(times)
     if np.any(np.diff(t) <= 0):
-        return
+        return _decline(audit, 'sample_order')
     q = row['q']
     left, right = q+max(-.107, span[0]/2+.015), q+min(.27, span[1]/2-.015)
     window = (t >= left) & (t <= right)
     face = _pulse(scores[:, 1] >= THRESHOLD, t, left, right)
     if not face or t[face[-1]] < q or t[face[0]] > q+.115:
-        return
+        return _decline(audit, 'face_window')
     # Even a coherent later pink can be a different hit following yellow.
     if (np.any(window & ((scores[:, 2] >= THRESHOLD) |
                          ((color[:, [0, 2]].max(1) >= THRESHOLD) & (active[:, 1] > .72)) |
@@ -112,23 +123,27 @@ def pink(row, chips, scores, times, span, feedback, rim, signals):
         return 'letter_conflict'
     readings = [k for k in (1, 2) if np.any(window & (timing[:, k] > .92))]
     if len(readings) != 1:
-        return 'direction_conflict' if readings else None
+        return 'direction_conflict' if readings else _decline(audit, 'no_direction')
     direction = readings[0]
     arrow = _pulse(timing[:, direction] >= THRESHOLD, t, left, right)
     lamp = _pulse(light[:, 1] >= THRESHOLD, t, left, right)
-    if (not arrow or not lamp or not _pink_light(pixels, lamp)
-            or min(hue[lamp, 1]) < .75
-            or change[lamp[:2], 1].max() < THRESHOLD or timing[arrow, direction].max() <= .97
-            or min(color[face, 1]) < THRESHOLD or min(active[face, 1]) < THRESHOLD):
-        return
+    if not arrow:
+        return _decline(audit, 'direction_window')
+    if (not lamp or not _pink_light(pixels, lamp) or min(hue[lamp, 1]) < .75
+            or change[lamp[:2], 1].max() < THRESHOLD):
+        return _decline(audit, 'lamp_onset')
+    if timing[arrow, direction].max() <= .97:
+        return _decline(audit, 'weak_direction')
+    if min(color[face, 1]) < THRESHOLD or min(active[face, 1]) < THRESHOLD:
+        return _decline(audit, 'weak_face')
     common = sorted(set(arrow) & set(lamp) & set(face))
     if (len(common) < 2 or t[common[-1]]-t[common[0]] < .026
             or abs(t[face[0]]-t[arrow[0]]) > .058 or abs(t[face[0]]-t[lamp[0]]) > .058
             or (direction == 1 and t[face[0]] > q+.08) or (direction == 2 and t[face[0]] < q-.04)):
-        return
+        return _decline(audit, 'timing_alignment')
     screen, bezel = _hashes(chips, face), _hashes(pixels, lamp)
     if len(screen) != len(face) or len(bezel) != len(lamp):
-        return
+        return _decline(audit, 'repeated_evidence')
     confidence = min(vote[2], min(scores[face, 1]), min(light[lamp, 1]),
                      min(timing[arrow, direction]), min(color[face, 1]), min(active[face, 1]))
     return _proposal(row, times, face, 'GREAT', confidence, 'optical_pink',
@@ -136,7 +151,7 @@ def pink(row, chips, scores, times, span, feedback, rim, signals):
                      effect='pink', direction=('FAST', 'LATE')[direction-1])
 
 
-def late_green(row, chips, scores, times, span, feedback, rim, signals):
+def late_green(row, chips, scores, times, span, feedback, rim, signals, *, audit=None):
     """A second strike after an earlier yellow, even at the right crop boundary.
 
     A clipped green has no falling edge. Require a resolved earlier contact,
@@ -144,47 +159,57 @@ def late_green(row, chips, scores, times, span, feedback, rim, signals):
     Ownership of the previous yellow is checked against final decisions later.
     """
     if (row['kind'] != 'TAP' or 'slide' in row or row.get('rivals') or row.get('outside_frame')
-            or len(times) != 13 or not .08 <= -span[0] <= .167 or span[1] < .46
-            or any(h.get('ambiguous') or h.get('score', 0) >= .62 for h in signals)):
-        return
+            or len(times) != 13):
+        return _decline(audit, 'ineligible_context')
+    if not .08 <= -span[0] <= .167 or span[1] < .46:
+        return _decline(audit, 'contact_spacing')
+    if any(h.get('ambiguous') or h.get('score', 0) >= .62 for h in signals):
+        return _decline(audit, 'other_detection')
     trace = row['sequence_trace']
     vote, color, _, active, timing = feedback
     t = np.asarray(times)
-    if (not all(np.isfinite(x).all() for x in (t, vote, color, active, timing, scores))
-            or np.any(np.diff(t) <= 0) or vote[3] < .95 or trace['votes'][5] < .9
-            or any(c != 5 and v >= .80 for c, v in zip(trace['letter'], trace['confidence']))):
-        return
+    if not all(np.isfinite(x).all() for x in (t, vote, color, active, timing, scores)):
+        return _decline(audit, 'invalid_signal')
+    if np.any(np.diff(t) <= 0):
+        return _decline(audit, 'sample_order')
+    if vote[3] < .95:
+        return _decline(audit, 'weak_grade')
+    if trace['votes'][5] < .9 or any(c != 5 and v >= .80 for c, v in zip(trace['letter'], trace['confidence'])):
+        return _decline(audit, 'blank_uncertain')
     runs = _runs(scores[:, 2] >= THRESHOLD, t)
     if len(runs) != 1 or len(runs[0]) < 4:
-        return
+        return _decline(audit, 'green_run')
     run = runs[0]
     a, b = run[0], run[-1]
     if (a < 4 or not .115 <= t[a]-row['q'] <= .234 or t[b]-t[a] < .072
             or t[b]-row['q'] > .335
             or min(color[run, 2]) < .96 or min(timing[run, 2]) < .96
             or active[a, 1] < .82 or min(active[run[1:], 1]) < .94):
-        return
+        return _decline(audit, 'green_timing_or_strength')
     # Check both sides of the reset. Yellow can linger while the key goes idle.
     reset = a
     while reset and timing[reset-1, 0] >= .94:
         reset -= 1
     if reset < 2 or a-reset < 2 or not .04 <= t[a]-t[reset] <= .145:
-        return
+        return _decline(audit, 'direction_reset')
     yellow = slice(reset-2, reset)
     gaps = np.diff(t[reset-2:a+1])
     if (min(gaps) < .013 or max(gaps) > .057 or min(color[yellow, 0]) < .90
             or min(active[yellow, 1]) < .72 or min(timing[yellow, 2]) < .94
-            or active[a-1, 1] > .24 or np.any(scores[:, 1] >= THRESHOLD)
-            or np.any((active[:a, 1] > .5) & (color[:a, 1:3].max(1) > .8))
+            or active[a-1, 1] > .24):
+        return _decline(audit, 'previous_yellow')
+    if np.any(scores[:, 1] >= THRESHOLD):
+        return _decline(audit, 'pink_present')
+    if (np.any((active[:a, 1] > .5) & (color[:a, 1:3].max(1) > .8))
             or np.any((active[b+1:, 1] > .5) & (color[b+1:, :2].max(1) > .8))):
-        return
+        return _decline(audit, 'other_feedback')
     (light, _, hue), _ = rim
     if (not np.isfinite(light).all() or not np.isfinite(hue).all()
             or np.count_nonzero((light[run, :2] > THRESHOLD) & (hue[run, :2] > THRESHOLD)) >= 2):
-        return
+        return _decline(audit, 'lamp_disagreement')
     hashes = _hashes(chips, run)
     if len(hashes) != len(run) or hashes & _hashes(chips, range(a)):
-        return
+        return _decline(audit, 'repeated_evidence')
     score = min(vote[3], min(scores[run, 2]), min(timing[run, 2]), min(color[run, 2]))
     return _proposal(row, times, run, 'GOOD', score, 'optical_green',
                      dict(face=run, direction=run), hashes, effect='green', direction='LATE')
@@ -543,12 +568,13 @@ def silent_end(reader, row, tiles, probs, response, span, trace):
     return item
 
 
-def resolve(job, proposals, conflicts, anchors=None):
+def resolve(job, proposals, conflicts, anchors=None, *, panels=None):
     """Commit after base decisions, R8, second view, clipping and duplicate guards.
 
     Compare complete time intervals, including the motion before a strip, even
     when the corresponding notes were decoded in different batches.
     """
+    from sight import duplicate_time
     display = job.get('judge_display', 'auto')
     hidden = job.get('sampling', {}).get('hidden_letters', False)
     keys = defaultdict(list)
@@ -563,6 +589,8 @@ def resolve(job, proposals, conflicts, anchors=None):
             continue
         prev = job['final'][i]
         if prev['grade'] != 'UNCERTAIN':
+            if panels and i in panels:
+                panels[i]['resolve'] = 'already_decided'
             continue
         trace = row.get('sequence_trace', {})
         tail = 'slide' in row
@@ -571,12 +599,23 @@ def resolve(job, proposals, conflicts, anchors=None):
             if yellow[i] is None:
                 rejected[i] = 'unverified_previous'
                 continue
-        if (i in conflicts or item['prior'] != prev or row.get('outside_frame') or row.get('rivals')
-                or row.get('slide', {}).get('stack_ids') or trace.get('key_word_conflict')
-                or trace.get('flat_before_key') or trace.get('new_hit')
-                or (row.get('r8_review', {}).get('reason') not in
-                    (None, 'no_strict_pair', 'outside_word_scope')
-                    and not (i in yellow and row['r8_review']['reason'] == 'same_key_overlap'))):
+        conflict = None
+        if i in conflicts:
+            conflict = 'earlier_conflict'
+        elif item['prior'] != prev:
+            conflict = 'prior_changed'
+        elif row.get('outside_frame'):
+            conflict = 'outside_frame'
+        elif row.get('rivals') or row.get('slide', {}).get('stack_ids'):
+            conflict = 'rivals'
+        elif trace.get('key_word_conflict') or trace.get('flat_before_key') or trace.get('new_hit'):
+            conflict = 'sequence_conflict'
+        elif (row.get('r8_review', {}).get('reason') not in (None, 'no_strict_pair', 'outside_word_scope')
+              and not (i in yellow and row['r8_review']['reason'] == 'same_key_overlap')):
+            conflict = 'r8_conflict'
+        if conflict:
+            if panels and i in panels:
+                panels[i]['resolve_reason'] = conflict
             rejected[i] = 'conflicting_evidence'
             continue
         if tail:
@@ -589,6 +628,8 @@ def resolve(job, proposals, conflicts, anchors=None):
             if trace.get('tail_check'):
                 continue
         elif display != 'fast_late' and not (display == 'auto' and hidden):
+            if panels and i in panels:
+                panels[i]['resolve'] = 'display_mode'
             continue
         samples = row.get('sample_times', [])
         if list(samples[:len(item['times'])]) != item['times']:
@@ -627,8 +668,8 @@ def resolve(job, proposals, conflicts, anchors=None):
                 if j in clean:
                     peer = clean[j]
                     if (item['fingerprints'] & peer['fingerprints'] or
-                            max(item['start'], peer['start']) <= min(item['end'], peer['end'])+.045
-                            or abs(item['vote']['onset']-peer['vote']['onset']) < .088):
+                            round(max(item['start'], peer['start']) - min(item['end'], peer['end']), 9) <= .045
+                            or duplicate_time(item['vote']['onset'], peer['vote']['onset'])):
                         rejected[i] = 'shared_evidence'
                     continue
                 prior = job['final'][j]
@@ -638,8 +679,8 @@ def resolve(job, proposals, conflicts, anchors=None):
                 used = [prior[k] for k in ('onset', 'evidence_time') if prior.get(k) is not None]
                 indices = prior.get('track') or [prior.get('frame', 0)]
                 used += [stamps[k-1] for k in indices if k is not None and 1 <= k <= len(stamps)]
-                if used and (max(used) >= item['start']-.045 and min(used) <= item['end']+.045
-                             or abs(min(used)-item['vote']['onset']) < .088):
+                if used and (round(item['start']-max(used), 9) <= .045 and round(min(used)-item['end'], 9) <= .045
+                             or duplicate_time(min(used), item['vote']['onset'])):
                     rejected[i] = 'already_assigned'
     # All other close neighbours still require a complete graded pair.
     # Propagate conflicts within that connected group across batches.

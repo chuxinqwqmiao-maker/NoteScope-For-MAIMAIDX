@@ -356,9 +356,40 @@ def list_recent(host,limit=8):
     return [entry[2] for entry in found]
 
 
+def _pending_snapshot(state):
+    """Older readers index a fixed set of omitted reasons, even on resume."""
+    groups = state.get("omitted", {})
+    if not groups.get("no_eligible_pair"):
+        return state
+    groups = dict(groups)
+    detail = groups.pop("no_eligible_pair")
+    groups["insufficient_frames"] = list(dict.fromkeys([*groups.get("insufficient_frames", []), *detail]))
+    return dict(state, omitted=groups, ineligible_frame_pairs=list(detail))
+
+
+def _pending_restore(state):
+    """An older reader may have skipped additional notes before it paused again."""
+    if "ineligible_frame_pairs" not in state:
+        return state
+    state = dict(state)
+    detail = set(state.pop("ineligible_frame_pairs"))
+    groups = state["omitted"] = dict(state.get("omitted", {}))
+    fallback = groups.pop("insufficient_frames", [])
+    # Only refine existing omissions. Never change who is in the queue.
+    insufficient = [i for i in fallback if i not in detail]
+    conflicts = [i for i in fallback if i in detail]
+    if insufficient:
+        groups["insufficient_frames"] = insufficient
+    if conflicts:
+        groups["no_eligible_pair"] = list(dict.fromkeys([*groups.get("no_eligible_pair", []), *conflicts]))
+    return state
+
+
 def freeze(job,folder):
     import dx_scan
     out={k:job[k] for k in FIELDS+MAP_FIELDS if k in job}
+    if out.get('pending_review'):
+        out['pending_review']=_pending_snapshot(out['pending_review'])
     for k in SET_FIELDS:
         if k in job:out[k]=sorted(job[k])
     for k in ('source_folder',):
@@ -396,6 +427,8 @@ class Evidence:
 def thaw(snapshot,folder,host):
     import dx_scan
     j=dict(snapshot)
+    if j.get('pending_review'):
+        j['pending_review']=_pending_restore(j['pending_review'])
     if j['host']!=host:raise ValueError('请选择创建断点的客户端。')
     for k in MAP_FIELDS:
         if k in j:j[k]={int(i):v for i,v in j[k].items()}

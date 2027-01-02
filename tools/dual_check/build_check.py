@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Build a source-only diagnostic ZIP from the public source tree."""
 import argparse
+import ast
 import hashlib
 import json
 from pathlib import Path
@@ -9,12 +10,37 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1] / 'app'
 MODULES = (
-    'audio_mix button_rim calibrate core detector dual_review dx_net dx_scan focused gauge_review '
+    'audio_mix button_rim calibrate compact_reply core detector dual_review dx_net dx_scan '
+    'export_dir focused gauge_review '
     'hit_effect miss_review model_review motion_review music_source native_review neural '
-    'r61_review rim_alignment score_review sequence_review server session_store sight '
-    'slide_review strike_review tail_feedback timeline_frames workflow legacy_migration'
+    'pending_review r61_review rim_alignment score_review sequence_review server session_store sight '
+    'slide_review strike_review tail_feedback timeline_frames usage_stages workflow legacy_migration'
 ).split()
-PACKAGE = 'NoteScope-v1.0.3.7-Dual-Check'
+PACKAGE = 'NoteScope-v1.1.0-Dual-Check'
+
+
+def check_imports(base, files):
+    """Fail packaging if the standalone engine would require the full plugin at startup."""
+    local = {path.stem for path in base.glob('*.py')}
+    included = set(MODULES)
+    for name in MODULES:
+        body = ast.parse(files['engine/'+name+'.py']).body
+        checks = list(body)
+        # These functions import helpers only when returning a result.
+        for node in body:
+            if isinstance(node, ast.FunctionDef) and (name, node.name) in {
+                    ('neural', 'summary'), ('compact_reply', '_usage')}:
+                checks.extend(node.body)
+        for node in checks:
+            if isinstance(node, ast.Import):
+                deps = {alias.name for alias in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                deps = {node.module}
+            else:
+                continue
+            missing = (deps & local) - included
+            if missing:
+                raise ValueError(f'{name}.py requires missing local modules {sorted(missing)}')
 
 
 def build(target):
@@ -25,11 +51,12 @@ def build(target):
     data['NoteScope-Check-Review.html'] = (HERE/'NoteScope-Check-Review.html').read_text('utf8')
     data['LICENSE'] = (ROOT/'Codex/LICENSE').read_text('utf8')
     version = json.loads((base/'.codex-plugin/plugin.json').read_text('utf-8-sig'))['version']
-    if version!='1.0.3.7':
+    if version!='1.1.0':
         raise ValueError('Revalidate the diagnostic against this new baseline before packaging.')
     data['engine/.codex-plugin/plugin.json'] = json.dumps({'version':version})
     for name in MODULES:
         data['engine/'+name+'.py']=(base/(name+'.py')).read_text('utf-8-sig')
+    check_imports(base, data)
     for name,text in data.items():
         if name.endswith('.py'):
             compile(text,name,'exec')

@@ -1716,7 +1716,7 @@ def _verify_link(j, row, prev):
         return
     times = row['sample_times']
     ok = False
-    if prev is not None and .088 <= row['q']-prev['q'] < .26:
+    if prev is not None and .088 <= round(row['q']-prev['q'], 9) < .26:
         earlier = _runs(prev, 3)
         own = _runs(row, 3)
         common = sorted(set(earlier).intersection(own))
@@ -1820,7 +1820,7 @@ def _separate_loss_words(row, value, previous, earlier):
     grade = value.get('grade')
     if (grade not in ('GREAT', 'GOOD') or earlier.get('grade') != grade or
             row.get('label') not in tuple('12345678') or row['label'] != previous.get('label') or
-            row['i'] == previous['i'] or not .088 <= row['q']-previous['q'] < .130):
+            row['i'] == previous['i'] or not .088 <= round(row['q']-previous['q'], 9) < .130):
         return False
     c = detector.CLASSES.index(grade)
     for r, v, other in ((previous, earlier, row), (row, value, previous)):
@@ -1842,7 +1842,7 @@ def _separate_loss_words(row, value, previous, earlier):
                 any(s['letter'][k-1] != c or s['confidence'][k-1] < .94 or
                     s['support'][k-1] < .75 for k in track)):
             return False
-    if (value['onset']-earlier['onset'] < .088 or
+    if (round(value['onset']-earlier['onset'], 9) < .088 or
             detector.overlap(value['box'], earlier['box']) < .50):
         return False
     # Both windows must see the same blank PTS, not just a dip in ownership.
@@ -2521,7 +2521,8 @@ def _separate_contacts(row, vote, previous, earlier):
             (vote.get('direction') and earlier.get('direction') and
              vote['direction'] != earlier['direction'])):
         return True
-    dt = vote['onset'] - earlier['onset']
+    # Keep the sign: an earlier flash cannot be a later independent hit.
+    dt = round(vote['onset'] - earlier['onset'], 9)
     if dt >= .088:
         return True
     if dt < .057:
@@ -2533,7 +2534,7 @@ def _separate_contacts(row, vote, previous, earlier):
     end = max(previous['sample_times'][f-1] for f in earlier.get('track', [earlier['frame']]))
     valid = [f for f in vote['track'] if f <= len(supported) and
              stamps[f-1] > end and 0 < stamps[f-1]-vote['onset'] <= .052 and
-             stamps[f-1]-earlier['onset'] >= .088 and supported[f-1] >= .20]
+             round(stamps[f-1]-earlier['onset'], 9) >= .088 and supported[f-1] >= .20]
     if not valid:
         return False
     anchor = min(valid)
@@ -2659,7 +2660,7 @@ def _inner_contacts(j, lanes, spans, fps):
                 prior = j['final'][other['i']]
                 if 'onset' not in prior:
                     continue
-                gap = (pos-n) * (prior['onset'] - vote['onset'])
+                gap = (pos-n) * round(prior['onset'] - vote['onset'], 9)
                 if gap < .057 or (gap < .088 and vote['grade'] == prior['grade']):
                     break
                 if gap < .19:
@@ -2837,7 +2838,7 @@ def _moving_edges(j, lanes, spans, hidden):
                 vote = hidden_perfect(r, spans[key], *r['_votes'], r.get('_clock'),
                                       hidden, adjacent(n-1), after)
                 if (vote and after.get('grade')=='PERFECT' and 'onset' in after and
-                        after['onset']-vote['onset']<.088):
+                        round(after['onset']-vote['onset'], 9)<.088):
                     later = rows[n+1]
                     if not renewed_break(r, later, vote, after):
                         continue

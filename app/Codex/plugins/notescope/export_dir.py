@@ -133,5 +133,5 @@ def register(server):
                     'notescope_practice'):
             schema = item['inputSchema']
             schema['properties']['output_dir'] = server.s(
-                '本机绝对目录。新分析可传工作区或用户指定目录，恢复和导出默认沿用本轮选择。'
-                '不可写时自动改用已试写的本机目录，按 output_notice 告知用户。')
+                '本机工作区或指定目录的绝对路径。恢复、导出默认沿用。'
+                '不可写则试写换目录，按 output_notice 告知用户。')

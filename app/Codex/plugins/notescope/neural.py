@@ -96,7 +96,8 @@ def decide(r,hits,fps):
     if detector.overlap(a['box'],b['box'])<.35:return pending(i,'两帧判定位置不一致')
     best=max(good,key=lambda v:v['score'])
     return dict(noteId=i,grade=best['grade'],frame=best['frame'],score=best['score'],box=best['box'],
-                onset=min(r['times'][v['frame']-1] for v in good),source='detector')
+                onset=min(r['times'][v['frame']-1] for v in good),source='detector',
+                detector_times=[r['times'][v['frame']-1] for v in good])
 
 def delayed_miss(r,hits,fps):
     """Only a coherent, unambiguous late text track can recover a missed label."""
@@ -120,7 +121,7 @@ def delayed_miss(r,hits,fps):
     stamps=[times[v['frame']-4] for v in good]
     if max(stamps)-min(stamps)+1e-6<max(.05,1/fps):return None
     best=max(good,key=lambda v:v['score'])
-    return dict(noteId=i,grade='MISS',frame=best['frame'],score=best['score'],box=best['box'],late_miss=True,onset=min(stamps),source='delayed')
+    return dict(noteId=i,grade='MISS',frame=best['frame'],score=best['score'],box=best['box'],late_miss=True,onset=min(stamps),source='delayed',detector_times=stamps)
 
 def evidence_times(r):
     if 'sample_times' in r:return r['sample_times']
@@ -209,7 +210,7 @@ def _evaluate(j,x,net,mr,fps):
         stamp=evidence_times(r)[v['frame']-1]
         key=(tuple(r['rect']),v['grade'],bool('slide' in r) if j.get('temporal_models') else False)
         prev=recent.get(key)
-        if prev and (r['q']-prev[1]<.13 or abs(stamp-prev[2])<.088):
+        if prev and (round(r['q']-prev[1], 9)<.13 or sight.duplicate_time(stamp, prev[2])):
             a=j['final'][prev[0]]
             separate=(j.get('temporal_models') and sequence_review.distinct_repeats(r,v,by_id[prev[0]],a))
             if not separate and not slide_review.confirmed_pair(r,v,prev[0],a):
@@ -355,7 +356,7 @@ def guard_contact_overlap(j):
             contacts.append((key,row,v))
     for key,row,v in contacts:
         for other,prior in sequences.get(key, ()):
-            if abs(v['onset']-prior['onset'])>=.088:
+            if not sight.duplicate_time(v['onset'], prior['onset']):
                 continue
             if (v.get('direction') and prior.get('direction') and
                     v['direction']!=prior['direction']):
@@ -411,6 +412,7 @@ def save(j,p,folder):
                                    **({'ai_review':r['ai_review']} if 'ai_review' in r else {}),
                                    **({'ai_not_sent':omitted[i]} if i in omitted else {}),
                                    **({'r16':r['r16_review']} if 'r16_review' in r else {}),
+                                   **({'r16_panel':r['r16_panel']} if 'r16_panel' in r else {}),
                                    **({'r8':r['r8_review']} if 'r8_review' in r else {}),
                                    **({'sequence':r['sequence_trace']} if 'sequence_trace' in r else {}),
                                    **({'slide':r['slide']} if 'slide' in r else {})))

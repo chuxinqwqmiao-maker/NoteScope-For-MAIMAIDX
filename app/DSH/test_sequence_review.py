@@ -830,6 +830,27 @@ def test_same_flash_contact():
         for r in j['rows']:
             neural.record(j,r)
         return j
+    # Strictly below 88 ms is ambiguous. Moving the same pair along the
+    # timeline must not change the result, including on a second pass.
+    for start in (1.06, 68.06, 142.0):
+        for gap in (.080, .087999, .088, .088001, .089):
+            for reverse in (False, True):
+                j = make(gap)
+                times = [start, round(start+gap, 6)]
+                if reverse:
+                    times.reverse()
+                for r, t in zip(j['rows'], times):
+                    v = j['final'][r['i']]
+                    r['q'] = t
+                    r['sample_times'] = [t, t+.02]
+                    v['onset'] = t
+                prepare(j)
+                kept = deepcopy(j['marks'][3])
+                for _ in range(2):
+                    neural.guard_contact_overlap(j)
+                    assert j['marks'][3] == kept
+                    assert j['pending'] == ({1} if gap < .088 else set())
+                    assert set(j['marks']) == ({3} if gap < .088 else {1, 3})
     j = prepare(make())
     kept = deepcopy(j['marks'][3])
     j['rows'].reverse()
@@ -873,6 +894,14 @@ def test_same_grade_contacts():
     assert seq._separate_contacts(row, new, old, value)
     assert new['onset']==.11667 and new['frame']==3 and new['track']==[3]
     assert value['onset']==0.
+    for start in (1.06, 68.06, 142.0):
+        for gap in (-.088, .087999, .088, .088001):
+            t = round(start+gap, 6)
+            prior = dict(value, onset=start, track=[1])
+            vote = dict(grade='GREAT', onset=t, frame=1, track=[1])
+            assert seq._separate_contacts(dict(sample_times=[t], sequence_trace={}), vote,
+                                          dict(sample_times=[start]), prior) == (gap >= .088)
+            assert vote['onset'] == t
 
 
 def test_bloom():

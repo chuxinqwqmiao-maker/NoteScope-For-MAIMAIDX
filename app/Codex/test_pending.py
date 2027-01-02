@@ -301,6 +301,27 @@ def eligible_pages(tmp):
                   for i in times for k in range(8)}
         return times,images
 
+    # Older task readers can only name three reasons. Let them add
+    # their own omissions while keeping our precise evidence diagnostics.
+    old=fixture()
+    start(old)
+    state=old["pending_review"]
+    state["omitted"]={"no_eligible_pair":[2,8],"insufficient_frames":[3]}
+    original=json.dumps(state)
+    raw=json.loads(json.dumps(session_store.freeze(old,tmp)))
+    assert json.dumps(state)==original
+    backup=raw["pending_review"]
+    assert backup["omitted"]=={"insufficient_frames":[3,2,8]}
+    assert pending._remaining(backup)==pending._remaining(state)
+    backup["omitted"]["insufficient_frames"].append(4)
+    backup["ineligible_frame_pairs"].append(999)
+    restored=session_store.thaw(raw,tmp,old["host"])
+    expected={"no_eligible_pair":[2,8],"insufficient_frames":[3,4]}
+    assert restored["pending_review"]["omitted"]==expected
+    assert backup["omitted"]=={"insufficient_frames":[3,2,8,4]}
+    assert pending._remaining(restored["pending_review"])==[7,1,5,6]
+    assert pending.summary(snapshot(restored))["not_sent_reasons"]=={k:len(v) for k,v in expected.items()}
+
     # Screening must never turn 9/100 into a billable 1/100.
     with patch.object(pending,"capture",side_effect=AssertionError) as never:
         too_many=fixture(9)
@@ -400,7 +421,203 @@ def compact_reply():
     assert len(text["text"])<len(json.dumps(payload,ensure_ascii=False))
 
 
+def check_pending_precision():
+    """Exercise native pixels, frame admission and the exporter's duplicate margin."""
+    from PIL import Image
+    import sight
+
+    def job():
+        rows = [dict(i=i, q=float(i), label=str(i % 8 + 1), kind="TAP", rect=[.4,.4,.2,.2],
+                     times=[float(i), i+.04], a=0.) for i in range(1,101)]
+        rows[1].update(q=1.14, label=rows[0]["label"], times=[1.14, 1.17])
+        final = {i:neural.pending(i, "test") if i <= 2 else dict(grade="NORMAL") for i in range(1,101)}
+        return dict(rows=rows, final=final, window=(0.,101.), pending={1,2}, marks={}, mode_name="test")
+
+    j = job()
+    a, b = j["rows"][:2]
+    times = [1.07,1.09,1.10,1.12,1.13,1.15,1.16,1.20]
+    chips = {(1,k):Image.new("RGB", (180,140), "#202030") for k in range(8)}
+    for k in range(8):
+        chips[1,k].putpixel((1,48), (k,3,20))
+    proof = pending._proof(times, chips, 1)
+    assert pending._omit_reason(j, a, proof) == "insufficient_frames"
+    item = dict(noteId=1, grade="GREAT", frames=[1,2])
+    assert pending.read_vote(j, a, item, proof)[1] == "insufficient_frames"
+    chips[1,1].putpixel((140,51), (1,3,22))
+    proof = pending._proof(times, chips, 1)
+    assert pending._omit_reason(j, a, proof) is None
+    assert pending.read_vote(j, a, item, proof)[0]["onset"] == times[0]
+    past = ([1.46 + k*.02 for k in range(8)], list(range(8)))
+    assert pending._omit_reason(j, a, past) == "no_eligible_pair"
+    early = ([.67, .72] + [.72]*6, list(range(8)))
+    tail = dict(a, slide={"shape":"normal"})
+    assert pending._omit_reason(j, tail, early) is None
+    assert pending.read_vote(j, tail, dict(item, direction="FAST"), early)[0]["grade"] == "GREAT"
+    assert pending._omit_reason(j, dict(a, slide={"shape":"other"}), early) == "no_eligible_pair"
+    # A prior reviewed page can make every pair unusable, even across head/tail.
+    j["final"][2] = dict(grade="GOOD", source="ai_pending", onset=1.06, evidence_time=1.14)
+    assert pending._omit_reason(j, tail, proof) == "no_eligible_pair"
+
+    # Packing cannot rescale, crop, annotate or change a single sample pixel.
+    rows = [dict(a, i=i, label=str(i), q=1200+i/11) for i in (2, 23, 456, 12345)]
+    rows[1].update(kind="TOUCH", label="B4")
+    rows[2].update(kind="SLIDE", slide=dict(start=2, route="^1"))
+    images = {(r["i"],k): Image.new("RGB", (180,140), (r["i"]%255,k*32,50)) for r in rows for k in range(8)}
+    for key, im in images.items():
+        im.putpixel((0,0),(20,100,20))
+        im.putpixel((179,139),(12,15,33))
+    meta = {r["i"]:([r["q"]+dt for dt in pending.OFFSETS], list(range(8))) for r in rows}
+    for count in range(1,5):
+        canvas, notes = pending._panel(rows[:count], images, meta, "675029")
+        assert canvas.width * canvas.height < 1480 * (58 + 203 * count)
+        assert [note["noteId"] for note in notes] == [r["i"] for r in rows[:count]]
+        for n, r in enumerate(rows[:count]):
+            for k in range(8):
+                x = 64 + 184*(k%4)
+                y = 48 + 320*n + 160*(k//4)
+                assert canvas.crop((x,y,x+180,y+140)).tobytes() == images[r["i"],k].tobytes()
+        text = pending._instruction(rows[:count])
+        assert ("TOUCH" in text) == (count >= 2) and ("TOO LATE" in text) == (count >= 3)
+        assert "UNCERTAIN" in text and "禁止按分数反推" in text
+
+    def decide(gap, *, directions=(None,None), previous=False):
+        j = job()
+        evidence = {1:([1.070,1.090],["a","b"]), 2:([1.070+gap,1.100+gap],["c","d"])}
+        if previous:
+            j["pending"].remove(2)
+            # A previous confirmed event has no explicit onset, as in older snapshots.
+            j["final"][2] = dict(grade="GREAT", frame=1, score=1.)
+            j["rows"][1]["times"][0] = 1.070+gap
+            neural.record(j, j["rows"][1])
+            saved = json.dumps(j["marks"][2])
+            evidence.pop(2)
+        pending.begin(j, True)
+        j["_pending_page"] = dict(cursor=0, code="124680", evidence=evidence)
+        votes = [dict(item, noteId=i) for i in evidence]
+        for decision, direction in zip(votes, directions):
+            if direction:
+                decision["direction"] = direction
+        result = pending.submit(j, dict(code="124680", decisions=votes))
+        info = pending.summary(j)
+        assert info["applied"] == info["losses"] == len(result["applied"])
+        assert info["reviewed"] == len(votes)
+        if previous:
+            assert json.dumps(j["marks"][2]) == saved and j["final"][2]["score"] == 1.
+        p = dict(notes=[dict(k=1, t=r["q"], len=0, type="tap") for r in j["rows"]],
+                 offset=0., model_review=dict(mode="test"))
+        with patch.object(sight, "sig", return_value="test"), patch.object(sight, "tickets", {}):
+            events = []
+            for mark in j["marks"].values():
+                event = mark["event"]
+                key = sight.bind_review({}, event, mark["rect"], 0, independent=True)
+                events.append(dict(event, evidence_id=key))
+            sight.filter_events({}, p, 0, 101, events)
+        assert p["discarded"] == 0 and len(p["events"]) == len(j["marks"])
+        return result, j
+
+    refused, j = decide(.080)
+    assert refused == dict(applied=[], retained={"shared_evidence":2})
+    assert j["pending"] == {1,2} and not j["marks"]
+    assert decide(.089)[0]["applied"] == [1,2]
+    assert decide(.080, directions=("FAST","LATE"))[0]["applied"] == [1,2]
+    assert decide(.080, directions=("FAST",None))[0]["applied"] == []
+    refused, j = decide(.080, previous=True)
+    assert refused["retained"] == {"shared_evidence":1} and j["pending"] == {1}
+    assert decide(.089, previous=True)[0]["applied"] == [1]
+
+    # Shifting a clip along the timeline must not move an exact decimal
+    # boundary to the other side of a comparison.
+    for start in (1., 2., 8., 16., 600., 1100.):
+        for gap, tail, permitted in ((.005,False,False), (.005001,False,True),
+                                     (.155,False,True), (.155001,False,False),
+                                     (.205,True,True), (.205001,True,False)):
+            data = ([start, start+gap], ["a","b"])
+            assert pending._valid_pair((0.,1200.), tail, data, 0, 1) == permitted
+        assert not sight.duplicate_time(start, start+.088)
+        assert sight.duplicate_time(start, start+.087999)
+        for gap, eligible in ((.114999,False), (.115,True), (.115001,True)):
+            j = job()
+            j["window"] = (0., 1200.)
+            first, second = j["rows"][:2]
+            first["q"], second["q"] = start, start+gap
+            for r in j["rows"][2:]:
+                r["label"] = "unused"
+            pending.begin(j, True)
+            assert pending.awaiting(j) == eligible
+            evidence = ([start+.025,start+.058], ["a","b"])
+            assert (pending.read_vote(j,first,item,evidence)[0] is not None) == eligible
+
+    # Exactly 330 ms after a TOUCH can round down in absolute time.
+    # Keep inclusive endpoints and still reject events 1 microsecond late.
+    for q in (1.75,1.753,1.757):
+        for dt in (.329999,.330,.330001):
+            r=dict(i=1,q=q,kind="TOUCH",label="A1",a=0.,rect=[.1,.1,.2,.2],times=[q,q+.12])
+            t=round(q+dt,6)
+            local=dict(rows=[r],final={1:neural.pending(1,"test")},marks={},window=(0.,4.))
+            v,why=pending.read_vote(local,r,item,([t,t+.1],["x","y"]))
+            assert (v is not None)==(dt<=.33)
+            e=dict(noteId=1,basis="judge",grade="GREAT",observed="GREAT",t=t,
+                   feedback_time=t,evidence_time=t+.10,origin="ai_pending")
+            project=dict(notes=[dict(k=1,t=q,len=0,type="touch",zone="A1")],
+                         offset=0.,model_review={"mode":"test"})
+            with patch.object(sight,"sig",return_value="test"), patch.object(sight,"tickets",{}):
+                key=sight.bind_review({},e,r["rect"],0,independent=True)
+                sight.filter_events({},project,0.,4.,[dict(e,evidence_id=key)])
+                assert project["discarded"] == int(dt>.33)
+
+    # An accepted 13-frame observation can share a middle frame with the
+    # proposed reading even if the clearest frame and onset are both earlier.
+    j = job()
+    old, row = j["rows"][:2]
+    row["q"] = 1.20
+    old.update(sample_times=[k/30 for k in range(27,40)])
+    j["final"][1] = dict(grade="GREAT", frame=6, score=.97, source="sequence",
+                        track=[6,7,8,9,10,11], onset=32/30)
+    j["pending"].remove(1)
+    neural.record(j,old)
+    saved = json.dumps(j["marks"])
+    def read_pair(t,u,grade="GREAT"):
+        return pending.read_vote(j,row,dict(item,noteId=2,grade=grade),([t,u],["a","b"]))
+    assert read_pair(35/30,37/30)[1] == "shared_evidence"
+    assert read_pair(37/30,39/30)[1] == "shared_evidence"
+    assert read_pair(35/30,37/30,"GOOD")[1] == "shared_evidence"
+    assert read_pair(39/30,40/30)[0] and read_pair(39/30,40/30,"GOOD")[0]
+    row["label"] = "8"
+    assert read_pair(35/30,37/30)[0]
+    row["label"] = old["label"]
+    assert json.dumps(j["marks"]) == saved
+    # R8 and R16 only own actual proof timestamps, never the nearest
+    # display index. An interior frame of a detector track still counts.
+    for source, field in (("r8_g11","r8_times"),("r16_late","r16_times"),
+                          ("detector","detector_times"),("delayed","detector_times")):
+        vote = dict(grade="GREAT",source=source,frame=13,onset=32/30,evidence_time=32/30)
+        vote[field] = [32/30,35/30,37/30]
+        j["final"][1] = vote
+        assert read_pair(35/30,38/30)[1] == "shared_evidence"
+        assert read_pair(37/30,39/30)[1] == "shared_evidence"
+        assert read_pair(39/30,40/30)[0]
+    sample=dict(i=1,q=1.,times=[.98,1.04,1.16],late_times=[1.21,1.3,1.37])
+    hits=[dict(grade="GREAT",score=.999-k*.001,frame=k,box=[60,50,120,90]) for k in (2,3)]
+    v=neural.decide(sample,hits,30)
+    assert v["frame"]==2 and v["detector_times"]==[1.04,1.16]
+    v.pop("detector_times")
+    assert 1.16 in pending._claimed_times(dict(sample,late_times=[]), v, None)
+    late=neural.delayed_miss(sample,[dict(hits[0],grade="MISS",frame=k) for k in (4,5,6)],30)
+    assert late["detector_times"]==[1.21,1.3,1.37]
+    assert 1.3 in pending._claimed_times(sample,late,None)
+    # Two independently sampled pairs, 95.238 ms apart. A page break and a
+    # JSON round trip cannot turn an admitted hit into 'already_assigned'.
+    row["q"] = 1.12
+    j["final"][1] = json.loads(json.dumps(dict(grade="GREAT", source="ai_pending",
+                            onset=22/21,evidence_time=23/21, ai_times=[22/21,23/21])))
+    assert read_pair(24/21,25/21)[0]
+    assert read_pair(23/21,25/21)[1] == "shared_evidence"
+    j["final"][1].pop("ai_times")
+    assert read_pair(24/21,25/21)[1] == "already_assigned"
+
+
 def exercise(tmp):
+    check_pending_precision()
     gate_boundary()
     compact_reply()
     eligible_pages(tmp)
